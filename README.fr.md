@@ -9,9 +9,11 @@
   <a href="README.md">English</a>
 </p>
 
-**Relais réunit Codex, Claude Code, Antigravity et OpenCode dans une seule fenêtre du navigateur, sous Linux.** Retrouvez un échange, reprenez le fil et passez du texte au terminal en un clic.
+**Relais réunit Codex, Claude Code, Antigravity et OpenCode dans une seule fenêtre du navigateur.** Retrouvez un échange, reprenez le fil et passez du texte au terminal en un clic.
 
-Vous gardez les outils que vous utilisez déjà. Relais tourne sur votre machine, sans compte supplémentaire, sans serveur distant à installer et sans extension de navigateur.
+**Gardez votre configuration.** Vous êtes déjà connecté dans le terminal ? Relais utilise le même outil sur votre ordinateur. Avec une connexion locale compatible, vous pouvez discuter sans changer de fournisseur, modifier les réglages de l’agent ou ajouter une clé d’API.
+
+**Pas de compte Relais, de synchronisation hébergée ou de télémétrie.** Vos conversations ne sont jamais envoyées à l’équipe de Relais. Vos agents continuent de communiquer avec leurs fournisseurs habituels. [Où vont les données ?](#stockage-local)
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/demo/inbox.png">
@@ -43,9 +45,15 @@ Votre navigateur s’ouvre et s’appaire localement. **Laissez le serveur tourn
 
 L’interface suit la langue du navigateur, français ou anglais. Le [guide de configuration](docs/setup.fr.md) détaille les prérequis, les historiques, les droits et les options.
 
-## Où vont les données ?
+## Stockage local
 
-Relais écoute sur `127.0.0.1` et relit les historiques des outils compatibles. Il enregistre à part les épingles, les titres personnalisés et les liens entre les fils. Il n’y a pas de synchronisation hébergée par Relais. Les outils conservent leurs comptes, leurs connexions réseau et leurs permissions. La consultation des usages peut interroger les fournisseurs.
+| Destination | Ce qui s’y passe |
+| --- | --- |
+| Votre ordinateur | Relais relit les historiques des outils. Les épingles, titres personnalisés, liens entre les fils, journaux de fonctionnement et fichiers temporaires restent en local. Le navigateur conserve ses préférences et son appairage |
+| Vos fournisseurs | Chaque outil transmet les messages et pièces jointes selon ses propres réglages. La consultation des usages peut interroger les fournisseurs. Relisez le contexte avant de l’envoyer à un autre outil |
+| L’équipe de Relais | Nous n’hébergeons aucune session. L’application ne nous envoie ni conversations, ni identifiants, ni relevés d’usage |
+
+Relais écoute sur `127.0.0.1`. Si vos clés existent uniquement dans des variables du terminal, une connexion locale compatible peut être nécessaire. La facturation facultative du compte Baseten demande une configuration privée distincte. [Détails](docs/setup.fr.md)
 
 **Un navigateur déverrouillé donne accès aux terminaux.** Travaillez dans des dossiers de confiance et gardez le service en local. Consultez les [précautions de sécurité](SECURITY.md).
 
@@ -59,9 +67,13 @@ Relais écoute sur `127.0.0.1` et relit les historiques des outils compatibles. 
 | [Usages](docs/demo/usage.png) | [Thème sombre](docs/demo/dark.png) |
 | [![Usages fictifs](docs/demo/usage.png)](docs/demo/usage.png) | [![Thème sombre](docs/demo/dark.png)](docs/demo/dark.png) |
 
-## Limites
+## Peut-on utiliser Relais sur macOS ou Windows ?
 
-Relais est un jeune projet pour les postes Linux. Il reprend les fils enregistrés compatibles et retrouve les terminaux qu’il a lancés. Il ne prend pas le contrôle d’un terminal déjà ouvert ailleurs. Les formats d’historique évoluent. Certains messages peuvent arriver en décalé dans le fil ou n’apparaître que dans le terminal. Le bouton **Terminal** donne accès à l’écran interactif complet.
+La version actuelle fonctionne sur les postes Linux. L’interface web et la [bibliothèque de terminal](https://github.com/microsoft/node-pty) sont portables. Il reste à adapter et tester le lanceur, les contrôles d’accès locaux et la détection des sessions déjà ouvertes sur macOS et Windows.
+
+## Quels fils peut-on reprendre ?
+
+Relais reprend les fils enregistrés compatibles et retrouve les terminaux qu’il a lancés. Il ne prend pas le contrôle d’un terminal déjà ouvert ailleurs. Les formats d’historique évoluent. Certains messages peuvent arriver en décalé dans le fil ou n’apparaître que dans le terminal. Le bouton **Terminal** donne accès à l’écran interactif complet.
 
 [Contribuer](CONTRIBUTING.md) · [Licence MIT](LICENSE)
 

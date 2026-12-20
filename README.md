@@ -9,9 +9,11 @@
   <a href="README.fr.md">Français</a>
 </p>
 
-**Relais brings Codex, Claude Code, Antigravity and OpenCode into one browser window on Linux.** Search across their histories, pick up a conversation and switch between readable chat and the live terminal.
+**One inbox for Codex, Claude Code, Antigravity and OpenCode.** Search across their histories, pick up a conversation and switch between readable chat and the live terminal.
 
-Start with the command-line tools you already use. Relais runs on your machine, with no Relais account, hosted relay or browser extension.
+**Keep your setup.** Already signed in through your CLI? Relais uses that same tool on your computer. With a supported local login, you can start chatting without changing providers, editing agent settings or adding another API key.
+
+**No Relais account. No hosted sync. No telemetry.** Your conversations are never sent to the Relais maintainers. Your agents still talk to their providers as usual. [See what stays local](#what-stays-local)
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/demo/inbox.png">
@@ -45,7 +47,13 @@ The interface follows your browser language, French or English. See [setup and t
 
 ## What stays local
 
-Relais listens on `127.0.0.1`. It reads supported native histories and saves its own pins, title overrides and thread links separately. It has no hosted sync service. The CLIs still use their own accounts, network connections and permissions. Usage checks can contact providers.
+| Where | What happens there |
+| --- | --- |
+| Your computer | Relais reads the agents' existing histories. It keeps pins, title overrides, thread links, operational logs and temporary files locally. Browser preferences and pairing data stay in your browser |
+| Your providers | Your CLI sends prompts and attachments under its own settings. Usage checks may contact providers. Review a handoff before sending any context to another tool |
+| Relais maintainers | We run no backend for your sessions and receive no conversation history, credentials or usage reports from the app |
+
+Relais listens on `127.0.0.1`. Shell-only credentials may require a supported local login. Optional Baseten account billing needs a separate private configuration. [Details](docs/setup.md)
 
 **Treat an unlocked browser like an open terminal.** Use trusted projects and keep Relais off public networks. See the [security model](SECURITY.md).
 
@@ -59,9 +67,13 @@ Relais listens on `127.0.0.1`. It reads supported native histories and saves its
 | [Usage](docs/demo/usage.png) | [Dark mode](docs/demo/dark.png) |
 | [![Usage with fictional figures](docs/demo/usage.png)](docs/demo/usage.png) | [![Dark mode](docs/demo/dark.png)](docs/demo/dark.png) |
 
-## Scope
+## Can I run it on macOS or Windows?
 
-Relais is an early Linux desktop project. It can resume supported saved threads and reconnect to terminals it started. It cannot take over an arbitrary existing shell. Native history formats and menus change, so the chat view can lag or omit terminal-only output. Switch to **Terminal** whenever you need the exact interactive screen.
+The current release runs on Linux desktops. The browser UI and [terminal library](https://github.com/microsoft/node-pty) are portable. The launcher, local access controls and checks for sessions already open elsewhere still need platform-specific work and testing on macOS and Windows.
+
+## What can I resume?
+
+Relais can resume supported saved threads and reconnect to terminals it started. It cannot take over an arbitrary existing shell. Native history formats and menus change, so the chat view can lag or omit terminal-only output. Switch to **Terminal** whenever you need the exact interactive screen.
 
 [Contributing](CONTRIBUTING.md) · [MIT license](LICENSE)
 

@@ -14,6 +14,15 @@ export const KEYS=Object.freeze({
 })
 const strip=t=>t.replace(/[\x00-\x08\x0B-\x1F\x7F-\x9F]/g,'')
 export const promptHint=(screen,tool)=> {
+  if(tool==='cc'){
+    // Sur un écran très court, seul le choix courant reste visible avec le dossier en bas.
+    const compact=/\n\s*Trusting:[^\n]+$/i
+    const menu=screen.trimEnd().replace(compact,'').toLowerCase().replace(/\s+/g,'')
+    if(/enterto(?:confirm|select)(?:[·\u2022|]?esctocancel)?$/.test(menu)){
+      const yes=menu.includes('yes,itrustthisfolder'),no=menu.includes('no,exit')
+      if(yes&&no||compact.test(screen.trimEnd())&&(yes||no))return {waiting:true,attention:false,trust:true}
+    }
+  }
   const attention=/(?:shift|maj)\s*(?:\+|[- ])?\s*(?:←|left|gauche)|(?:←|left)\s*\+\s*shift/i.test(screen)
   const waiting=attention||/requires (?:your )?(?:attention|approval)|awaiting (?:user|approval|input)|waiting for (?:you|input)|question \d+ (?:of|sur)|\b(?:1|2)\/\d+ questions?|do you (?:trust|want to (?:allow|proceed))|yes,\s*(?:proceed|allow)|press enter to (?:confirm|continue|select)|(?:esc|échapp?) (?:to |pour )?(?:cancel|annuler).*enter|(?:enter|entrée) (?:to |pour )?(?:select|valider|confirmer)|press [1-9] to|allow once|confirm approval|autoriser (?:cette|la)|en attente de (?:réponse|validation)/i.test(screen)
   const hint={waiting,attention}
@@ -92,19 +101,19 @@ export class Term extends EventEmitter {
     this.signal=signal
     clearTimeout(this.sampleTimer)
     clearTimeout(this.idleTimer)
-    clearTimeout(this.enterTimer)
     clearTimeout(this.stopTimer)
-    this.broadcast({event:'exit',exitCode,signal})
+    this.broadcast({event:'exit',exitCode,signal,trust:this.trust})
     for(const client of this.clients)client.close(1000,'Terminé')
     this.buffer?.dispose()
     this.emit('end')
   }
   info(){
     return {key:this.key,id:this.ref||this.id,initial:this.id,...this.options,title:this.title,started:this.started,
-      at:this.changed,state:this.state,attention:this.attention,source:this.source,linked:!!this.ref,
+      at:this.changed,state:this.state,attention:this.attention,trust:this.trust,source:this.source,linked:!!this.ref,
       work:this.work??null,since:this.since??null,...this.dsh?.info()}
   }
   inspect() {
+    clearTimeout(this.sampleTimer)
     this.sampleTimer=null
     if(this.dead)return
     const b=this.buffer.buffer.active
@@ -114,8 +123,9 @@ export class Term extends EventEmitter {
     if(visible===this.screen)return
     this.screen=visible
     this.changed=Date.now()
-    const {attention,waiting,work,seconds}=promptHint(visible.split('\n').slice(-18).join('\n'),this.options.tool)
+    const {attention,waiting,work,seconds,trust}=promptHint(visible.split('\n').slice(-18).join('\n'),this.options.tool)
     this.attention=attention
+    this.trust=!!trust
     // Une mise en page intermédiaire peut masquer la ligne pendant une fraction de seconde.
     if(!work&&!waiting&&this.work){
       if(!this.idleTimer)this.idleTimer=setTimeout(()=>{
@@ -190,9 +200,14 @@ export class Term extends EventEmitter {
     const arrow=['up','down','right','left'].includes(key)
     this.input(arrow&&this.buffer.modes.applicationCursorKeysMode?KEYS[key].replace('[','O'):KEYS[key])
   }
-  checkMessage(input,attached=false) {
+  checkReady(){
     if(this.dead||this.closing)throw Error('Le terminal est fermé.')
-    if(this.enterTimer)throw Error('Un message est déjà en cours de saisie.')
+    if(this.options.tool==='cc'&&this.sampleTimer)this.inspect()
+    if(this.trust)throw Error('Réponds d’abord à la question affichée.')
+  }
+  checkMessage(input,attached=false) {
+    this.checkReady()
+    if(this.submitting)throw Error('Un message est déjà en cours de saisie.')
     if(typeof input!=='string'||input.length>120000)throw Error('Le texte dépasse 120 000 caractères.')
     const text=strip(input.replace(/\r\n?/g,'\n'))
     if(!text.trim()&&!attached)throw Error('Texte vide.')
@@ -216,10 +231,16 @@ export class Term extends EventEmitter {
       this.first=((attached&&this.options.tool==='codex'?'[Image jointe] ':'')+text).replace(/\s+/g,' ').trim()||'[Image jointe]'
       if(!this.title)this.title=this.first.slice(0,70)
     }
-    if(enter)this.enterTimer=setTimeout(()=>{
-      this.enterTimer=null
-      if(!this.dead&&!this.closing)this.input('\r')
-    },Math.min(520,115+Math.ceil(text.length/240)))
+    if(enter)return this.submit(text)
+  }
+  async submit(text){
+    // Une confirmation peut apparaître entre le collage et la touche Entrée.
+    this.submitting=true
+    try{
+      await delay(Math.min(520,115+Math.ceil(text.length/240)))
+      this.checkReady()
+      this.input('\r')
+    }finally{this.submitting=false}
   }
   async attachImages(input,files,cfg,enter=true) {
     const {text}=this.checkMessage(input,true)
@@ -240,7 +261,7 @@ export class Term extends EventEmitter {
         while(!this.dead&&!this.closing&&marks()===before&&Date.now()<end)await delay(60)
         if(this.dead||this.closing||marks()===before)throw Error('Image non confirmée. Aucune validation envoyée. Vérifie le terminal avant de réessayer.')
       }
-      this.message(input,enter,true)
+      await this.message(input,enter,true)
     }finally{this.inserting=false}
   }
   control(action) {
@@ -248,9 +269,9 @@ export class Term extends EventEmitter {
     if(this.state==='waiting')throw Error('Réponds d’abord à la question affichée.')
     const {tool}=this.options
     const cmd=tool==='opencode'?'/models':'/model'
-    if(action==='model'||action==='effort'&&tool==='codex')this.message(cmd)
+    if(action==='model'||action==='effort'&&tool==='codex')return this.message(cmd)
     else if(action==='effort'&&tool==='opencode')this.keypress('variant')
-    else if(action==='effort')this.message('/effort')
+    else if(action==='effort')return this.message('/effort')
     else throw Error('Commande inconnue.')
   }
   stop(){

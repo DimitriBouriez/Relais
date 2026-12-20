@@ -316,6 +316,7 @@ main{min-width:0;min-height:0;display:flex;flex-direction:column}
 .keys{display:flex;align-items:center;flex-wrap:wrap;gap:5px;overflow:auto;max-height:130px;padding:9px 10px;background:#242c33;color:#ecf0f3}
 .keys button{border:1px solid #49545d;min-height:31px;min-width:33px;font-size:12px;padding:3px 9px;border-radius:6px;background:#303b45}
 .keys button:hover{background:#44515b}
+#interaction.trust .keys button:not([data-key=escape],[data-key=up],[data-key=down],[data-key=enter]){display:none}
 .keys button.special{color:var(--mint);border-color:#628c7c;background:#25403b}
 #term{background:#14191e;color:#eaefef}
 #termHead{display:flex;gap:10px;justify-content:space-between;align-items:center;padding:8px 18px;color:#cbd6da;font-size:12px}

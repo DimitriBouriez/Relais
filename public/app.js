@@ -225,7 +225,8 @@ function drawSettings(){
   const close=gone.get(activeID)
   const expired=row.id.startsWith('draft:')&&!t
   const disabled=row.unavailable||row.external||!p.installed||expired
-  const reason=expired?tr('Ce terminal a été fermé avant la création du fil.'):row.unavailable?tr('Le journal de ce raccourci est introuvable.'):row.external?tr('Fil ouvert dans le terminal')+' '+row.externalTty+' (PID '+row.externalPid+tr('). La reprise sera disponible dès sa fermeture.'):!p.installed?tr('Cet outil est indisponible sur le poste.'):close&&!close.stopped?tr('Le terminal s’est arrêté (code')+' '+close.code+').':row.missing?tr('Choisis un dossier pour reprendre cette discussion.'):''
+  const exitReason=close?.trust&&close.code===1?tr('Le terminal s’est fermé pendant la confirmation du dossier. Reprends le fil pour réessayer.'):tr('Le terminal s’est arrêté (code')+' '+close?.code+').'
+  const reason=expired?tr('Ce terminal a été fermé avant la création du fil.'):row.unavailable?tr('Le journal de ce raccourci est introuvable.'):row.external?tr('Fil ouvert dans le terminal')+' '+row.externalTty+' (PID '+row.externalPid+tr('). La reprise sera disponible dès sa fermeture.'):!p.installed?tr('Cet outil est indisponible sur le poste.'):close&&!close.stopped?exitReason:row.missing?tr('Choisis un dossier pour reprendre cette discussion.'):''
   hint.hidden=!reason||!!t
   hint.textContent=reason
   const failure=t?.dsh?.error||(!t&&!reason&&row.dshEnd==='error'?'La dernière demande DSH a échoué.':'')
@@ -324,11 +325,11 @@ function drawRuntime(){
   if(!row)return
   drawPermission(t)
   const waiting=t?.state==='waiting'&&!t.dsh
-  $('#draft').placeholder=waiting?tr('Réponds au terminal…'):t?tr('Écris ton message…'):tr('Prépare un message avant de reprendre…')
+  $('#draft').placeholder=waiting&&!t.trust?tr('Réponds au terminal…'):t?tr('Écris ton message…'):tr('Prépare un message avant de reprendre…')
   const button=$('[data-act=send]')
-  if(t?.dsh)button.disabled=!!t.work
-  const label=waiting?tr('Répondre au terminal'):t?tr('Envoyer'):tr('Reprendre')
-  $('#compose .under>small').textContent=t?tr('Entrée pour envoyer  /  Maj + Entrée pour une ligne'):tr('Entrée pour reprendre et vérifier les réglages')
+  if(t)button.disabled=t.dsh?!!t.work:!!t.trust
+  const label=t?.trust?tr('Réponds d’abord à la question affichée.'):waiting?tr('Répondre au terminal'):t?tr('Envoyer'):tr('Reprendre')
+  $('#compose .under>small').textContent=t?.trust?tr('Choisis avec ↑ ou ↓ puis valide avec Entrée.'):t?tr('Entrée pour envoyer  /  Maj + Entrée pour une ligne'):tr('Entrée pour reprendre et vérifier les réglages')
   button.title=t?label:tr('Ouvrir les réglages de reprise')
   button.setAttribute('aria-label',label)
   drawActivity(t)
@@ -471,7 +472,7 @@ const callbacks={
     const target=lives.find(s=>s.key===t.key)
     if(target&&target.id===t.id) {
       const harness=t.dsh&&(JSON.stringify(target.dsh)!==JSON.stringify(t.dsh)||target.model!==t.model||target.effort!==t.effort)
-      const changed=target.state!==t.state||target.work!==t.work
+      const changed=target.state!==t.state||target.work!==t.work||target.trust!==t.trust
       Object.assign(target,t)
       if(harness){side();drawTabs();drawSettings()}
       else if(changed) {side();drawTabs();drawRuntime()}
@@ -482,7 +483,7 @@ const callbacks={
   },
   onExit(event){
     drawActivity(null)
-    if(thread())gone.set(activeID,{code:event?.exitCode??0,stopped:false})
+    if(thread())gone.set(activeID,{code:event?.exitCode??0,stopped:false,trust:event?.trust})
     setTimeout(()=>sync(true),130)
   },
   onLock(){lockScreen()},
@@ -569,7 +570,7 @@ async function route(){
 }
 function ingest(result){
   if(result.profiles)cfg.profiles=result.profiles
-  const signature=()=>JSON.stringify(lives.map(r=>[r.key,r.state,r.work,r.since,r.id,r.title,r.model,r.effort,r.dsh]))
+  const signature=()=>JSON.stringify(lives.map(r=>[r.key,r.state,r.work,r.since,r.id,r.title,r.model,r.effort,r.dsh,r.trust]))
   const beforeLive=signature()
   const oldRow=thread()
   lives=result.live
@@ -680,10 +681,14 @@ async function settings(){
   controlsModal(merged,action=>terminal.nativeMenu(action).catch(showError),stop,()=>launch({row:merged,onlyModel:true}))
 }
 function send(){
-  const r=thread()
+  const r=thread(),t=live(activeID)
   if(!r)return
-  if(!live(activeID))return launch({row:r})
-  if(live(activeID).dsh&&live(activeID).work)return notify(tr('Attends la fin de la demande DSH ou interromps-la.'))
+  if(!t)return launch({row:r})
+  if(t.trust){
+    terminal.toggleScreen(true,false)
+    return notify(tr('Choisis avec ↑ ou ↓ puis valide avec Entrée.'))
+  }
+  if(t.dsh&&t.work)return notify(tr('Attends la fin de la demande DSH ou interromps-la.'))
   const text=$('#draft').value
   const files=pictures?.get(activeID)||[]
   if(!text.trim()&&!files.length){ $('#draft').focus();return }

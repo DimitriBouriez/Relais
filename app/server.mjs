@@ -229,10 +229,10 @@ export async function serve(cfg=localCfg()){
             case 'key':term.keypress(b.key);log('touche',term.options.tool,req);break
             case 'message':
               if(files)await term.attachImages(b.text,files,cfg,b.enter!==false)
-              else term.message(b.text,b.enter!==false)
+              else await term.message(b.text,b.enter!==false)
               log('saisie',term.options.tool+(files?' images '+files.length:''),req)
               break
-            case 'control':term.control(b.action);log('menu',term.options.tool,req);break
+            case 'control':await term.control(b.action);log('menu',term.options.tool,req);break
             default:return ws.close(1008)
           }
           if(b.seq!=null)term.send(ws,{event:'ack',seq:b.seq})

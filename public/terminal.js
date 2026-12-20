@@ -30,7 +30,8 @@ function drawScreen(){
   panel.hidden=!showPanel||!active
   if(panel.hidden)return
   const area=$('#plainScreen')
-  $('#questionLabel').textContent=active.dsh?tr('Activité DSH'):active.attention?tr('Question en attente'):active.state==='waiting'?tr('Le terminal attend une réponse'):tr('Écran du terminal')
+  panel.classList.toggle('trust',!!active.trust)
+  $('#questionLabel').textContent=active.trust?tr('Faire confiance à ce dossier ?'):active.dsh?tr('Activité DSH'):active.attention?tr('Question en attente'):active.state==='waiting'?tr('Le terminal attend une réponse'):tr('Écran du terminal')
   if(area.textContent!==screen&&!(getSelection()?.toString()&&area.contains(getSelection()?.anchorNode))){
     const near=area.scrollHeight-area.clientHeight-area.scrollTop<32
     area.textContent=screen||tr('Le terminal démarre…')
@@ -55,12 +56,15 @@ function attach(){
     }
     if(ws!==socket||!active)return
     if(m.event==='screen') {
-      const wasWaiting=active.state==='waiting'
+      const wasWaiting=active.state==='waiting',wasTrust=active.trust
       Object.assign(active,m.live)
       screen=m.lines
-      if(!active.dsh&&m.live.state==='waiting'&&(!wasWaiting||lastWait!==active.key)){
+      if(!active.dsh&&m.live.state==='waiting'&&(!wasWaiting||wasTrust!==active.trust||lastWait!==active.key)){
         lastWait=active.key
         showPanel=true
+        listeners.onView()
+      }else if(wasTrust&&!active.trust&&showPanel&&active.state!=='waiting'){
+        showPanel=false
         listeners.onView()
       }
       if(first&&mode)push({op:'view',raw:true,...size()})
@@ -72,7 +76,7 @@ function attach(){
     if(m.event==='data'&&terminal&&mode)terminal.write(m.value)
     if(m.event==='exit'){listeners.onExit(m);socket=null;detach()}
     if(m.event==='detached'){setRaw(false);notify(tr('Terminal affiché dans un autre onglet.'))}
-    if(m.event==='error'){ws.posted=null;hideClear();notify(tr(m.error),true);if(!active.dsh)toggleScreen(true)}
+    if(m.event==='error'){ws.posted=null;hideClear();notify(tr(m.error),true);if(!active.dsh)toggleScreen(true,!active.trust)}
   }
   ws.onclose=e=>{
     if(ws!==socket||!active)return
@@ -171,10 +175,11 @@ export async function setRaw(enable) {
   listeners.onView()
   terminal.focus()
 }
-export function toggleScreen(on=!showPanel){
+export function toggleScreen(on=!showPanel,focus=true){
   showPanel=on
   drawScreen()
-  if(on){$('#plainScreen').focus({preventScroll:true});$('#plainScreen').scrollTop=$('#plainScreen').scrollHeight}
+  if(on&&focus)$('#plainScreen').focus({preventScroll:true})
+  if(on)$('#plainScreen').scrollTop=$('#plainScreen').scrollHeight
   listeners?.onView()
 }
 export function keypress(key){

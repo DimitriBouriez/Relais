@@ -213,7 +213,7 @@ export class Workspace {
       if(!id&&(title||source))this.save()
       term.once('end',()=>{
         this.terms.delete(term.key)
-        this.exit.set(term.key,{key:term.key,id:term.ref||term.id,code:term.exitCode,stopped:!!term.closing})
+        this.exit.set(term.key,{key:term.key,id:term.ref||term.id,code:term.exitCode,stopped:!!term.closing,trust:term.trust})
         if(this.exit.size>30)this.exit.delete(this.exit.keys().next().value)
         this.refreshTime=0
         this.log('sortie',term.options.tool+' '+term.exitCode)

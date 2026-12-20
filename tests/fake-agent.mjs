@@ -30,10 +30,25 @@ const show=s=>out('\x1b[2J\x1b[H\x1b[?2004h'+s)
 process.stdin.setRawMode(true)
 process.stdin.resume()
 let draft='',step=0,images=0
-show('\x1b[1;36m'+tool+'   ·   Terminal de test\x1b[0m\r\n\r\nUne question en attente   Maj + ←\r\n')
+let confirmFolder=tool==='cc'&&fs.existsSync(path.join(home,'ask-trust')),yes=false
+const ask=()=>show('Accessing workspace:\r\n  ~/Projects/atlas\r\n\r\nQuick safety check\r\n\r\n'+
+  (yes?'  ':'❯ ')+'No, exit\r\n'+(yes?'❯ ':'  ')+'Yes, I trust this folder\r\n\r\nEnter to confirm · Esc to cancel')
+if(confirmFolder)ask()
+else show('\x1b[1;36m'+tool+'   ·   Terminal de test\x1b[0m\r\n\r\nUne question en attente   Maj + ←\r\n')
 process.stdin.on('data',buf=>{
   const text=buf.toString()
   fs.appendFileSync(path.join(home,'keys'),text)
+  if(confirmFolder){
+    if(text==='\r'){
+      if(!yes)process.exit(1)
+      confirmFolder=false
+      show('Prêt')
+    }else if(/^\x1b[\[O][AB]$/.test(text)){
+      yes=text.endsWith('B')
+      ask()
+    }
+    return
+  }
   const paste=text.match(/^\x1b\[200~([^\n]+)\x1b\[201~$/)?.[1]
   if(paste&&paste.startsWith(home+'/run/.relais-')&&fs.existsSync(paste)){
     if(!fs.existsSync(path.join(home,'refuse-images'))){

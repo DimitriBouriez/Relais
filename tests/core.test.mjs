@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import {once} from 'node:events'
 import {setTimeout as delay} from 'node:timers/promises'
-import {fixture,demo,ticket,otherCodex} from './fixture.mjs'
+import {fixture,demo,ticket,otherCodex,display} from './fixture.mjs'
 import {Catalogue} from '../app/history.mjs'
 import {Workspace} from '../app/workspace.mjs'
 import {launchArgs,profiles,prepare,validate,cleanEnv} from '../app/tools.mjs'
@@ -350,6 +350,38 @@ test('Le terminal qui écrit dans une suite de journal protège le bon fil',asyn
     assert.deepEqual(state.rows.filter(r=>r.external).map(r=>r.id),[f.ids[0]])
     await assert.rejects(f.workspace.start({tool:'codex',id:f.ids[0]}),/terminal/)
   }finally{await other.close()}
+})
+test('La confirmation du dossier est un menu, même sur un écran étroit',()=>{
+  const prompt='❯ No, exit\n  Yes, I trust this folder\nEnter to confirm · Esc to cancel'
+  const hint={waiting:true,attention:false,trust:true}
+  assert.deepEqual(promptHint(prompt,'cc'),hint)
+  assert.deepEqual(promptHint('❯ 1. Yes, I trust this fol\nder\n  2. No, exit\nEnter to confirm · Esc to\ncancel','cc'),hint)
+  for(const choice of ['No, exit','Yes, I trust this folder']){
+    const small='❯ '+choice+'\nenter to confirm · esc to\ncancel\nTrusting: ~/Projects/atlas'
+    assert.deepEqual(promptHint(small,'cc'),hint)
+    assert(!promptHint(small+'\n❯','cc').trust)
+  }
+  assert(!promptHint(prompt,'codex').trust)
+  assert(!promptHint(prompt+'\n❯','cc').trust)
+  assert(!promptHint('Quick safety check\nYes, I trust this folder','cc').trust)
+})
+test('Le terminal bloque le texte et les images pendant la confirmation, y compris juste avant Entrée',async t=>{
+  const {workspace:w,ids,cfg}=await host(t)
+  await w.start({tool:'cc',id:ids[1]})
+  const term=w.term(ids[1])
+  await waitFor(()=>term.screen)
+  await display(term,'Prêt')
+  const sent=term.message('Brouillon')
+  await display(term,'❯ No, exit\n  Yes, I trust this folder\nEnter to confirm · Esc to cancel')
+  await assert.rejects(sent,/question/)
+  assert.equal(term.state,'waiting')
+  assert.equal(term.info().trust,true)
+  assert.throws(()=>term.message('Autre message'),/question/)
+  assert.throws(()=>term.control('model'),/question/)
+  await assert.rejects(term.attachImages('',[],cfg),/question/)
+  const file=path.join(cfg.home,'keys')
+  await waitFor(()=>fs.existsSync(file))
+  assert.equal(fs.readFileSync(file,'utf8'),'\x1b[200~Brouillon\x1b[201~')
 })
 test('Un terminal neuf conserve ses favoris et son lien après la première écriture native',async t=>{
   const {workspace:w,directory}=await host(t)

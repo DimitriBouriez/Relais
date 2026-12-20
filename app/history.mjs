@@ -87,6 +87,12 @@ function bodyParts(content) {
     return []
   }).join('\n')
 }
+function unwrapPastes(text) {
+  if(typeof text!=='string'||!text.includes('</pasted_content'))return text
+  // La fermeture peut répéter le numéro du collage. Garder les paires incohérentes telles quelles.
+  return text.replace(/<pasted_content\b([^>]*)>([\s\S]*?)<\/pasted_content(?:\s+(id="\d+"))?\s*>/g,
+    (block,attrs,body,id)=>id&&attrs.trim()!==id?block:body)
+}
 function cleanUser(text) {
   // Les outils conservent parfois à la fois le bloc image et son numéro dans le texte.
   if(text.includes('[Image jointe]'))text=text
@@ -97,8 +103,7 @@ function cleanUser(text) {
     const reply=json(text.replace(/<\/?send_user_message_question_reply>/g,''))
     return Array.isArray(reply)?reply.map(q=>q.answer).join('\n'):''
   }
-  return text.replace(/<system-reminder>[\s\S]*?<\/system-reminder>/g,'')
-    .replace(/<pasted_content\b[^>]*>([\s\S]*?)<\/pasted_content>/g,'$1').trim()
+  return unwrapPastes(text.replace(/<system-reminder>[\s\S]*?<\/system-reminder>/g,'')).trim()
 }
 function visible(tool,row) {
   let role, text, at=when(row.timestamp||row.created_at), partial=false
@@ -316,10 +321,10 @@ export class Catalogue {
           if(cached?.at===st.mtimeMs&&cached.size===st.size){ add('cc',native,cached);continue }
           const rows=sample(f,st.size), last=k=>rows.findLast(r=>r.type===k)
           const u=rows.find(r=>r.type==='user'&&!r.isMeta)
-          const preview=h?.display||(u?visible('cc',u)?.text:null)
+          const preview=unwrapPastes(h?.display)||(u?visible('cc',u)?.text:null)
           const a=last('assistant')
           const rec={file:f,at:st.mtimeMs,size:st.size,folder:u?.cwd||a?.cwd||h?.project,preview,
-            title:last('custom-title')?.customTitle||last('ai-title')?.aiTitle||preview||last('last-prompt')?.lastPrompt,
+            title:last('custom-title')?.customTitle||last('ai-title')?.aiTitle||preview||unwrapPastes(last('last-prompt')?.lastPrompt),
             background:!!u?.isSidechain||!!u?.entrypoint?.startsWith('sdk-'),model:a?.message?.model,effort:typeof a?.effort==='string'?a.effort:'',
             full:(last('permission-mode')?.permissionMode||u?.permissionMode)==='bypassPermissions'}
           this.cache.set(f,rec);add('cc',native,rec)

@@ -160,6 +160,25 @@ test('Une grosse capture conserve le texte du message et une seule indication de
   assert.equal(result.messages[0].text.replace(/\s+/g,' '),'[Image jointe] Lis cette capture.')
   assert.equal(c.messages(id,result.before).messages.length,2)
 })
+test('Les collages gardent leur texte sans les balises simples ou numérotées',t=>{
+  const {c,ids,folders}=data(t)
+  const id=ids[1],file=folders[id]
+  const paste='<pasted_content id="12">\nÉté\nDeuxième ligne\n</pasted_content id="12">'
+  const mixed='Avant '+paste+' après <pasted_content id="34">suite</pasted_content>'
+  const mismatch='<pasted_content id="12">exemple</pasted_content id="13">'
+  const partial='<pasted_content id="34">sans fin'
+  const user=content=>({type:'user',message:{content}})
+  const source=[user(paste),user([{type:'text',text:mixed}]),user('<pasted_content>ancien</pasted_content>'),
+    user(mismatch),user(partial),{type:'assistant',message:{content:paste}}].map(row=>JSON.stringify(row)).join('\n')+'\n'
+  fs.writeFileSync(file,source)
+  fs.writeFileSync(path.join(c.cc,'history.jsonl'),JSON.stringify({sessionId:id.slice(3),display:paste})+'\n')
+  const row=c.scan().rows.find(r=>r.id===id)
+  assert.equal(row.preview,'Été Deuxième ligne')
+  assert.deepEqual(c.messages(id).messages.map(m=>m.text),[
+    'Été\nDeuxième ligne','Avant \nÉté\nDeuxième ligne\n après suite','ancien',mismatch,partial,paste
+  ])
+  assert.equal(fs.readFileSync(file,'utf8'),source)
+})
 test('La trame binaire borne le nombre et la taille des images et vérifie leur format',()=>{
   const image=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=','base64')
   const pack=(sizes,bytes)=>Buffer.concat([Buffer.from(JSON.stringify({op:'message',text:'é',sizes})+'\n'),bytes])

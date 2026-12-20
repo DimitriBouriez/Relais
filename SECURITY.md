@@ -1,0 +1,34 @@
+# Security and privacy
+
+Relais is a terminal controller for a single trusted user on a Linux desktop. **An unlocked browser can run the supported tools with your account's permissions.** This project has not had an independent security audit.
+
+## Reporting a concern
+
+Use [GitHub private vulnerability reporting](https://github.com/DimitriBouriez/relais/security/advisories/new) if available. If the private form is unavailable, open an issue asking only for a private contact channel. Keep the details private.
+
+Include the version or commit, operating system, affected component and a minimal example using invented data. Never include a real credential, browser storage, pairing URL, terminal transcript, account details or a copy of your history. The current `main` branch is the target for security fixes.
+
+## The trust boundary
+
+- Keep the server on this computer. Do not expose it through port forwarding, a reverse proxy, public tunnel or shared development environment
+- Run it as your regular user. Other programs running as that user, a compromised browser profile, extensions and administrators are outside the protection provided by Relais
+- Use a trusted desktop browser profile. Launch from a trusted checkout, with a trusted `PATH` and trusted tools. Use only folders and repositories whose local settings, plugins, scripts and hooks you trust
+- The working folder selector limits the initial directory to your home tree. It does not sandbox any process. A CLI may read files elsewhere, use its own stored credentials, access an SSH agent or contact external services
+- Leave extended permissions off. Enabling them can remove approval prompts or isolation. Native settings can already grant significant permissions
+- Review handoff drafts, screenshots and pasted text. Sending them to a different tool can disclose their contents to a different provider
+
+## What Relais does
+
+The HTTP and WebSocket server binds to IPv4 loopback and checks the host and browser origin. A local launcher requests a one-use file through a private Unix socket. A pairing ticket expires after 45 seconds. The browser uses an HTTP-only cookie and a separate origin-bound proof. Sessions expire after 12 hours or when the server stops. Locking revokes the current browser session and leaves running terminals in place.
+
+Relais reads supported local histories. It does not run desktop shortcut commands to index them. Preferences, daily activity logs and temporary files are stored outside the code directory. The server logs operational events, time, local address and user agent. It does not intentionally log prompts, raw terminal content or credentials. A native CLI has its own logging, history and retention rules.
+
+The browser stores interface preferences, tab identifiers and pairing state. Its history can contain thread identifiers and titles. Images are written as private temporary files for the terminal. Normal terminal shutdown removes those copies. A crash can leave files behind. The tool or its provider may keep its own copy.
+
+The main interface uses local assets. CLI startup, model discovery, usage queries and messages may involve network access. The optional billing integration is disabled until a private executable is configured. Its output goes to the local server, which uses it for the provider's billing endpoint. Never commit that executable or its output.
+
+## If you lose control of a session
+
+Stop the Relais server from a trusted local session. This closes its hosted terminals and invalidates browser sessions. Review active processes and the native tools' account activity. Revoke any affected credentials with their providers. Remove sensitive files from public access before sharing diagnostic information.
+
+See [setup](docs/setup.md) for storage paths and [GitHub's reporting instructions](https://docs.github.com/en/code-security/security-advisories/guidance-on-reporting-and-writing-information-about-vulnerabilities/privately-reporting-a-security-vulnerability) for the disclosure process.

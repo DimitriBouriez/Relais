@@ -1,0 +1,821 @@
+import {tr,locale,localizePage} from './locale.js'
+import {$, h, icon, btn, badge, label, model, level, status, activityMark, day, stamp, notify, copy, addMessage, progressGroup, pathLabel, fold, fillIcons} from './ui.js'
+import {launchDialog, otherName, controlsModal, ask, pickThread, linkDialog, modal, usageDialog} from './dialogs.js'
+import * as terminal from './terminal.js'
+
+const store={
+  get(key,fallback){try{return JSON.parse(localStorage.getItem('relais.'+key))??fallback}catch{return fallback}},
+  set(key,value){if(value==null)localStorage.removeItem('relais.'+key);else localStorage.setItem('relais.'+key,JSON.stringify(value))}
+}
+const nav={all:['Conversations','messages-square'],active:[tr('Terminaux actifs'),'square-terminal'],star:[tr('Épinglées'),'pin'],desk:[tr('Bureau'),'monitor']}
+let proof=store.get('proof',null)
+let cfg,pictures,version,rows=[],byId=new Map(),lives=[],tabs=store.get('tabs',[]),state='all',aliases={}
+let activeID='',pageSize=45,order='date',currentMessages=[],before=null,requested=0,loads=0
+let selectionScroll=0,remotePending=false,initial=true,pollTimer,offline=false,queryTimer
+let deferredMessages='',deferredHome=false,activityTimer
+const drafts=new Map(),gone=new Map(),scrolls=new Map(),posted=new Map()
+const readingCache=new Map()
+const resolve=id=>aliases[id]||id
+const thread=()=>byId.get(activeID)
+const live=id=>lives.find(r=>r.id===id||r.initial===id)
+const go=id=>{if(location.hash==='#'+id)route();else location.hash=id}
+const destination=id=>'data-id="'+h(id)+'" href="#'+h(id)+'"'+(activeID===id?' aria-current="page"':'')
+const visibleRow=r=>!r.archived&&!r.background
+function normalModel(row){
+  const profile=cfg.profiles[row.tool]
+  const id=row.model||(row.pro?profile.proModel:profile.model)||''
+  return profile.models.find(m=>m.id===id||m.resolved===id)?.label||model(id)
+}
+const expandedSteps=()=>new Set(Array.from(document.querySelectorAll('#messages .progressGroup[open]'),el=>el.dataset.group))
+function capture(){
+  if(!activeID)return
+  drafts.set(activeID,$('#draft').value)
+  if(!terminal.isRaw())scrolls.set(activeID,atEnd()?Infinity:$('#scroll').scrollTop)
+  if(currentMessages.length){
+    readingCache.delete(activeID)
+    if(currentMessages.length<450)readingCache.set(activeID,{messages:currentMessages,before,expanded:expandedSteps()})
+    if(readingCache.size>6)readingCache.delete(readingCache.keys().next().value)
+  }
+}
+const mobile=()=>window.matchMedia('(max-width:880px)').matches
+const questionShortcut='Shift+ArrowLeft'
+function updateTheme(dark) {
+  document.documentElement.dataset.theme=dark?'dark':'light'
+  $('[data-act=theme]').innerHTML=icon(dark?'sun':'moon')
+}
+async function rpc(payload,path='rpc'){
+  const res=await fetch('/api/'+path,{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json','X-Relais':proof||''},body:JSON.stringify(payload)})
+  const data=await res.json()
+  if(res.status===401&&path!=='pair'){lockScreen();throw Error(tr('Navigateur verrouillé.'))}
+  if(!res.ok)throw Error(tr(data.error)||tr('Demande impossible.'))
+  return data
+}
+function lockScreen(reason='') {
+  terminal.detach()
+  drawActivity(null)
+  pictures?.clear()
+  clearInterval(pollTimer)
+  if(store.get('proof',null)===proof)store.set('proof',null)
+  proof=null
+  currentMessages=[];drafts.clear();posted.clear();readingCache.clear();rows=[];byId.clear()
+  $('#shell').hidden=true
+  $('#gate').hidden=false
+  $('#dialog').close()
+  $('#dialog').replaceChildren()
+  $('#draft').value=''
+  for(const id of ['history','quick','messages','tabs','currentRuns','threadBar','settings','actionHint','tabCount','toast'])$('#'+id).replaceChildren()
+  $('#query').value=''
+  $('#gateText').textContent=reason||tr('Ce navigateur est verrouillé.')
+  $('#gateHelp').hidden=false
+  document.title='Relais'
+}
+function connection(isOffline){
+  const changed=offline!==isOffline
+  offline=isOffline
+  if(changed)drawActivity()
+  $('#linkLabel').textContent=isOffline?tr('Hors ligne'):'Local'
+  $('#linkState').classList.toggle('bad',isOffline)
+  $('#alert').hidden=!isOffline
+  $('#alert').textContent=isOffline?tr('Connexion interrompue. Le navigateur réessaie automatiquement.'):''
+}
+function badgeButton(act,symbol,text,count,cls=''){
+  return '<button class="navBtn '+(state===act?'chosen ':'')+cls+'" data-nav="'+act+'">'+symbol+'<span>'+h(text)+'</span><small>'+count+'</small></button>'
+}
+function listing(kind) {
+  if(kind==='active')return lives.map(t=>byId.get(t.id)).filter(Boolean)
+  if(kind==='star')return rows.filter(r=>r.star)
+  if(kind==='desk')return rows.filter(r=>r.shortcut)
+  return rows.filter(visibleRow)
+}
+function stopButton(t){
+  const title=tr('Arrêter le terminal')+' '+label(t)+' '+tr('du fil "')+(byId.get(t.id)?.title||t.title||tr('Nouvelle conversation'))+'"'
+  return btn('stopRun','circle-stop',title,'data-run="'+h(t.key)+'"')
+}
+function side(){
+  const item=k=>badgeButton(k,icon(nav[k][1]),nav[k][0],listing(k).length,k==='active'&&lives.some(t=>t.state==='waiting')?'waitingNav':'')
+  $('#lists').innerHTML=Object.keys(nav).filter(k=>k!=='desk'||cfg.desktop).map(item).join('')
+  $('#currentRuns').innerHTML=lives.length?'<h3>'+tr('Terminaux ouverts')+'</h3>'+lives.map(t=>
+    '<div class="runEntry"><a class="navBtn runLink '+(activeID===t.id?'chosen':'')+'" '+destination(t.id)+' title="'+h(byId.get(t.id)?.title||label(t))+'">'+badge(t.tool,'tiny')+'<span>'+h(byId.get(t.id)?.title||label(t))+'</span>'+activityMark(t)+'</a>'+stopButton(t)+'</div>').join(''):''
+}
+function drawTabs(){
+  const present=tabs.filter(id=>byId.has(id))
+  const count=$('#tabCount')
+  count.hidden=!present.length
+  count.textContent=String(present.length)
+  count.classList.toggle('needsReply',lives.some(t=>t.id!==activeID&&t.state==='waiting'))
+  $('#tabs').innerHTML='<button data-act="home" class="tab homeTab '+(!activeID?'selected':'')+'" title="'+tr('Historique')+'">'+icon('panels-top-left',17)+'<span>'+tr('Historique')+'</span></button>'+
+    present.map(id=>{
+      const r=byId.get(id),t=live(id)
+      const draft=id!==activeID&&(drafts.get(id)?.trim()||pictures?.get(id).length)
+      return '<div class="tab '+(id===activeID?'selected':'')+'"><a class="openTab" title="'+h(r.title)+(draft?' '+tr('(brouillon)'):'')+'" '+destination(id)+'>'+badge(r.tool,'tiny')+'<span>'+h(r.title)+'</span>'+(draft?icon('pencil',12):'')+(t?activityMark(t):'')+'</a>'+btn('closeTab','x',tr('Fermer l’onglet sans arrêter le terminal'),'data-target="'+h(id)+'"')+'</div>'
+    }).join('')
+  if(activeID)$('#tabs .selected')?.scrollIntoView({block:'nearest',inline:'nearest'})
+}
+function homeRow(r) {
+  const t=live(r.id)
+  const preview=r.preview&&r.title!==r.preview?r.preview:pathLabel(r.folder,cfg.home)
+  return '<div class="row"><a class="record" '+destination(r.id)+' title="'+h(r.title)+'">'+badge(r.tool)+
+    '<div class="rowName"><b>'+h(r.title)+'</b><small>'+h(preview)+'</small></div>'+
+    (t?status(t):r.external?'<span class="status">'+tr('Autre terminal')+'</span>':'<span class="provider">'+label(r)+'</span>')+
+    '<time title="'+h(stamp(t?.at||r.at,'all'))+'">'+h(stamp(t?.at||r.at))+'</time></a>'+
+    '<button class="iBtn pin '+(r.star?'pinned':'')+'" title="'+(r.star?tr('Désépingler'):tr('Épingler'))+'" data-act="star" data-target="'+h(r.id)+'" aria-label="'+(r.star?tr('Désépingler'):tr('Épingler'))+'">'+icon('pin',16)+'</button>'+
+    (t&&state==='active'?stopButton(t):'')+'</div>'
+}
+function drawHome(){
+  const q=fold($('#query').value.trim())
+  $('#pageTitle').textContent=nav[state][0]
+  const shortcuts=rows.filter(r=>visibleRow(r)&&(r.star||r.shortcut)&&!r.old&&!r.missing).sort((a,b)=>Number(b.star)-Number(a.star)||b.at-a.at).slice(0,3)
+  $('#quick').innerHTML=state==='all'&&!q&&shortcuts.length?
+    '<div class="sectionHead"><h2>'+tr('Accès rapide')+'</h2><button class="textBtn" data-nav="'+(cfg.desktop?'desk':'star')+'">'+(cfg.desktop?tr('Voir le Bureau'):tr('Voir les épingles'))+' '+icon('arrow-up-right',15)+'</button></div><div class="quickGrid">'+
+    shortcuts.map(r=>'<a class="shortcut" '+destination(r.id)+' title="'+h(r.title)+'"><div>'+badge(r.tool,'tile')+'<span>'+label(r)+'</span>'+icon('arrow-up-right',17)+'</div><b>'+h(r.title)+'</b><small>'+(r.star?icon('pin',13)+' '+tr('Épinglée'):icon('monitor',13)+' '+tr('Bureau'))+'<time>'+h(stamp(r.at,'card'))+'</time></small></a>').join('')+'</div>':''
+  const source=q&&state==='all'?rows:listing(state)
+  const terms=q.split(/\s+/)
+  const shown=source.filter(r=>!q||terms.every(t=>r.search.includes(t)))
+  shown.sort(order==='date'?(a,b)=>(live(b.id)?.at||b.at)-(live(a.id)?.at||a.at):(a,b)=>a.title.localeCompare(b.title,locale,{numeric:true}))
+  const header=q?tr('Résultats'):state==='all'?tr('Historique récent'):state==='active'?tr('Terminaux ouverts'):tr('Discussions')
+  $('#listHeader').innerHTML='<div class="sectionHead"><h2>'+header+' <small>'+shown.length.toLocaleString(locale)+'</small></h2><button class="textBtn" data-act="sort">'+icon(order==='date'?'arrow-down-wide-narrow':'arrow-down-a-z',16)+(order==='date'?tr('Plus récentes'):tr('Par titre'))+'</button></div>'
+  let html='',group=''
+  for(const row of shown.slice(0,pageSize)){
+    const d=day(live(row.id)?.at||row.at)
+    if(order==='date'&&group!==d){html+='<h3 class="day">'+d+'</h3>';group=d}
+    html+=homeRow(row)
+  }
+  if(!html) {
+    const title=q?tr('Aucun résultat'):state==='active'?tr('Aucun terminal ouvert'):state==='star'?tr('Aucune conversation épinglée'):tr('Aucune conversation')
+    const text=q?tr('Essaie un autre titre, dossier ou outil.'):state==='active'?tr('Reprends une discussion ou crée un nouveau fil.'):state==='star'?tr('Utilise l’épingle à côté d’une conversation pour la garder ici.'):tr('Les nouvelles discussions apparaîtront ici.')
+    html='<div class="empty">'+icon(q?'search-x':'messages-square',32)+'<b>'+title+'</b><span>'+text+'</span><button class="lightBtn" data-act="'+(q?'clear':'home')+'">'+(q?tr('Effacer la recherche'):tr('Retour à l’historique'))+'</button></div>'
+  }
+  $('#history').innerHTML=html
+  $('#more').innerHTML=shown.length>pageSize?'<button class="lightBtn" data-act="more">'+tr('Afficher la suite')+' '+icon('chevron-down',16)+'</button>':''
+}
+function gotoHome(next='all'){
+  state=next
+  pageSize=45
+  $('#query').value=''
+  selectionScroll=0
+  setSide(false)
+  if(activeID)go('historique')
+  else {side();drawHome();$('#home').scrollTop=0}
+}
+function setSide(show){
+  if(mobile()){
+    $('#shell').classList.toggle('openSide',show)
+    $('#veil').hidden=!show
+    $('#side').inert=!show
+  }
+}
+function resizeSide() {
+  $('#side').inert=false;$('#veil').hidden=true;$('#shell').classList.remove('openSide')
+  setSide(false)
+  $('#shell').classList.toggle('collapsed',!mobile()&&store.get('collapsed',false))
+}
+function remember(){
+  tabs=[...new Set(tabs.map(resolve))].filter(id=>byId.has(id))
+  store.set('tabs',tabs)
+}
+function jump(id) {
+  setSide(false);go(resolve(id))
+}
+function switcher(){
+  setSide(false)
+  const withImages=new Map(drafts)
+  if(pictures)for(const id of pictures.drafts.keys())withImages.set(id,'Image')
+  pickThread({rows,tabs,activeID,lives,drafts:withImages,home:cfg.home,open:jump})
+}
+function closeTab(id){
+  const pos=tabs.indexOf(id)
+  if(pos<0)return
+  tabs=tabs.filter(k=>k!==id)
+  remember()
+  if(activeID===id)go(tabs[pos-1]||tabs[0]||'historique')
+  else drawTabs()
+  if(live(id))notify(tr('Onglet fermé. Le terminal continue en arrière-plan.'))
+}
+function drawHeader(){
+  const row=thread()
+  if(!row)return
+  const t=live(activeID)
+  const folder=pathLabel(row.folder,cfg.home)
+  const info=label(row)+(row.shortcut?' / '+tr('Bureau'):'')+' / '+folder
+  $('#threadBar').innerHTML='<button class="iBtn back" data-act="home" aria-label="'+tr('Retour')+'">'+icon('chevron-left')+'</button>'+
+    badge(row.tool)+'<div class="threadTitle"><b title="'+h(row.title)+'">'+h(row.title)+'</b><small title="'+h(info)+'">'+h(info)+'</small></div>'+
+    '<div class="threadActions">'+btn('rename','pencil',tr('Renommer'))+btn('star','pin',row.star?tr('Désépingler'):tr('Épingler'),'aria-pressed="'+!!row.star+'"')+btn('copyLink','link',tr('Copier le lien local'))+
+    '<button data-act="handoff" class="lightBtn" title="'+tr('Passer le relais')+'" aria-label="'+tr('Passer le relais')+'">'+icon('arrow-left-right',16)+'<span>'+tr('Passer le relais')+'</span></button>'+
+    (t?'<button data-act="raw" class="lightBtn terminalBtn" aria-label="'+tr('Basculer entre le terminal et le fil')+'">'+icon(terminal.isRaw()?'messages-square':'square-terminal',17)+'<span>'+(terminal.isRaw()?tr('Fil HTML'):'Terminal')+'</span></button>':'')+
+    '<button class="iBtn ellipsis" data-act="details" aria-label="Options">'+icon('ellipsis')+'</button></div>'
+  document.title=row.title+' · Relais'
+  drawSettings()
+}
+function drawSettings(){
+  const row=thread()
+  if(!row)return
+  const t=live(activeID),p=cfg.profiles[row.tool]
+  const launch=t?{...row,model:t.model||row.model,effort:t.effort||row.effort}:row
+  const effort=level(launch.effort||p.effort)
+  const mod=normalModel(launch)
+  $('#settings').innerHTML='<button class="setting modelPick" data-act="settings" title="'+h(mod)+'">'+icon('box',16)+'<span>'+h(mod)+'</span>'+icon('chevron-down',14)+'</button>'+
+    '<button class="setting effortPick" data-act="settings" title="'+tr('Effort de raisonnement')+'">'+icon('gauge',16)+'<span>'+h(effort)+'</span></button>'+
+    (t?'<button class="setting keysPick '+(terminal.isPanel()?'on':'')+'" data-act="keys" title="'+tr('Écran et clavier du terminal')+'" aria-label="'+tr('Touches du terminal')+'">'+icon('keyboard',18)+'</button>':'')+
+    (t&&row.tool==='codex'?'<button class="setting hotkey" data-key="shiftLeft" aria-label="'+tr('Maj + flèche gauche')+'" title="'+tr('Question Codex en attente')+'">'+tr('Maj + ←')+'</button>':'')
+  if(t&&row.tool==='codex')$('#settings .hotkey').setAttribute('aria-keyshortcuts',questionShortcut)
+  const hint=$('#actionHint')
+  const close=gone.get(activeID)
+  const expired=row.id.startsWith('draft:')&&!t
+  const disabled=row.unavailable||row.external||!p.installed||expired
+  const reason=expired?tr('Ce terminal a été fermé avant la création du fil.'):row.unavailable?tr('Le journal de ce raccourci est introuvable.'):row.external?tr('Fil ouvert dans le terminal')+' '+row.externalTty+' (PID '+row.externalPid+tr('). La reprise sera disponible dès sa fermeture.'):!p.installed?tr('Cet outil est indisponible sur le poste.'):close&&!close.stopped?tr('Le terminal s’est arrêté (code')+' '+close.code+').':row.missing?tr('Choisis un dossier pour reprendre cette discussion.'):''
+  hint.hidden=!reason||!!t
+  hint.textContent=reason
+  if(row.external&&!t)hint.insertAdjacentHTML('beforeend','<button class="textBtn" data-act="refresh">'+icon('refresh-cw',14)+' '+tr('Revérifier')+'</button>')
+  $('#draft').disabled=!!disabled&&!t
+  pictures?.draw()
+  const button=$('[data-act=send]')
+  button.classList.toggle('resumeBtn',!t)
+  button.innerHTML=t?icon('arrow-up',19):icon('play',15)+'<span>'+tr('Reprendre')+'</span>'
+  button.disabled=!!disabled&&!t
+  drawRuntime()
+}
+function drawActivity(t=live(activeID)){
+  const bar=$('#activity'),clock=$('#elapsed')
+  const visible=!!t&&!!activeID&&!terminal.isRaw()
+  bar.hidden=!visible
+  if(!visible){
+    clearInterval(activityTimer)
+    activityTimer=null
+    bar.dataset.mode=''
+    $('#activityLabel').textContent=clock.textContent=''
+    return
+  }
+  const waiting=t.state==='waiting'
+  const panel=terminal.isPanel()
+  const mode=offline||!terminal.connected()?'offline':waiting&&!(t.work&&panel)?'waiting':
+    t.work||(t.state==='starting'?'starting':posted.has(activeID)?'sent':'ready')
+  const text={offline:tr('Reconnexion au terminal…'),waiting:t.work?tr('Travail en cours, question en attente'):tr('Réponse attendue'),
+    starting:tr('Démarrage…'),sent:tr('Message transmis'),thinking:tr('Réflexion en cours'),working:label(t)+' travaille',ready:tr('Prêt')}[mode]
+  if(bar.dataset.mode!==mode){
+    bar.dataset.mode=mode
+    $('#activityMark').innerHTML=mode==='working'||mode==='thinking'?activityMark({work:t.work}):
+      icon(({waiting:'circle-help',offline:'wifi-off',ready:'circle-check',sent:'check-check'})[mode]||'loader-circle',16)
+  }
+  if($('#activityLabel').textContent!==text)$('#activityLabel').textContent=text
+  const toggle=$('#activity button')
+  const caption=panel?tr('Replier'):waiting?tr('Répondre'):t.work?tr('Voir l’activité'):tr('Voir l’écran')
+  toggle.hidden=mode==='offline'
+  toggle.setAttribute('aria-expanded',String(panel))
+  if(toggle.textContent!==caption)toggle.innerHTML=caption+icon(panel?'chevron-down':'chevron-up',14)
+  clock.hidden=!t.since||mode==='offline'
+  if(clock.hidden){
+    clearInterval(activityTimer)
+    activityTimer=null
+    clock.textContent=''
+  }else{
+    clock.dataset.since=t.since
+    updateElapsed()
+    if(!activityTimer)activityTimer=setInterval(updateElapsed,1000)
+  }
+}
+function updateElapsed(){
+  const clock=$('#elapsed')
+  const secs=Math.max(0,Math.floor((Date.now()-Number(clock.dataset.since))/1000))
+  const minutes=Math.floor(secs/60)
+  const value=(minutes>=60?Math.floor(minutes/60)+' h ':'')+(minutes?minutes%60+' min ':'')+
+    String(secs%60).padStart(minutes?2:1,'0')+' s'
+  if(clock.textContent!==value)clock.textContent=value
+}
+function drawRuntime(){
+  const t=live(activeID),row=thread()
+  if(!row)return
+  const waiting=t?.state==='waiting'
+  $('#draft').placeholder=waiting?tr('Réponds au terminal…'):t?tr('Écris ton message…'):tr('Prépare un message avant de reprendre…')
+  const button=$('[data-act=send]')
+  const label=waiting?tr('Répondre au terminal'):t?tr('Envoyer'):tr('Reprendre')
+  $('#compose .under>small').textContent=t?tr('Entrée pour envoyer  /  Maj + Entrée pour une ligne'):tr('Entrée pour reprendre et vérifier les réglages')
+  button.title=t?label:tr('Ouvrir les réglages de reprise')
+  button.setAttribute('aria-label',label)
+  drawActivity(t)
+  $('#runtime').innerHTML=t?(t.full?'<span class="access" title="'+tr('Autorisations étendues')+'">'+icon('shield-alert',14)+' '+tr('Droits étendus')+'</span>':'')+
+    (!t.linked?'<button class="textBtn" data-act="link" title="'+tr('Rattacher au fil HTML')+'">'+icon('link',13)+' '+tr('Rattacher')+'</button>':'')+
+    '<button data-act="stop" class="textBtn stop" title="'+tr('Arrêter le terminal')+'">'+icon('square',12)+' '+tr('Arrêter')+'</button>':
+    icon('history',14)+' '+tr('Lecture de l’historique')
+}
+function atEnd(){const e=$('#scroll');return e.scrollHeight-e.scrollTop-e.clientHeight<130}
+function bottom(){
+  const e=$('#scroll')
+  e.scrollTop=e.scrollHeight
+  $('#thread .toEnd').hidden=true
+}
+function showMessages(keep='end',expanded=expandedSteps()){
+  const r=thread()
+  if(!r)return
+  const area=$('#messages'),scroll=$('#scroll')
+  const old=scroll.scrollHeight-scroll.scrollTop, top=scroll.scrollTop
+  const fragment=document.createDocumentFragment()
+  if(r.source&&byId.has(r.source)){
+    const source=byId.get(r.source)
+    const b=document.createElement('a')
+    b.className='sourceLink'
+    b.dataset.id=source.id
+    b.href='#'+source.id
+    b.innerHTML=icon('corner-up-left',14)+' '+tr('Fil d’origine')+badge(source.tool,'tiny')+'<span>'+h(source.title)+'</span>'
+    fragment.append(b)
+  }
+  if(before!==null){
+    const b=document.createElement('button')
+    b.dataset.act='earlier';b.className='lightBtn earlier';b.textContent=tr('Afficher les messages précédents')
+    fragment.append(b)
+  }
+  if(!currentMessages.length&&!posted.has(activeID)){
+    const box=document.createElement('div')
+    box.className='empty intro'
+    box.innerHTML=badge(r.tool,'large')+'<b>'+h(live(r.id)?tr('Discussion avec')+' '+label(r):tr('Aucun message lisible'))+'</b><span>'+
+      (live(r.id)?tr('Ton message sera envoyé dans le terminal de ce PC.'):tr('Le terminal natif peut encore contenir des échanges.'))+'</span>'
+    fragment.append(box)
+  }
+  let date=''
+  for(let i=0;i<currentMessages.length;i++){
+    const m=currentMessages[i]
+    if(m.at){
+      const updated=new Date(m.at).toLocaleDateString(locale,{weekday:'long',day:'numeric',month:'long',year:'numeric'})
+      if(updated!==date) {
+        const d=document.createElement('div')
+        d.className='dateMarker'
+        d.textContent=updated.charAt(0).toUpperCase()+updated.slice(1)
+        fragment.append(d)
+        date=updated
+      }
+    }
+    if(m.partial){
+      let end=i+1
+      while(currentMessages[end]?.partial)end++
+      // Garder visible le dernier point d'étape tant que la réponse n'est pas terminée.
+      if(end===currentMessages.length)end--
+      if(end-i>=2) {
+        fragment.append(progressGroup(currentMessages.slice(i,end),r,expanded))
+        i=end-1
+        continue
+      }
+    }
+    fragment.append(addMessage(m,r))
+  }
+  area.replaceChildren(fragment)
+  drawPosted()
+  if(keep==='end')bottom()
+  else if(keep==='earlier')scroll.scrollTop=scroll.scrollHeight-old
+  else if(keep==='return')scroll.scrollTop=Number.isFinite(scrolls.get(activeID))?scrolls.get(activeID):scroll.scrollHeight
+  else scroll.scrollTop=top
+  if(scroll.clientHeight)$('.toEnd').hidden=atEnd()
+}
+function drawPosted(){
+  drawActivity()
+  const msg=posted.get(activeID)
+  $('#messages .sending')?.remove()
+  if(!msg||!thread())return
+  const el=addMessage(msg,thread())
+  el.classList.add('sending')
+  el.querySelector('.by').innerHTML=icon('check',14)+' '+tr('Transmis au terminal')
+  $('#messages .intro')?.remove()
+  $('#messages').append(el)
+}
+async function loadMessages(mode='initial') {
+  if(!thread()||mode==='sync'&&terminal.isRaw())return
+  const id=activeID, seq=++requested
+  if(mode==='initial')$('#messages').innerHTML='<div class="loading">'+tr('Lecture du fil…')+'</div>'
+  const p=await rpc({op:'messages',id,before:mode==='earlier'?before:null})
+  if(activeID!==id||requested!==seq)return
+  if(mode==='earlier'){
+    before=p.before
+    currentMessages=[...p.messages,...currentMessages]
+    showMessages('earlier')
+    return
+  }
+  if(mode==='sync'){
+    if(terminal.isRaw())return
+    if($('#messages').contains(getSelection()?.anchorNode)&&getSelection()?.toString()){
+      deferredMessages=id
+      return
+    }
+    if(!p.messages.length)return
+    // Un échange peut s'intercaler avant la dernière ligne déjà affichée.
+    const pos=p.before===null?0:currentMessages.findIndex(m=>m.key===p.messages[0].key)
+    if(pos>=0&&pos+p.messages.length===currentMessages.length&&p.messages.every((m,i)=>{
+      const old=currentMessages[pos+i]
+      return m.key===old.key&&m.text===old.text&&m.at===old.at&&m.role===old.role&&m.partial===old.partial
+    }))return
+    if(posted.get(id)?.after!==p.messages.at(-1).key)posted.delete(id)
+    if(pos>0)currentMessages=[...currentMessages.slice(0,pos),...p.messages]
+    else {currentMessages=p.messages;before=p.before}
+    showMessages(atEnd()?'end':'keep')
+    return
+  }
+  before=p.before
+  currentMessages=p.messages
+  if(posted.get(id)?.after!==p.messages.at(-1)?.key)posted.delete(id)
+  showMessages('return')
+}
+function resizeDraft(){
+  const d=$('#draft')
+  d.style.height='auto'
+  d.style.height=Math.max(54,Math.min(innerHeight*.23,d.scrollHeight+3))+'px'
+}
+function rememberDraft(){
+  if(!activeID)return
+  drafts.set(activeID,$('#draft').value)
+  resizeDraft()
+}
+const callbacks={
+  onState(t){
+    const target=lives.find(s=>s.key===t.key)
+    if(target&&target.id===t.id) {
+      const changed=target.state!==t.state||target.work!==t.work
+      Object.assign(target,t)
+      if(changed) {side();drawTabs();drawRuntime()}
+      else drawActivity(target)
+    }
+    if(t.id!==activeID||!target)sync()
+    else if(t.state==='idle'&&t.linked)loadMessages('sync').catch(showError)
+  },
+  onExit(event){
+    drawActivity(null)
+    if(thread())gone.set(activeID,{code:event?.exitCode??0,stopped:false})
+    setTimeout(()=>sync(true),130)
+  },
+  onLock(){lockScreen()},
+  onView(){drawHeader()},
+  onChat(){
+    if($('.toEnd').hidden)bottom()
+    loadMessages('sync').catch(showError)
+  },
+  offline(){drawActivity()},
+  onSent(target,text,images=[]){
+    const id=resolve(target.id)
+    if(images.length)pictures?.remove(id,images)
+    if(drafts.get(id)===text)drafts.delete(id)
+    if(!proof||activeID!==id)return
+    if($('#draft').value===text)$('#draft').value=''
+    if(target.state!=='waiting'&&!text.startsWith('/')){
+      const prefix=images.length?images.length===1?tr('[Image jointe]')+'\n':'['+images.length+' '+tr('images jointes]')+'\n':''
+      const msg={key:'sending',text:prefix+text,at:Date.now(),role:'user',after:currentMessages.at(-1)?.key}
+      posted.set(id,msg)
+      drawPosted()
+      setTimeout(()=>{
+        const key=resolve(id)
+        if(posted.get(key)!==msg)return
+        posted.delete(key)
+        if(activeID===key&&proof){
+          $('#messages .sending')?.remove()
+          drawActivity()
+          notify(tr('Aucun nouvel échange enregistré. Vérifie le terminal.'))
+        }
+      },20000)
+    }
+    rememberDraft()
+    bottom()
+    $('#draft').focus({preventScroll:true})
+    setTimeout(()=>sync(),600)
+  }
+}
+function connectLive(){
+  const t=live(activeID)
+  if(terminal.terminalKey()!==t?.key)terminal.connect(t,proof,callbacks)
+}
+async function route(){
+  if(!cfg||!proof)return
+  capture()
+  const route=resolve(location.hash.slice(1))
+  const id=byId.has(route)?route:''
+  if(id&&location.hash!=='#'+id)history.replaceState(null,'','#'+id)
+  if(activeID===id&&id){setSide(false);return}
+  if(!activeID&&id)selectionScroll=$('#home').scrollTop
+  terminal.detach()
+  deferredMessages=''
+  deferredHome=false
+  currentMessages=[]
+  before=null
+  requested++
+  activeID=id
+  $('#home').hidden=!!id;$('#thread').hidden=!id
+  setSide(false)
+  if(id) {
+    if(!tabs.includes(id))tabs.push(id)
+    remember()
+    $('#draft').value=drafts.get(id)||''
+    resizeDraft()
+    gone.delete(id)
+    connectLive()
+    drawHeader()
+    $('#interaction').hidden=true
+    const cached=readingCache.get(id)
+    if(cached){
+      currentMessages=cached.messages
+      before=cached.before
+      showMessages('return',cached.expanded)
+    }
+    loadMessages(cached?'sync':'initial').catch(showError)
+  } else {
+    drawActivity(null)
+    document.title='Relais'
+    if(route&&route!=='historique')notify(tr('Ce lien ne correspond plus à une conversation disponible.'),true)
+    drawHome()
+    $('#home').scrollTop=selectionScroll
+  }
+  side();drawTabs()
+}
+function ingest(result){
+  if(result.profiles)cfg.profiles=result.profiles
+  const signature=()=>JSON.stringify(lives.map(r=>[r.key,r.state,r.work,r.since,r.id,r.title,r.model,r.effort]))
+  const beforeLive=signature()
+  const oldRow=thread()
+  lives=result.live
+  const statusChanged=beforeLive!==signature()
+  if(result.rows){
+    version=result.version
+    aliases=result.aliases||{}
+    rows=result.rows
+    byId=new Map()
+    for(const r of rows){
+      r.search=fold([r.title,r.preview,r.id,label(r),r.folder,r.model,r.model&&normalModel(r)].join(' '))
+      byId.set(r.id,r)
+    }
+    for(const [old,id] of Object.entries(aliases)){
+      for(const map of [drafts,posted,scrolls,readingCache,pictures?.drafts])if(map?.has(old)){map.set(id,map.get(old));map.delete(old)}
+      if(activeID===old){activeID=id;history.replaceState(null,'','#'+id)}
+    }
+    remember()
+  }
+  if(result.errors?.length){
+    $('#alert').hidden=false
+    $('#alert').textContent=tr('Historique partiel. Lecture impossible pour')+' '+result.errors.join(', ')+'.'
+  }
+  for(const x of result.exit||[])gone.set(resolve(x.id),x)
+  if(initial)return
+  if(activeID&&!thread()){
+    notify(tr('Terminal fermé. Les discussions enregistrées restent dans l’historique.'))
+    activeID='';go('historique')
+    return
+  }
+  if(statusChanged||result.rows){
+    side();drawTabs()
+    if(!activeID){
+      if(!$('#home').contains(getSelection()?.anchorNode)||!getSelection()?.toString())drawHome()
+      else deferredHome=true
+    }else{
+      connectLive()
+      const newRow=thread()
+      if(result.profiles||statusChanged||['id','title','model','effort','star','external','externalPid','missing'].some(k=>oldRow?.[k]!==newRow[k]))drawHeader()
+      if(oldRow?.id!==newRow.id||oldRow?.size!==newRow.size||oldRow?.at!==newRow.at)loadMessages('sync').catch(showError)
+    }
+  }
+}
+async function sync(force=false){
+  if(!proof||(!force&&remotePending))return
+  const seq=++loads
+  remotePending=true
+  try{
+    const result=await rpc({op:force?'refresh':'state',version:force?null:version})
+    if(!proof||loads!==seq)return
+    connection(false)
+    ingest(result)
+    if(force&&thread())await loadMessages('sync')
+  }catch(e){if(proof)connection(true);if(force)showError(e)}
+  finally{if(seq===loads)remotePending=false}
+}
+function showError(e){notify(e.message||tr('Cette action n’a pas abouti.'),true)}
+function launch(params={}){
+  const source=params.source
+  launchDialog({cfg,rows,api:rpc,...params,
+    onStart:async (t,draft)=>{
+      if(source||draft)drafts.set(t.id,draft)
+      const same=t.id===activeID
+      const result=await rpc({op:'state'})
+      loads++;remotePending=false
+      ingest(result)
+      if(!same)jump(t.id)
+      else {
+        connectLive()
+        drawHeader()
+        $('#draft').focus({preventScroll:true})
+      }
+      notify(source?tr('Brouillon préparé. Rien n’a été envoyé.'):same?tr('Terminal repris.'):tr('Terminal ouvert.'))
+    },
+    onModel:async(model,effort)=>{
+      await rpc({op:'model',key:live(activeID).key,model,effort})
+      await sync()
+      notify(tr('Modèle de la session mis à jour.'))
+    }
+  })
+}
+function stop(t=live(activeID)){
+  if(!t)return
+  const title=byId.get(t.id)?.title||t.title||tr('Nouvelle conversation')
+  const body='<div class="contextLine">'+badge(t.tool)+'<div><b>'+h(title)+'</b><small>'+h(label(t)+' / '+pathLabel(t.folder,cfg.home))+'</small></div></div>'+
+    '<p class="explain">'+tr('Le terminal sera fermé et toute tâche en cours sera interrompue. Les messages enregistrés resteront dans l’historique.')+'</p>'
+  modal(tr('Arrêter ce terminal ?'),body,tr('Arrêter'),async()=>{
+    await rpc({op:'stop',key:t.key,confirm:true})
+    notify(tr('Arrêt demandé.'))
+    setTimeout(()=>sync(),200)
+  },true)
+}
+function settings(){
+  const t=live(activeID),r=thread()
+  if(!r)return
+  if(!t)return launch({row:r})
+  const merged={...r,model:t.model||r.model,effort:t.effort||r.effort,full:t.full}
+  controlsModal(merged,action=>terminal.nativeMenu(action).catch(showError),stop,()=>launch({row:merged,onlyModel:true}))
+}
+function send(){
+  const r=thread()
+  if(!r)return
+  if(!live(activeID))return launch({row:r})
+  const text=$('#draft').value
+  const files=pictures?.get(activeID)||[]
+  if(!text.trim()&&!files.length){ $('#draft').focus();return }
+  terminal.post(text,files)
+}
+function details(){
+  const r=thread()
+  const d=$('#dialog')
+  d.setAttribute('aria-label',tr('Options du fil'))
+  d.innerHTML='<header><h2>'+tr('Options du fil')+'</h2>'+btn('cancel','x',tr('Fermer'))+'</header><div class="formBody">'+
+    [['rename','pencil',tr('Renommer')],['star','pin',r.star?tr('Désépingler'):tr('Épingler')],['copyLink','link',tr('Copier le lien local')],['settings','sliders-horizontal',tr('Modèle et effort')],['handoff','arrow-left-right',tr('Passer le relais')],...(live(r.id)?[['stop','square',tr('Arrêter le terminal')]]:[])].map(([a,i,l])=>'<button class="menuBtn" data-detail="'+a+'">'+icon(i)+h(l)+'</button>').join('')+'</div>'
+  d.showModal()
+  for(const b of d.querySelectorAll('[data-detail]'))b.onclick=()=>{d.close();handle(b.dataset.detail,b).catch(showError)}
+}
+async function handle(act,element){
+  const id=element.dataset.target||activeID, r=byId.get(id)
+  switch(act){
+    case 'collapse': {
+      if(mobile())setSide(!$('#shell').classList.contains('openSide'))
+      else store.set('collapsed',$('#shell').classList.toggle('collapsed'))
+      break
+    }
+    case 'home':go('historique');break
+    case 'usage':usageDialog(rpc,cfg);break
+    case 'switcher':switcher();break
+    case 'link':{
+      const key=live(activeID)?.key
+      if(!key)return
+      const items=await rpc({op:'candidates',key})
+      if(live(activeID)?.key!==key)return
+      if(!items.length){notify(tr('L’outil n’a pas encore enregistré de nouveau fil dans ce dossier.'));break}
+      linkDialog(items,async id=>{await rpc({op:'link',key,id});await sync(true);notify(tr('Terminal rattaché au fil.'))})
+      break
+    }
+    case 'theme':{const dark=document.documentElement.dataset.theme!=='dark';store.set('dark',dark);updateTheme(dark);break}
+    case 'refresh':
+      element.classList.add('spin')
+      try{await sync(true);if(!offline)notify(tr('Historiques actualisés'))}finally{element.classList.remove('spin')}
+      break
+    case 'more':pageSize+=60;drawHome();break
+    case 'sort':order=order==='date'?'name':'date';drawHome();break
+    case 'clear':$('#query').value='';drawHome();$('#query').focus();break
+    case 'earlier':await loadMessages('earlier');break
+    case 'latest':bottom();break
+    case 'new':setSide(false);launch({defaultFolder:thread()?.folder});break
+    case 'closeTab':closeTab(id);break
+    case 'copyMessage':{
+      const block=element.closest('.msg')
+      await copy(currentMessages.find(m=>m.key===block.dataset.mid)?.text||block.querySelector('.prose').innerText)
+      break
+    }
+    case 'copyCode':await copy(element.closest('.codeTop').nextElementSibling.innerText);break
+    case 'copyLink':await copy(location.origin+'/#'+id);break
+    case 'star':await rpc({op:'set',id,star:!r.star});await sync(true);notify(r.star?tr('Conversation désépinglée.'):tr('Conversation épinglée.'));break
+    case 'rename':otherName(r,async title=>{await rpc({op:'set',id,title});await sync(true)});break
+    case 'handoff':
+      if(!currentMessages.some(m=>!m.partial))return notify(tr('Aucun échange disponible pour le relais.'),true)
+      launch({source:r,messages:currentMessages});break
+    case 'details':details();break
+    case 'settings':settings();break
+    case 'send':send();break
+    case 'stop':stop();break
+    case 'stopRun':stop(lives.find(t=>t.key===element.dataset.run)??null);break
+    case 'keys':terminal.toggleScreen();break
+    case 'hidePanel':terminal.toggleScreen(false);break
+    case 'raw':await terminal.setRaw(!terminal.isRaw());break
+    case 'lock':
+      ask(tr('Verrouiller Relais ?'),tr('Les terminaux continueront de travailler. Les brouillons non envoyés seront effacés. Utilise le lanceur local ou npm start pour rouvrir l’interface.'),tr('Verrouiller'),async()=>{
+        await rpc({op:'lock'});lockScreen()
+      });break
+  }
+}
+
+function bind(){
+  $('#veil').onclick=()=>setSide(false)
+  // Le clic molette sur un onglet retire la vue. Les liens du reste de la page gardent leur comportement.
+  for(const name of ['mousedown','auxclick'])$('#tabs').addEventListener(name,e=>{
+    if(e.button!==1)return
+    const link=e.target.closest('.tab')?.querySelector('.openTab')
+    if(!link)return
+    e.preventDefault()
+    if(name==='auxclick')closeTab(link.dataset.id)
+  })
+  // Ne pas remplacer le texte sous une sélection en cours de copie.
+  document.addEventListener('selectionchange',()=>{
+    if(!proof||!getSelection()?.isCollapsed)return
+    if(deferredHome&&!activeID){deferredHome=false;drawHome()}
+    if(deferredMessages&&deferredMessages===activeID){
+      deferredMessages=''
+      loadMessages('sync').catch(showError)
+    }
+    if(terminal.isPanel())terminal.refreshScreen()
+  })
+  document.addEventListener('click',event=>{
+    const link=event.target.closest('a[data-id]')
+    if(link){
+      if(event.metaKey||event.ctrlKey||event.shiftKey||event.altKey||event.button!==0)return
+      event.preventDefault()
+      jump(link.dataset.id)
+      return
+    }
+    const button=event.target.closest('button')
+    if(!button||button.disabled)return
+    if(button.dataset.nav)return gotoHome(button.dataset.nav)
+    if(button.dataset.id)return jump(button.dataset.id)
+    if(button.dataset.key)return terminal.keypress(button.dataset.key)
+    if(button.dataset.act)handle(button.dataset.act,button).catch(showError)
+  })
+  $('#query').oninput=()=>{clearTimeout(queryTimer);queryTimer=setTimeout(()=>{pageSize=45;drawHome()},65)}
+  $('#query').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){clearTimeout(queryTimer);drawHome();const r=$('#history [data-id]');if(r)jump(r.dataset.id)}}
+  $('#draft').addEventListener('input',rememberDraft)
+  $('#draft').addEventListener('focus',()=>{
+    if(mobile())requestAnimationFrame(()=>$('#draft').scrollIntoView({block:'nearest'}))
+  })
+  $('#draft').addEventListener('keydown',e=>{
+    if(e.isComposing)return
+    if(e.key==='Enter'&&!e.shiftKey&&(!mobile()||e.ctrlKey||e.metaKey)){
+      e.preventDefault();send()
+    }
+  })
+  $('#scroll').onscroll=()=>{if($('#scroll').clientHeight)$('.toEnd').hidden=atEnd()}
+  new ResizeObserver(()=>{
+    const dock=$('#promptDock')
+    if(dock.offsetHeight){
+      // Le panneau de questions peut réduire la hauteur du fil.
+      if($('.toEnd').hidden)bottom()
+      $('.toEnd').style.bottom=(dock.offsetHeight+12)+'px'
+      if(document.activeElement===$('#draft'))dock.scrollTop=dock.scrollHeight
+    }
+  }).observe($('#promptDock'))
+  document.addEventListener('keydown',e=>{
+    if(!proof||e.isComposing||$('#dialog').open||terminal.isRaw()||e.defaultPrevented)return
+    if(e.key==='Escape'){
+      if(mobile()&&$('#shell').classList.contains('openSide')){setSide(false);return}
+      if(e.target===$('#query'))return
+    }
+    const edit=e.target.closest('input,textarea,select,[contenteditable]')
+    if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){
+      e.preventDefault()
+      switcher();return
+    }
+    if(e.altKey&&e.key.toLowerCase()==='n'){e.preventDefault();launch({defaultFolder:thread()?.folder});return}
+    if(e.altKey&&['PageUp','PageDown'].includes(e.key)){
+      const all=['historique',...tabs],pos=all.indexOf(activeID||'historique')
+      e.preventDefault();go(all[(pos+(e.key==='PageUp'?-1:1)+all.length)%all.length]);return
+    }
+    if(!live(activeID)||e.altKey||e.metaKey||e.ctrlKey)return
+    if(e.shiftKey&&e.key==='ArrowLeft'&&(!edit||edit===$('#draft')&&!edit.value)){
+      e.preventDefault()
+      terminal.keypress('shiftLeft')
+      return
+    }
+    if($('#plainScreen')===e.target){
+      const map={ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right',Enter:'enter',Escape:'escape',' ':'space'}
+      if(map[e.key]){e.preventDefault();terminal.keypress(map[e.key])}
+    }
+  })
+  window.addEventListener('hashchange',()=>route().catch(showError))
+  window.matchMedia('(max-width:880px)').addEventListener('change',resizeSide)
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync()})
+  window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()})
+}
+async function boot(){
+  fillIcons()
+  updateTheme(store.get('dark',false))
+  const ticket=location.hash.match(/^#ouvrir=([A-Za-z0-9_-]+)$/)?.[1]
+  if(ticket){
+    history.replaceState(null,'','/')
+    proof=(await rpc({ticket},'pair')).proof
+    store.set('proof',proof)
+  }
+  if(!proof)return lockScreen()
+  const [config,result]=await Promise.all([rpc({op:'config'}),rpc({op:'state'})])
+  cfg=config
+  if(cfg.imageLimits){
+    const {imageBox}=await import('/images.js')
+    pictures=imageBox({limits:cfg.imageLimits,current:()=>activeID,showChat:()=>terminal.setRaw(false)})
+  }
+  ingest(result)
+  initial=false
+  bind()
+  $('#gate').hidden=true
+  $('#shell').hidden=false
+  resizeSide()
+  await route()
+  let tick=0
+  pollTimer=setInterval(()=>{
+    ++tick
+    if(!document.hidden&&(lives.length||thread()?.external||tick%5===0||offline))sync()
+  },1750)
+}
+window.addEventListener('storage',e=>{if(e.key==='relais.proof'&&e.newValue!==e.oldValue)location.reload()})
+localizePage()
+boot().catch(e=>lockScreen(e.message||tr('Ouvre Relais depuis le lanceur du poste.')))

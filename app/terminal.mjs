@@ -1,0 +1,231 @@
+import pty from 'node-pty'
+import headless from '@xterm/headless'
+import serialize from '@xterm/addon-serialize'
+import { randomUUID } from 'node:crypto'
+import { EventEmitter } from 'node:events'
+import { setTimeout as delay } from 'node:timers/promises'
+import { storeImages } from './images.mjs'
+
+export const KEYS=Object.freeze({
+  shiftLeft:'\x1b[1;2D', shiftRight:'\x1b[1;2C', shiftTab:'\x1b[Z',
+  shiftEnter:'\x1b[13;2u', left:'\x1b[D', right:'\x1b[C', up:'\x1b[A', down:'\x1b[B',
+  tab:'\t', enter:'\r', escape:'\x1b', space:' ', backspace:'\x7f', interrupt:'\x03',
+  home:'\x1b[H',end:'\x1b[F',pageUp:'\x1b[5~',pageDown:'\x1b[6~',variant:'\x14'
+})
+const strip=t=>t.replace(/[\x00-\x08\x0B-\x1F\x7F-\x9F]/g,'')
+export const promptHint=(screen,tool)=> {
+  const attention=/(?:shift|maj)\s*(?:\+|[- ])?\s*(?:←|left|gauche)|(?:←|left)\s*\+\s*shift/i.test(screen)
+  const waiting=attention||/requires (?:your )?(?:attention|approval)|awaiting (?:user|approval|input)|waiting for (?:you|input)|question \d+ (?:of|sur)|\b(?:1|2)\/\d+ questions?|do you (?:trust|want to (?:allow|proceed))|yes,\s*(?:proceed|allow)|press enter to (?:confirm|continue|select)|(?:esc|échapp?) (?:to |pour )?(?:cancel|annuler).*enter|(?:enter|entrée) (?:to |pour )?(?:select|valider|confirmer)|press [1-9] to|allow once|confirm approval|autoriser (?:cette|la)|en attente de (?:réponse|validation)/i.test(screen)
+  const hint={waiting,attention}
+  if(!tool)return hint
+  // Le pied du terminal reste affiché pendant les appels longs, même en silence.
+  // Ne jamais prendre un simple rafraîchissement de l'écran pour une tâche.
+  const footer=screen.split('\n').slice(-14)
+  const stop=/(?:^|\s{2,}|[·\u2022│(⏹\[]\s*)(?:esc(?:ape)?|échap|ctrl\s*\+\s*c|\^c)\]?\s+(?:again\s+)?(?:(?:to|pour)\s+)?(?:interrupt|stop|interrompre|arrêter)\b/i
+  const spinner=/^\s*(?:[│┃]\s*)*(?:[✻✳✽✶✢✦✧⏺·\u2022\u2801-\u28ff]\s*)?(?:thinking|reasoning|working|generating|réflexion|traitement|exécution)(?:\.{3}|…|\s+\()/i
+  const progress=footer.findLast(s=>spinner.test(s)||tool==='cc'&&/^\s*[✻✳✽✶✢·]\s+\S.{0,48}…/.test(s))
+  const control=footer.findLast(s=>stop.test(s)||tool==='opencode'&&/^\s*[⬝■□▪▫◼◻\u2800-\u28ff\s]*esc\s+(?:again\s+)?(?:to\s+)?interrupt\b/i.test(s))
+  const persistent=tool==='codex'&&footer.slice(-3).join('\n').match(/∞\s*Persistent\s*\([\dhms ]+\)/i)?.[0]
+  if(!control&&!progress&&!persistent)return hint
+  const duration=/\b(?:(\d+)\s*h\s*)?(?:(\d+)\s*m(?:in)?\s*)?(\d+)\s*s\b/i
+  const clock=control?.match(duration)||progress?.match(duration)||persistent&&persistent.match(duration)
+  const seconds=clock?Number(clock[1]||0)*3600+Number(clock[2]||0)*60+Number(clock[3]):null
+  if(seconds!==null&&Number.isSafeInteger(seconds)&&seconds<31536000)hint.seconds=seconds
+  hint.work=/\b(thinking|reasoning|réflexion)\b/i.test(progress||control)?'thinking':'working'
+  return hint
+}
+
+export class Term extends EventEmitter {
+  constructor({launch,options,env,id,title,source,previous}) {
+    super()
+    this.key=randomUUID()
+    this.options=options
+    this.id=id||'draft:'+this.key
+    this.ref=launch.native?options.tool+':'+launch.native:null
+    if(this.ref)this.id=this.ref
+    this.title=title
+    this.source=source
+    this.previous=previous
+    this.started=this.changed=Date.now()
+    this.state='starting'
+    this.dead=false
+    this.buffer=new headless.Terminal({allowProposedApi:true,cols:110,rows:30,scrollback:1200,
+      logLevel:'off',allowWindowManipulation:false})
+    this.serializer=new serialize.SerializeAddon()
+    this.buffer.loadAddon(this.serializer)
+    this.clients=new Set()
+    this.screen=''
+    this.proc=pty.spawn(launch.exe,launch.args,{
+      name:'xterm-256color',cols:this.buffer.cols,rows:this.buffer.rows,cwd:options.folder,
+      env:{...env,PWD:options.folder},encoding:'utf8',handleFlowControl:false
+    })
+    // Le terminal existe même si tous les navigateurs sont fermés.
+    this.buffer.onData(data=>{if(!this.dead&&!this.owner)this.proc.write(data)})
+    this.proc.onData(data=>{
+      if(this.dead)return
+      this.lastOutput=Date.now()
+      this.buffer.write(data,()=>{
+        if(this.dead)return
+        for(const client of this.clients)if(client.raw)this.send(client,{event:'data',value:data})
+        if(!this.sampleTimer)this.sampleTimer=setTimeout(()=>this.inspect(),140)
+      })
+    })
+    this.proc.onExit(({exitCode,signal})=>{
+      this.dead=true
+      this.exitCode=exitCode
+      this.signal=signal
+      clearTimeout(this.sampleTimer)
+      clearTimeout(this.idleTimer)
+      clearTimeout(this.enterTimer)
+      clearTimeout(this.stopTimer)
+      this.broadcast({event:'exit',exitCode,signal})
+      for(const client of this.clients)client.close(1000,'Terminé')
+      this.buffer.dispose()
+      this.emit('end')
+    })
+  }
+  info(){
+    return {key:this.key,id:this.ref||this.id,initial:this.id,...this.options,title:this.title,started:this.started,
+      at:this.changed,state:this.state,attention:this.attention,source:this.source,linked:!!this.ref,
+      work:this.work??null,since:this.since??null}
+  }
+  inspect() {
+    this.sampleTimer=null
+    if(this.dead)return
+    const b=this.buffer.buffer.active
+    const lines=[]
+    for(let i=0;i<this.buffer.rows;i++)lines.push(b.getLine(b.baseY+i)?.translateToString(true)||'')
+    const visible=lines.join('\n').trimEnd()
+    if(visible===this.screen)return
+    this.screen=visible
+    this.changed=Date.now()
+    const {attention,waiting,work,seconds}=promptHint(visible.split('\n').slice(-18).join('\n'),this.options.tool)
+    this.attention=attention
+    // Une mise en page intermédiaire peut masquer la ligne pendant une fraction de seconde.
+    if(!work&&!waiting&&this.work){
+      if(!this.idleTimer)this.idleTimer=setTimeout(()=>{
+        this.idleTimer=null
+        if(this.dead)return
+        this.work=this.since=undefined
+        this.state='idle'
+        this.status()
+      },750)
+      this.state='working'
+      this.status()
+      return
+    }
+    this.work=work
+    if(work){
+      // Garder le compteur de l'outil au changement de fil ou après reconnexion.
+      const start=this.changed-(seconds??0)*1000
+      if(!this.since||seconds!=null&&Math.abs(start-this.since)>1500)this.since=start
+    }else this.since=undefined
+    this.state=waiting?'waiting':work?'working':'active'
+    clearTimeout(this.idleTimer)
+    this.idleTimer=null
+    if(!waiting&&!work)this.idleTimer=setTimeout(()=>{
+      if(!this.dead){this.state='idle';this.status()}
+    },2300)
+    this.status()
+  }
+  status(){
+    this.broadcast({event:'screen',lines:this.screen,live:this.info()})
+    this.emit('change')
+  }
+  send(client,obj){
+    if(client.readyState!==1)return
+    if(client.bufferedAmount>4*1024*1024){client.close(1013,'Reconnexion nécessaire');return}
+    client.send(JSON.stringify(obj))
+  }
+  broadcast(obj){for(const client of this.clients)this.send(client,obj)}
+  subscribe(client){
+    this.clients.add(client)
+    this.send(client,{event:'screen',lines:this.screen,live:this.info()})
+    client.on('close',()=>{this.clients.delete(client);if(this.owner===client)this.owner=null})
+  }
+  view(client,raw,cols,rows){
+    if(!raw) {client.raw=false;if(this.owner===client)this.owner=null;return}
+    if(this.owner&&this.owner!==client) {
+      this.owner.raw=false
+      this.send(this.owner,{event:'detached'})
+    }
+    this.owner=client
+    this.resize(client,cols,rows)
+    client.raw=true
+    this.send(client,{event:'replay',value:this.serializer.serialize({scrollback:500}),cols:this.buffer.cols,rows:this.buffer.rows})
+  }
+  resize(client,cols,rows){
+    if(this.owner!==client||!Number.isInteger(cols)||!Number.isInteger(rows))return
+    const c=Math.min(300,Math.max(28,cols)), r=Math.min(120,Math.max(8,rows))
+    if(this.buffer.cols===c&&this.buffer.rows===r)return
+    this.buffer.resize(c,r)
+    this.proc.resize(c,r)
+  }
+  input(data){
+    if(!this.dead&&typeof data==='string'&&data.length<=150000)this.proc.write(data)
+  }
+  keypress(key){
+    if(!Object.hasOwn(KEYS,key))throw Error('Touche non reconnue.')
+    const arrow=['up','down','right','left'].includes(key)
+    this.input(arrow&&this.buffer.modes.applicationCursorKeysMode?KEYS[key].replace('[','O'):KEYS[key])
+  }
+  checkMessage(input,attached=false) {
+    if(this.dead||this.closing)throw Error('Le terminal est fermé.')
+    if(this.enterTimer)throw Error('Un message est déjà en cours de saisie.')
+    if(typeof input!=='string'||input.length>120000)throw Error('Le texte dépasse 120 000 caractères.')
+    const text=strip(input.replace(/\r\n?/g,'\n'))
+    if(!text.trim()&&!attached)throw Error('Texte vide.')
+    const paste=this.buffer.modes.bracketedPasteMode
+    if(attached&&this.state==='waiting')throw Error('Réponds à la question du terminal avant d’envoyer les images.')
+    if(attached&&!paste)throw Error('Le terminal n’est pas encore prêt à recevoir une image.')
+    if(!paste&&text.includes('\n'))throw Error('Le terminal ne reçoit pas encore de texte multiligne. Ouvre son panneau et vérifie l’étape en attente.')
+    if(!this.screen)throw Error('Le terminal démarre. Ton texte a été conservé.')
+    return {text,paste}
+  }
+  message(input,enter=true,attached=false) {
+    const {text,paste}=this.checkMessage(input,attached)
+    const command=!attached&&/^\/[a-z][\w-]*(?:[ \t][^\n]*)?$/i.test(text)
+    if(text.trim())this.input(paste&&!command?'\x1b[200~'+(attached?' ':'')+text+'\x1b[201~':text)
+    if(!this.ref&&!this.first&&enter&&!command) {
+      this.first=((attached&&this.options.tool==='codex'?'[Image jointe] ':'')+text).replace(/\s+/g,' ').trim()||'[Image jointe]'
+      if(!this.title)this.title=this.first.slice(0,70)
+    }
+    if(enter)this.enterTimer=setTimeout(()=>{
+      this.enterTimer=null
+      if(!this.dead&&!this.closing)this.input('\r')
+    },Math.min(520,115+Math.ceil(text.length/240)))
+  }
+  async attachImages(input,files,cfg,enter=true) {
+    this.checkMessage(input,true)
+    if(this.inserting)throw Error('Un envoi est déjà en cours.')
+    this.inserting=true
+    try{
+      const paths=storeImages(this,files,cfg)
+      const marks=()=>this.screen.match(/\[image\s*#?\d+\]|📎\s*\d+/gi)?.join('|')||''
+      for(const file of paths){
+        const before=marks()
+        this.input('\x1b[200~'+file+'\x1b[201~')
+        // Attendre l'accusé visuel de l'outil avant le texte et surtout avant Entrée.
+        const end=Date.now()+4500
+        while(!this.dead&&!this.closing&&marks()===before&&Date.now()<end)await delay(60)
+        if(this.dead||this.closing||marks()===before)throw Error('Image non confirmée. Aucune validation envoyée. Vérifie le terminal avant de réessayer.')
+      }
+      this.message(input,enter,true)
+    }finally{this.inserting=false}
+  }
+  control(action) {
+    if(this.state==='waiting')throw Error('Réponds d’abord à la question affichée.')
+    const {tool}=this.options
+    const cmd=tool==='opencode'?'/models':'/model'
+    if(action==='model'||action==='effort'&&tool==='codex')this.message(cmd)
+    else if(action==='effort'&&tool==='opencode')this.keypress('variant')
+    else if(action==='effort')this.message('/effort')
+    else throw Error('Commande inconnue.')
+  }
+  stop(){
+    if(this.dead||this.closing)return
+    this.closing=true
+    this.proc.kill('SIGHUP')
+    this.stopTimer=setTimeout(()=>{if(!this.dead)this.proc.kill('SIGKILL')},3500)
+  }
+}

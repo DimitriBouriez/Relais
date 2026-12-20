@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#181d21">
+  <title>Relais</title>
+  <link rel="icon" href="/logo.svg" type="image/svg+xml">
+  <link rel="preload" href="/inter.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/xterm.css">
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <section id="gate">
+    <img alt="" src="/logo.svg" width="58" height="58">
+    <h1>Relais</h1>
+    <p id="gateText">Ouverture de l’espace local…</p>
+    <p id="gateHelp" hidden>Relance <strong>Relais</strong> avec son raccourci ou avec <code>npm start</code> dans son dossier. Laisse cet onglet ouvert pour retrouver ta conversation.</p>
+  </section>
+  <div id="shell" hidden>
+    <aside id="side" aria-label="Navigation principale">
+      <div class="brand"><img src="/logo.svg" width="38" height="38" alt="">Relais
+        <button data-act="collapse" class="iBtn" title="Masquer le volet" aria-label="Masquer le volet"><span data-icon="panel-left"></span></button>
+      </div>
+      <button class="create" data-act="new"><span data-icon="plus"></span>Nouvelle discussion<kbd>Alt N</kbd></button>
+      <div id="sideScroll">
+        <nav id="lists"></nav>
+        <div id="currentRuns"></div>
+      </div>
+      <footer class="identity"><span class="avatar">R</span><div><b>Relais</b><small>Poste local</small></div>
+        <button class="iBtn" data-act="lock" title="Verrouiller Relais" aria-label="Verrouiller Relais"><span data-icon="lock-keyhole"></span></button>
+      </footer>
+    </aside>
+    <div id="veil" hidden></div>
+    <main>
+      <div class="top">
+        <button class="iBtn reveal" data-act="collapse" aria-label="Afficher le volet"><span data-icon="panel-left"></span></button>
+        <div id="tabs" aria-label="Onglets ouverts"></div>
+        <button class="iBtn tabplus" data-act="new" title="Nouvelle discussion" aria-label="Nouvelle discussion"><span data-icon="plus"></span></button>
+        <div class="topExtra">
+          <button data-act="usage" class="iBtn usageBtn" title="Usages et coûts" aria-label="Usages et coûts" aria-haspopup="dialog"><span data-icon="chart-column"></span><span>Usages</span></button>
+          <button data-act="switcher" class="iBtn switcher" title="Changer de conversation (Ctrl K)" aria-label="Changer de conversation" aria-keyshortcuts="Control+k"><span data-icon="search"></span><span id="tabCount" hidden></span></button>
+          <div class="linkState" id="linkState" title="Serveur sur ce PC"><span class="dot"></span><span id="linkLabel">Local</span></div>
+          <button data-act="refresh" class="iBtn" aria-label="Actualiser les historiques" title="Actualiser"><span data-icon="refresh-cw"></span></button>
+          <button data-act="theme" class="iBtn" aria-label="Changer le thème" title="Changer le thème"><span data-icon="moon"></span></button>
+        </div>
+      </div>
+      <div id="alert" role="status" hidden></div>
+      <section id="home">
+        <div class="content">
+          <header class="heading">
+            <h1 id="pageTitle">Conversations</h1>
+            <label class="search"><span data-icon="search"></span><input id="query" type="search" autocapitalize="off" placeholder="Rechercher une conversation" aria-label="Rechercher une conversation"><kbd>Ctrl K</kbd></label>
+          </header>
+          <div id="quick"></div>
+          <div id="listHeader"></div>
+          <div id="history"></div>
+          <div class="more" id="more"></div>
+        </div>
+      </section>
+      <article id="thread" hidden>
+        <header id="threadBar"></header>
+        <div class="threadBody">
+          <div id="chat">
+            <div id="scroll"><div id="messages" class="reading"></div></div>
+            <button type="button" class="toEnd iBtn" data-act="latest" title="Revenir en bas" aria-label="Revenir en bas" hidden><span data-icon="arrow-down"></span></button>
+            <div id="promptDock">
+              <div id="interaction" class="reading" hidden>
+                <div class="screenTop"><b id="questionLabel">Question du terminal</b><button class="textBtn" data-act="raw">Agrandir <span data-icon="maximize-2"></span></button><button class="iBtn" data-act="hidePanel" aria-label="Replier" title="Replier"><span data-icon="chevron-down"></span></button></div>
+                <pre id="plainScreen" tabindex="0" aria-label="Écran interactif"></pre>
+                <div id="inlineKeys" class="keys"></div>
+              </div>
+              <div id="actionHint" class="reading" hidden></div>
+              <div id="compose" class="reading">
+                <div id="activity" hidden>
+                  <span id="activityMark" aria-hidden="true"></span>
+                  <span id="activityLabel" role="status" aria-live="polite" aria-atomic="true"></span>
+                  <time id="elapsed" aria-live="off" hidden></time>
+                  <button class="textBtn" type="button" data-act="keys" aria-controls="interaction" aria-expanded="false"></button>
+                </div>
+                <div class="editor">
+                  <div id="pictures" aria-label="Images du brouillon" hidden></div>
+                  <input id="pickImages" type="file" accept="image/png,image/jpeg,image/webp" multiple hidden>
+                  <textarea id="draft" rows="2" placeholder="Écris ton message…" aria-label="Message" maxlength="120000"></textarea>
+                  <div class="controls"><div id="settings"></div>
+                    <div class="sendTools">
+                      <button class="iBtn" data-act="attach" aria-label="Joindre une image" title="Joindre une image ou coller avec Ctrl + V" hidden><span data-icon="paperclip"></span></button>
+                      <button class="send" data-act="send" aria-label="Envoyer" title="Envoyer"><span data-icon="arrow-up"></span></button>
+                    </div>
+                  </div>
+                </div>
+                <div class="under"><div id="runtime"></div><small>Entrée pour envoyer <span>/</span> Maj + Entrée pour une ligne</small></div>
+              </div>
+            </div>
+          </div>
+          <div id="term" hidden>
+            <div id="termHead"></div>
+            <div id="xterm"></div>
+            <div class="keys" id="termKeys"></div>
+          </div>
+        </div>
+      </article>
+    </main>
+  </div>
+  <dialog id="dialog"></dialog>
+  <div id="toast" role="status" hidden></div>
+</body>
+</html>

@@ -1,0 +1,407 @@
+import {test} from 'node:test'
+import {strict as assert} from 'node:assert'
+import fs from 'node:fs'
+import path from 'node:path'
+import {once} from 'node:events'
+import {setTimeout as delay} from 'node:timers/promises'
+import {fixture,demo,ticket,otherCodex} from './fixture.mjs'
+import {Catalogue} from '../app/history.mjs'
+import {Workspace} from '../app/workspace.mjs'
+import {launchArgs,profiles,prepare,validate,cleanEnv} from '../app/tools.mjs'
+import {KEYS,promptHint} from '../app/terminal.mjs'
+import {WebSocket} from 'ws'
+import {readImages,imageLimits} from '../app/images.mjs'
+
+function data(t){
+  const f=fixture()
+  t.after(()=>f.remove())
+  return {...f,c:new Catalogue(f.cfg)}
+}
+async function host(t){
+  const a=await demo()
+  t.after(()=>a.close())
+  return a
+}
+async function waitFor(fn,timeout=4200){
+  const end=Date.now()+timeout
+  do{
+    const ok=await fn()
+    if(ok)return ok
+    await delay(35)
+  }while(Date.now()<end)
+  assert.fail('Délai de vérification dépassé')
+}
+
+test('Les quatre historiques restent en lecture seule et les rôles internes sont écartés',t=>{
+  const {c,ids,folders}=data(t)
+  const before=Object.values(folders).map(f=>fs.statSync(f).mtimeMs)
+  const {rows,errors}=c.scan()
+  assert.deepEqual(errors,[])
+  assert.deepEqual(rows.map(r=>r.id),ids)
+  assert.equal(rows.filter(r=>r.shortcut).length,3)
+  assert.equal(rows.filter(r=>r.full).length,0)
+  assert(rows[0].preview.startsWith('Peux-tu'))
+  for(const row of rows){
+    assert(!('file' in row||'db' in row))
+    const {messages}=c.messages(row.id)
+    assert.deepEqual(messages.map(m=>m.role),['user','assistant'])
+    assert(!JSON.stringify(messages).includes('privé'))
+    assert(!JSON.stringify(messages).includes('<USER_REQUEST>'))
+    const last=c.messages(row.id,null,1)
+    assert.equal(last.messages[0].key,messages[1].key)
+    const earlier=c.messages(row.id,last.before,1)
+    assert.equal(earlier.messages[0].key,messages[0].key)
+    assert.equal(c.messages(row.id,earlier.before??0).messages.length,0)
+  }
+  assert.deepEqual(Object.values(folders).map(f=>fs.statSync(f).mtimeMs),before)
+})
+test('Codex restitue chaque réponse et question asynchrone livrée une fois, dans son ordre et à la bonne page',t=>{
+  const {c,ids,folders}=data(t)
+  const id=ids[0],file=folders[id]
+  const at='2026-12-20T00:26:06.321Z'
+  const response=payload=>({type:'response_item',timestamp:at,payload})
+  const event=(item,type='item_completed')=>({type:'event_msg',timestamp:at,payload:{type,item}})
+  const item=(text,extra={})=>({type:'AgentMessage',phase:'final_answer',content:[{type:'Text',text}],...extra})
+  const direct=(text,extra={})=>event(item(text,{delivery:'async',...extra}))
+  const call=(name,args)=>response({type:'function_call',name,status:'completed',arguments:JSON.stringify(args)})
+  const question='Quelle couleur ?\n- Vert\n- Bleu\n\nQuel format ?\n- Carré\n- Large'
+  const reply=JSON.stringify([{question:'Quelle couleur ?',answer:'Vert'},{question:'Quel format ?',answer:'Large'}])
+  const text='Oui, voici le résultat.'
+  const rows=[
+    event(item('La réponse classique existe aussi dans response_item.')),
+    response({type:'message',role:'assistant',content:[{type:'output_text',text:'Réponse classique'}]}),
+    call('request_user_input_async',{questions:[{title:'Quelle couleur ?'},{title:'Quel format ?'}]}),
+    direct(question,{id:'q',questions:[{title:'Quelle couleur ?'},{title:'Quel format ?'}]}),
+    response({type:'message',role:'user',content:[{type:'input_text',text:'<send_user_message_question_reply>\n'+reply+'\n</send_user_message_question_reply>'}]}),
+    call('send_message_to_user_async',{message:text}),
+    event(item(text,{delivery:'async'}),'item_started'),
+    direct(text,{id:'a'}),
+    event(item('Contenu interne',{type:'Reasoning',delivery:'async'})),
+    event(item('Commande',{type:'CommandExecution',delivery:'async'})),
+    call('send_message_to_user_async',{message:'Tentative sans confirmation'}),
+    direct('Deuxième réponse',{id:'b'}),
+    direct('Texte très long '+('à'.repeat(34000)),{id:'c'})
+  ]
+  fs.appendFileSync(file,rows.map(r=>JSON.stringify(r)+'\n').join(''))
+  c.scan()
+  const all=c.messages(id).messages
+  assert.deepEqual(all.slice(2).map(m=>[m.role,m.text.slice(0,100)]),[
+    ['assistant','Réponse classique'],['assistant',question],['user','Vert\nLarge'],
+    ['assistant',text],['assistant','Deuxième réponse'],['assistant','Texte très long '+('à'.repeat(84))]
+  ])
+  assert(all.slice(2).every(m=>!m.partial&&m.at===Date.parse(at)))
+  assert.equal(new Set(all.map(m=>m.key)).size,all.length)
+  const pages=[]
+  let before=null
+  do {
+    const result=c.messages(id,before,2)
+    pages.unshift(...result.messages)
+    before=result.before
+  }while(before!==null)
+  assert.deepEqual(pages,all)
+})
+test('Un fil Codex réparti sur deux journaux respecte la coupure, les comptes et les pages',t=>{
+  const {c,ids,folders,directory}=data(t)
+  const id=ids[0],native=id.split(':')[1],file=folders[id]
+  const segment='12345678-4321-4321-8321-000000000001'
+  const next=path.join(path.dirname(file),'rollout-z-'+native+'_'+segment+'.jsonl')
+  const delivered=text=>JSON.stringify({type:'event_msg',payload:{type:'item_completed',
+    item:{type:'AgentMessage',delivery:'async',content:[{type:'Text',text}]}}})+'\n'
+  fs.appendFileSync(file,delivered('Première étape terminée'))
+  const end=fs.statSync(file).size
+  fs.appendFileSync(file,delivered('Portion abandonnée'))
+  const write=(offset,extra={})=>{
+    const meta={id:native,cwd:directory,history_base:{thread_id:native,end_byte_offset:offset},...extra}
+    fs.writeFileSync(next,JSON.stringify({type:'session_meta',payload:meta})+'\n'+delivered('Nouvelle réponse'))
+    return c.scan().rows
+  }
+  const rows=write(end)
+  assert.equal(rows.length,ids.length)
+  assert(!rows.some(r=>r.id.endsWith(segment)))
+  assert(!rows.some(r=>r.base||r.file))
+  const p1=c.messages(id,null,1),p2=c.messages(id,p1.before,1)
+  assert.equal(p1.messages[0].text,'Nouvelle réponse')
+  assert.equal(p2.messages[0].text,'Première étape terminée')
+  const all=c.messages(id)
+  assert.equal(all.messages.length,4)
+  assert.deepEqual([...c.messages(id,p2.before).messages,...p2.messages,...p1.messages],all.messages)
+  assert.equal(new Set(all.messages.map(m=>m.key)).size,4)
+  write(end-1)
+  assert.deepEqual(c.messages(id).messages.map(m=>m.text),['Nouvelle réponse'])
+  write(end,{creator_account_id:'compte différent'})
+  assert.deepEqual(c.messages(id).messages.map(m=>m.text),['Nouvelle réponse'])
+})
+test('Les grands journaux, les caractères multioctets et les lignes incomplètes ne décalent pas les pages',t=>{
+  const {c,ids,folders}=data(t)
+  const id=ids[0],file=folders[id]
+  const line=(role,text)=>JSON.stringify({type:'response_item',payload:{type:'message',role,content:[{type:'text',text}]}})+'\n'
+  const first='Une phrase '+('é🙂'.repeat(65000))
+  fs.appendFileSync(file,line('user',first)+line('user','<environment_context>masqué</environment_context>')+
+    JSON.stringify({type:'tool',blob:'A'.repeat(7*1024*1024)})+'\n'+line('assistant','Dernière réponse')+'{"type":')
+  c.scan()
+  const last=c.messages(id,null,1)
+  assert.equal(last.messages[0].text,'Dernière réponse')
+  const other=c.messages(id,last.before)
+  assert.equal(other.messages.length,3)
+  assert.equal(other.messages.at(-1).text,first)
+  const joined=c.messages(id)
+  assert.deepEqual([...other.messages,...last.messages],joined.messages)
+  fs.truncateSync(file,0)
+  assert.equal(c.messages(id).messages.length,0)
+})
+test('Une grosse capture conserve le texte du message et une seule indication de pièce jointe',t=>{
+  const {c,ids,folders}=data(t)
+  const id=ids[0]
+  const content=[{type:'input_text',text:'<image name=[Image #1]>'},{type:'input_image',image_url:'data:image/png;base64,'+'A'.repeat(3600000)},
+    {type:'input_text',text:'</image>'},{type:'input_text',text:'[Image #1] Lis cette capture.'}]
+  fs.appendFileSync(folders[id],JSON.stringify({type:'response_item',payload:{type:'message',role:'user',content}})+'\n')
+  c.scan()
+  const result=c.messages(id,null,1)
+  assert.equal(result.messages[0].text.replace(/\s+/g,' '),'[Image jointe] Lis cette capture.')
+  assert.equal(c.messages(id,result.before).messages.length,2)
+})
+test('La trame binaire borne le nombre et la taille des images et vérifie leur format',()=>{
+  const image=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=','base64')
+  const pack=(sizes,bytes)=>Buffer.concat([Buffer.from(JSON.stringify({op:'message',text:'é',sizes})+'\n'),bytes])
+  const {b,files}=readImages(pack([image.length],image))
+  assert.equal(b.text,'é')
+  assert.deepEqual(files,[{bytes:image,ext:'png'}])
+  assert.throws(()=>readImages(pack([12],Buffer.from('texte simple'))),/invalide/)
+  assert.throws(()=>readImages(pack([image.length+1],image)),/incomplète/)
+  assert.throws(()=>readImages(pack(Array(imageLimits.count+1).fill(1),image)),/invalides/)
+  assert.throws(()=>readImages(pack([imageLimits.bytes+1],Buffer.alloc(imageLimits.bytes+1))),/volumineux/)
+})
+test('Les arguments sont adaptés à chaque outil et les droits étendus doivent être confirmés',async t=>{
+  const {cfg,c,ids,directory}=data(t)
+  const {rows}=c.scan()
+  const p=profiles(cfg)
+  cfg.profiles=p
+  const base={tool:'codex',folder:directory,model:'gpt-example',effort:'persistent'}
+  assert.throws(()=>validate({...base,full:true},p.codex,rows[0],cfg),/droits/)
+  assert.throws(()=>validate({...base,model:'--help'},p.codex,rows[0],cfg),/modèle/)
+  assert.throws(()=>validate({...base,model:'gpt-small'},p.codex,rows[0],cfg),/Effort/)
+  assert.throws(()=>validate({...base,pro:true},p.codex,null,cfg),/profil/)
+  assert.throws(()=>validate({...base,folder:'/'},p.codex,null,cfg),/dossier/)
+  assert.throws(()=>validate({...base,full:true,confirmFull:true},p.codex,rows[0],cfg),/droits/)
+  const opts=validate({...base,full:true,confirmFull:true},p.codex,rows[0],{...cfg,allowExtended:true})
+  const native=ids[0].split(':')[1]
+  assert.deepEqual(launchArgs(opts,native),['resume',native,'--dangerously-bypass-approvals-and-sandbox','--model',base.model,'-c','model_reasoning_effort="persistent"'])
+  assert.deepEqual(launchArgs({tool:'cc',model:'opus',effort:'low'},native,true),['--session-id',native,'--model','opus','--effort','low'])
+  assert.deepEqual(launchArgs({tool:'agy',full:true},native),['--resume',native,'--dangerously-skip-permissions'])
+  const oc=await prepare({tool:'opencode',folder:directory,full:true,model:'demo/local',effort:'high'},null,cfg)
+  assert.match(oc.native,/^ses_/)
+  assert.deepEqual(oc.args,['--session',oc.native,'--auto'])
+  const cc=await prepare({tool:'cc',folder:directory},null,cfg)
+  assert.match(cc.native,/^[a-f0-9-]{36}$/)
+  assert.equal(cleanEnv({CODEX_THREAD_ID:'id',SSH_AUTH_SOCK:'ssh'}).CODEX_THREAD_ID,undefined)
+  assert.equal(cleanEnv({SSH_AUTH_SOCK:'ssh'}).SSH_AUTH_SOCK,'ssh')
+})
+test('Les épingles et titres locaux survivent à la réouverture sans copier le contenu des fils',async t=>{
+  const {cfg,ids,folders}=data(t)
+  const id=ids[1],original=fs.readFileSync(folders[id],'utf8')
+  const first=new Workspace(cfg,()=>{})
+  try{
+    await first.refresh()
+    await first.rpc({op:'set',id,star:true,title:'Titre épinglé'})
+    assert.deepEqual(JSON.parse(fs.readFileSync(first.file,'utf8')),{titles:{[id]:'Titre épinglé'},stars:{[id]:true},aliases:{},sources:{}})
+    assert.equal(fs.statSync(first.file).mode&0o777,0o600)
+  }finally{await first.close()}
+  const second=new Workspace(cfg,()=>{})
+  try{
+    const row=(await second.state()).rows.find(r=>r.id===id)
+    assert.equal(row.star,true)
+    assert.equal(row.title,'Titre épinglé')
+    assert.equal(fs.readFileSync(folders[id],'utf8'),original)
+  }finally{await second.close()}
+})
+test('Les alias suivent le catalogue local et les quotas suivent le compte connecté à chaque profil',async t=>{
+  const a=await host(t)
+  a.cfg.bin.pro=a.cfg.bin.agy
+  const {profiles:p}=await a.workspace.rpc({op:'config'})
+  assert.deepEqual(p.cc.models[0],{id:'opus',resolved:'claude-opus-1-0',label:'Opus 1.0'})
+  assert.deepEqual(p.agy.accounts,{agy:'studio@example.com',pro:'personal@example.org'})
+  const previous={checked:Date.now(),at:Date.now(),account:p.agy.accounts.agy,data:{groups:[]}}
+  a.workspace.usageCache=new Map([['agy',previous]])
+  const read=()=>a.workspace.rpc({op:'usage',source:'agy'})
+  assert.equal(await read(),previous)
+  a.cfg.agyLabel='second@example.org'
+  await a.workspace.rpc({op:'config'})
+  const updated=await read()
+  assert.equal(updated.account,'second@example.org')
+  assert.equal(updated.data.groups[0].rows[0].left,65)
+  assert.equal(p.agy.accounts.pro,'personal@example.org')
+  a.cfg.agyLabel=''
+  assert.equal((await a.workspace.rpc({op:'config'})).profiles.agy.accounts.agy,'')
+  a.cfg.env.ANTHROPIC_DEFAULT_OPUS_MODEL='claude-opus-2-0'
+  assert.equal((await a.workspace.rpc({op:'refresh'})).profiles.cc.models[0].resolved,'claude-opus-2-0')
+})
+test('Le navigateur doit être appairé, le ticket est consommé et le verrouillage coupe le socket',async t=>{
+  const a=await host(t)
+  const {origin}=a
+  const headers={'Content-Type':'application/json',Origin:origin}
+  const post=(body,endpoint='rpc',extras={})=>fetch(origin+'/api/'+endpoint,{method:'POST',headers:{...headers,...extras},body:JSON.stringify(body)})
+  assert.match(origin,/^http:\/\/127\.0\.0\.1:\d+$/)
+  const index=await fetch(origin)
+  assert.match(index.headers.get('content-security-policy'),/frame-ancestors 'none'/)
+  assert(!(await index.text()).includes(a.ids[0]))
+  assert.equal((await post({op:'state'})).status,401)
+  const one=await ticket(a)
+  assert.equal((await post({ticket:one},'pair',{Origin:'https://example.invalid'})).status,403)
+  const pair=await post({ticket:one},'pair')
+  assert.equal(pair.status,200)
+  const setCookie=pair.headers.get('set-cookie')
+  assert.match(setCookie,/HttpOnly; SameSite=Strict/)
+  headers.Cookie=setCookie.split(';')[0]
+  assert.equal((await post({op:'state'})).status,401)
+  const {proof}=await pair.json()
+  headers['X-Relais']=proof
+  assert.equal((await post({ticket:one},'pair')).status,401)
+  assert.equal((await post({op:'state'},'rpc',{'X-Forwarded-For':'127.0.0.1'})).status,403)
+  const state=await (await post({op:'state'})).json()
+  assert.equal(state.rows.length,12)
+  const started=await (await post({op:'start',id:a.ids[0],tool:'codex'})).json()
+  const socket=new WebSocket(origin.replace('http:','ws:')+'/api/socket',{origin,headers:{cookie:headers.Cookie}})
+  await once(socket,'open')
+  const screen=once(socket,'message')
+  socket.send(JSON.stringify({op:'attach',key:started.key,proof}))
+  assert.equal(JSON.parse((await screen)[0].toString()).event,'screen')
+  const closed=once(socket,'close')
+  assert.equal((await post({op:'lock'})).status,200)
+  assert.equal((await closed)[0],4001)
+  assert.equal((await post({op:'state'})).status,401)
+  assert.equal(a.workspace.terms.size,1)
+  const logs=path.join(a.cfg.state,'logs')
+  for(const file of fs.readdirSync(logs)){
+    const lines=fs.readFileSync(path.join(logs,file),'utf8')
+    for(const text of [one,proof,headers.Cookie,a.ids[0]])assert(!lines.includes(text))
+  }
+})
+test('Le raccourci et le moniteur distinguent activité, questions et autorisations',()=>{
+  assert.equal(Buffer.from(KEYS.shiftLeft).toString('hex'),'1b5b313b3244')
+  for(const text of ['Maj + ←','Shift + Left','shift+←','Maj + gauche']){
+    assert.deepEqual(promptHint(text),{waiting:true,attention:true})
+  }
+  assert.equal(promptHint('Question 2 sur 3').waiting,true)
+  assert.equal(promptHint('Do you want to proceed?').waiting,true)
+  assert.equal(promptHint('Terminé').waiting,false)
+})
+test('Le suivi du travail distingue le compteur, les autorisations et une réponse déjà reçue',()=>{
+  const codex=text=>promptHint(text,'codex')
+  const active=codex('│ \u2022 Testing (1h 02m 04s \u2022 esc to interrupt) · 1 background terminal running │ Worked for 4s\n›')
+  assert.equal(active.work,'working')
+  assert.equal(active.seconds,3724)
+  assert.equal(codex('›\n? for shortcuts   ∞ Persistent (34m 03s)').seconds,2043)
+  const question=codex('Working (52s \u2022 esc to interrupt)\nQuestion en attente   Shift + ←')
+  assert.equal(question.waiting,true)
+  assert.equal(question.work,'working')
+  assert.equal(codex('Question 2 sur 3\nEsc to cancel · Enter to confirm').work,undefined)
+  assert.equal(codex('Worked for 1m 24s\n› 1 background terminal running\n? for shortcuts').work,undefined)
+  assert.equal(codex('› Que signifie esc to interrupt ?').work,undefined)
+  assert.equal(promptHint('✻ Thinking… (11s · 12 tokens)\n  esc to interrupt','cc').work,'thinking')
+  assert.equal(promptHint('✻ Thinking… (11s · 12 tokens)\n  esc to interrupt','cc').seconds,11)
+  assert.equal(promptHint('   ⠦    esc interrupt','opencode').work,'working')
+  assert.equal(promptHint('   ⬝■■■■■■⬝ esc interrupt     shift+tab agents  ctrl+p commands','opencode').work,'working')
+  assert.equal(promptHint('   ⬝■■■■■■⬝ esc again to interrupt','opencode').work,'working')
+  assert.equal(promptHint('⠴ Thinking…  Esc to cancel','agy').work,'thinking')
+})
+test('Un service Codex ou un lecteur de journaux ne réserve pas les conversations',async t=>{
+  const f=await host(t)
+  const files=[f.folders[f.ids[0]],f.folders[f.ids[5]]]
+  const server=await otherCodex(f,{tty:false,args:['app-server','--managed-daemon'],files})
+  const reader=await otherCodex(f,{files:[files[0]],mode:'r'})
+  try{
+    const state=await f.workspace.state()
+    assert.deepEqual(state.rows.filter(r=>r.external).map(r=>r.id),[])
+    const term=await f.workspace.start({tool:'codex',id:f.ids[0]})
+    assert.equal(term.id,f.ids[0])
+  }finally{await Promise.all([reader.close(),server.close()])}
+})
+test('La reprise vérifie le terminal au dernier moment, même avant le prochain rafraîchissement',async t=>{
+  const f=await host(t)
+  const w=f.workspace,id=f.ids[0]
+  const get=state=>state.rows.find(r=>r.id===id)
+  assert.equal(get(await w.state()).external,false)
+  const other=await otherCodex(f,{args:['resume',id.split(':')[1]]})
+  try{
+    await assert.rejects(w.start({tool:'codex',id}),/terminal/)
+    const row=get(await w.rpc({op:'refresh'}))
+    assert.equal(row.external,true)
+    assert.equal(row.externalPid,other.pid)
+    assert.match(row.externalTty,/^pts\/\d+$/)
+  }finally{await other.close()}
+  assert.equal((await w.start({tool:'codex',id})).id,id)
+  assert.equal(get(await w.state()).external,false)
+})
+test('Une conversation écrite par un terminal interactif sans argument de reprise est protégée',async t=>{
+  const f=await host(t)
+  const other=await otherCodex(f,{files:[f.folders[f.ids[0]]]})
+  try{
+    const state=await f.workspace.state()
+    assert.deepEqual(state.rows.filter(r=>r.external).map(r=>r.id),[f.ids[0]])
+    await assert.rejects(f.workspace.start({tool:'codex',id:f.ids[0]}),/terminal/)
+  }finally{await other.close()}
+})
+test('Le terminal qui écrit dans une suite de journal protège le bon fil',async t=>{
+  const f=await host(t)
+  const file=f.folders[f.ids[0]].replace(/\.jsonl$/,'_12345678-4321-4321-8321-000000000002.jsonl')
+  const other=await otherCodex(f,{files:[file]})
+  try{
+    const state=await f.workspace.state()
+    assert.deepEqual(state.rows.filter(r=>r.external).map(r=>r.id),[f.ids[0]])
+    await assert.rejects(f.workspace.start({tool:'codex',id:f.ids[0]}),/terminal/)
+  }finally{await other.close()}
+})
+test('Un terminal neuf conserve ses favoris et son lien après la première écriture native',async t=>{
+  const {workspace:w,directory}=await host(t)
+  const x=await w.start({tool:'codex',folder:directory,title:'Test du fil'})
+  assert(x.id.startsWith('draft:'))
+  const term=w.terms.get(x.key)
+  await w.rpc({op:'set',id:x.id,star:true})
+  await waitFor(()=>term.screen)
+  assert.equal(term.state,'waiting')
+  assert.throws(()=>term.control('model'),/question/)
+  term.keypress('shiftLeft')
+  await waitFor(()=>term.screen.includes('Quelle variante'))
+  term.keypress('enter')
+  await waitFor(()=>term.screen.includes('Réponse 1'))
+  assert.throws(()=>term.message(' '),/vide/)
+  assert.equal(term.first,undefined)
+  term.message('Question\nsur deux lignes')
+  await waitFor(()=>term.screen.includes('Texte reçu'))
+  await w.refresh(true)
+  assert(term.ref?.startsWith('codex:'))
+  const current=await w.state()
+  assert.equal(current.aliases[x.id],term.ref)
+  assert(current.rows.find(r=>r.id===term.ref).star)
+  assert.equal((await w.rpc({op:'messages',id:x.id})).messages.at(-1).text,'Réponse locale à Question\nsur deux lignes')
+  assert.equal((await w.start({tool:'codex',id:term.ref})).key,term.key)
+  assert.equal(w.terms.size,1)
+  await assert.rejects(w.rpc({op:'stop',key:x.key}),/confirmé/)
+  const ended=once(term,'end')
+  await w.rpc({op:'stop',key:x.key,confirm:true})
+  await ended
+  assert.equal(w.terms.size,0)
+  assert.equal((await w.state()).rows.find(r=>r.id===term.ref).title,'Test du fil')
+})
+test('Deux nouveaux fils identiques ne sont jamais rattachés au hasard',async t=>{
+  const {workspace:w,directory,ids}=await host(t)
+  const terminals=[]
+  for(let i=0;i<2;i++){
+    const x=await w.start({tool:'codex',folder:directory})
+    const t=w.terms.get(x.key)
+    terminals.push(t)
+    await waitFor(()=>t.screen)
+    t.message('Une demande partagée pour deux travaux')
+  }
+  await waitFor(()=>terminals.every(t=>t.screen.includes('Texte reçu')))
+  await w.refresh(true)
+  assert(terminals.every(t=>!t.ref))
+  const key=terminals[0].key
+  const items=await w.rpc({op:'candidates',key})
+  assert.equal(items.length,2)
+  await assert.rejects(w.rpc({op:'link',key,id:ids[1]}),/correspond/)
+  await w.rpc({op:'link',key,id:items[0].id})
+  assert.equal(terminals[0].ref,items[0].id)
+  await w.refresh(true)
+  assert.equal(terminals[1].ref,items[1].id)
+})

@@ -1,0 +1,144 @@
+import {tr,locale} from './locale.js'
+import { marked } from '/marked.js'
+import purify from '/purify.js'
+
+export const $=s=>document.querySelector(s)
+export const $$=s=>[...document.querySelectorAll(s)]
+export const h=s=>String(s??'').replace(/[&<>"']/g,k=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[k]))
+export const icon=(name,size=18)=>'<svg aria-hidden="true" class="i" width="'+size+'" height="'+size+'" viewBox="0 0 24 24"><use href="/icons.svg#'+name+'"></use></svg>'
+export const names={codex:'Codex',cc:'Claude Code',agy:'Antigravity',opencode:'OpenCode'}
+export const engines=Object.keys(names)
+export const label=r=>(names[r.tool]||'Terminal')+(r.pro?' · 2':'')
+export const btn=(act,symbol,name,extra='')=>'<button type="button" class="iBtn" data-act="'+act+'" aria-label="'+h(name)+'" title="'+h(name)+'" '+extra+'>'+icon(symbol)+'</button>'
+const symbols={
+  codex:'<path d="M5 8.5 9.5 13 5 17.5M12 17.5h7" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.7"/>',
+  cc:Array.from({length:12},(_,i)=>'<path transform="rotate('+(i*30+6)+' 12 12)" d="m11 1 2.4.35-.45 10.95h-1.6Z"/>').join('')+'<circle cx="12" cy="12" r="2"/>',
+  agy:'<g fill="none" stroke-width="3.1" stroke-linecap="round"><path stroke="#488aff" d="M2 17c5.8-.2 6.7-12 10-12"/><path stroke="#f65a4e" d="M12 5c1.6 0 3 4.1 4.1 6.6"/><path stroke="#fbb522" d="m16.1 11.6 1.8 3.3"/><path stroke="#20b67a" d="M17.9 14.9c1 1.5 2.6 2.2 4.1 2.2"/></g>',
+  opencode:'<path fill-rule="evenodd" d="M3 2h18v20H3zm4.4 4.3v11.4h9.2V6.3z"/><path opacity=".38" d="M7.4 10.2h5v7.5h-5z"/>'
+}
+export function badge(tool,style=''){
+  return '<span class="badge '+tool+' '+style+'" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor">'+(symbols[tool]||'')+'</svg></span>'
+}
+export function pathLabel(folder,home){
+  if(!folder||folder===home)return tr('Dossier personnel')
+  return folder.startsWith(home+'/')?'~/'+folder.slice(home.length+1):folder
+}
+const tf=new Intl.DateTimeFormat(locale,{hour:'2-digit',minute:'2-digit'})
+const full=new Intl.DateTimeFormat(locale,{dateStyle:'long',timeStyle:'short'})
+const df=new Intl.DateTimeFormat(locale,{day:'numeric',month:'short'})
+export function day(time){
+  const at=new Date(time)
+  const today=new Date()
+  const diff=Math.round((today.setHours(0,0,0,0)-at.setHours(0,0,0,0))/86400000)
+  if(diff<=0)return tr('Aujourd’hui')
+  if(diff===1)return tr('Hier')
+  if(diff<7)return tr('7 derniers jours')
+  if(diff<30)return tr('30 derniers jours')
+  const value=new Date(time).toLocaleDateString(locale,{month:'long',year:'numeric'})
+  return value[0].toUpperCase()+value.slice(1)
+}
+export function stamp(t,mode='list'){
+  if(!t)return ''
+  if(mode==='all')return full.format(t)
+  if(mode==='time'||day(t)===tr('Aujourd’hui'))return tf.format(t)
+  if(mode==='card'&&day(t)===tr('Hier'))return tr('Hier')
+  return df.format(t)
+}
+export const effortNames={minimal:'Minimal',none:tr('Aucun'),low:tr('Faible'),medium:tr('Moyen'),high:tr('Élevé'),xhigh:tr('Très élevé'),max:'Max',ultra:'Ultra',persistent:tr('Persistant'),default:tr('Par défaut')}
+export const level=s=>effortNames[s]||s||'Effort'
+export const model=s=>(s||tr('Modèle')).replace(/^claude-([a-z]+)-(\d+)-(\d+)$/i,'$1 $2.$3').replace(/^claude-/i,'')
+  .replace(/^baseten\/deepseek-ai\/DeepSeek-V[\d.]+-Flash-(\d+)-Fast$/i,'DeepSeek $1 Fast')
+  .replace(/^gpt-/i,'GPT-').replace(/^(.)/,c=>c.toUpperCase())
+export function activityMark(term){
+  if(term.state==='waiting')return '<span class="dot waiting" title="'+tr('Réponse attendue')+'" aria-label="'+tr('Réponse attendue')+'"></span>'
+  if(term.work)return '<span class="wave" role="img" aria-label="'+tr('Travail en cours')+'" title="'+tr('Travail en cours')+'"><i></i><i></i><i></i><i></i><i></i></span>'
+  return '<span class="dot quiet" title="'+(term.state==='starting'?tr('Démarrage'):tr('Terminal ouvert'))+'"></span>'
+}
+export function status(term) {
+  if(!term)return ''
+  const state=term.state==='waiting'?tr('À répondre'):term.work?tr('En cours'):term.state==='starting'?tr('Démarrage'):tr('Ouvert')
+  return '<span class="status '+term.state+'">'+activityMark(term)+state+'</span>'
+}
+let toastTimer
+export function notify(msg,error=false) {
+  const box=$('#toast')
+  box.hidden=false
+  box.className=error?'error':''
+  box.innerHTML=icon(error?'circle-alert':'check',17)+'<span>'+h(msg)+'</span>'
+  clearTimeout(toastTimer)
+  toastTimer=setTimeout(()=>{box.hidden=true},error?5800:2350)
+}
+export async function copy(value) {
+  try {
+    await navigator.clipboard.writeText(value)
+    notify(tr('Copié dans le presse-papiers'))
+  }catch{notify(tr('Copie indisponible. Sélectionne le texte pour le copier.'),true)}
+}
+export function keys(codex=false) {
+  const all=[...(codex?[['shiftLeft',tr('Maj + ←'),tr('Question précédente ou en attente')],['shiftRight',tr('Maj + →'),tr('Question suivante')]]:[]),
+    ['escape',tr('Échap'),tr('Échap')],['tab','Tab',tr('Tabulation')],['shiftTab',tr('Maj + Tab'),tr('Tabulation arrière')],
+    ['left','←',tr('Gauche')],['up','↑',tr('Haut')],['down','↓',tr('Bas')],['right','→',tr('Droite')],
+    ['space',tr('Espace'),tr('Espace')],['enter',tr('Entrée'),tr('Valider')],['interrupt','Ctrl + C',tr('Interrompre')]]
+  return all.map(([code,key,title])=>'<button type="button" data-key="'+code+'" title="'+title+'" aria-label="'+title+'" class="'+(code==='shiftLeft'?'special':'')+'">'+key+'</button>').join('')
+}
+const allowTags=['p','strong','em','del','blockquote','ul','ol','li','pre','code','h1','h2','h3','h4','h5','h6','br','hr','a','table','thead','tbody','th','td','tr','kbd','details','summary','sup','sub']
+const renderer=new marked.Renderer()
+renderer.html=({text})=>h(text)
+renderer.image=({text})=>h(text||tr('Image jointe'))
+renderer.link=function({href,tokens}){
+  const title=this.parser.parseInline(tokens)
+  if(!/^https?:\/\//i.test(href))return title
+  return '<a href="'+h(href)+'">'+title+'</a>'
+}
+export function formatted(value){
+  if(value.length>100000)return '<div class="verbatim">'+h(value)+'</div>'
+  try {
+    const raw=marked.parse(value,{renderer,breaks:true,gfm:true,async:false})
+    return purify.sanitize(raw,{ALLOWED_TAGS:allowTags,ALLOWED_ATTR:['href'],ALLOW_DATA_ATTR:false,ALLOW_ARIA_ATTR:false,
+      ALLOWED_URI_REGEXP:/^https?:\/\//i})
+  }catch{return '<div class="verbatim">'+h(value)+'</div>'}
+}
+export function addMessage(m,row){
+  const el=document.createElement('section')
+  el.className='msg '+m.role+(m.partial?' partial':'')
+  el.dataset.mid=m.key
+  const user=m.role==='user'
+  const meta='<time title="'+h(stamp(m.at,'all'))+'">'+h(stamp(m.at,'time'))+'</time>'
+  const actions=btn('copyMessage','copy',tr('Copier le message'))
+  const by=badge(row.tool,'mini')+'<strong>'+label(row)+'</strong>'
+  el.innerHTML=(user?'':'<div class="by">'+by+meta+actions+'</div>')+
+    '<div class="prose">'+(user?'<div class="verbatim">'+h(m.text)+'</div>':formatted(m.text))+'</div>'+
+    (user?'<div class="by">'+actions+meta+'</div>':'')
+  for(const a of el.querySelectorAll('a')){a.target='_blank';a.rel='noopener noreferrer'}
+  for(const pre of el.querySelectorAll('pre')) {
+    pre.insertAdjacentHTML('beforebegin','<div class="codeTop">Code<button data-act="copyCode">'+icon('copy',14)+' '+tr('Copier')+'</button></div>')
+  }
+  for(const table of el.querySelectorAll('table')){
+    const wrap=document.createElement('div')
+    wrap.className='tableBox'
+    table.replaceWith(wrap);wrap.append(table)
+  }
+  return el
+}
+export function progressGroup(group,row,expanded) {
+  const el=document.createElement('details')
+  el.className='progressGroup'
+  el.dataset.group=group[0].key
+  el.innerHTML='<summary>'+icon('list-checks',17)+'<span>'+group.length+' '+tr('étapes intermédiaires')+'</span>'+icon('chevron-down',15)+'</summary>'
+  const body=document.createElement('div')
+  el.append(body)
+  const fill=()=>{if(el.open&&!body.childElementCount)body.append(...group.map(m=>addMessage(m,row)))}
+  el.ontoggle=fill
+  if(expanded.has(el.dataset.group)){el.open=true;fill()}
+  return el
+}
+export function fillIcons(){
+  for(const x of $$('[data-icon]'))x.outerHTML=icon(x.dataset.icon)
+}
+export const fold=s=>String(s||'').normalize('NFD').replace(/\p{Diacritic}/gu,'').toLowerCase()
+export function transferText(row,messages,amount=10) {
+  const selected=messages.filter(m=>!m.partial).slice(-amount)
+  const text=selected.map(m=>(m.role==='user'?tr('Vous'):tr('Réponse'))+'\n'+m.text).join('\n\n')
+  const body=text.length>28000?tr('[Début abrégé]')+'\n'+text.slice(-28000):text
+  return tr('Reprends le travail dans ce dossier. Ce contexte décrit les échanges précédents. Attends mon accord pour toute action encore à valider.\n\nDiscussion -')+' '+row.title+'\n\n'+body+'\n\n'+tr('Suite souhaitée')+'\n'
+}

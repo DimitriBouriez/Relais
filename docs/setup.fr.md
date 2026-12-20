@@ -1,0 +1,84 @@
+# Utiliser Relais sous Linux
+
+[Présentation](../README.fr.md) · [English](setup.md) · [Sécurité](../SECURITY.md)
+
+## Premier lancement
+
+Utilisez une session graphique Linux sans privilèges administrateur. Prévoyez Git, Node.js 22.13 ou supérieur avec SQLite intégré, npm, un navigateur récent et `gio` ou `xdg-open`. Si le module de terminal doit être compilé, il peut aussi falloir Python 3, make, un compilateur C++ et les en-têtes de votre version de Node.
+
+Ouvrez d’abord l’outil de votre choix dans un dossier de confiance pour vérifier votre connexion. Relais cherche `codex`, `claude`, `agy` et `opencode` dans le `PATH`. Un seul suffit. Relais ne transmet qu’une sélection de variables d’environnement aux outils. Si votre connexion dépend uniquement d’une clé exportée dans le terminal, utilisez le stockage d’identifiants prévu par l’outil.
+
+```sh
+git clone https://github.com/DimitriBouriez/relais.git
+cd relais
+npm ci
+npm start
+```
+
+Laissez la première commande de démarrage tourner. Un second lancement avec les mêmes réglages ouvre le service existant. Après expiration ou redémarrage, utilisez à nouveau `npm start` pour déverrouiller le navigateur. Vous pouvez garder l’ancien onglet ouvert pour retrouver un fil précis.
+
+- `npm start -- --server-only` lance le serveur au premier plan sans ouvrir le navigateur
+- `npm start -- --open` ouvre un serveur déjà lancé
+- `Ctrl+C` dans le terminal du serveur arrête Relais et tous les terminaux qu’il héberge
+
+## Travailler avec les fils
+
+`Alt+N` crée une discussion. `Ctrl+K` permet d’en retrouver une autre. Le dossier de travail doit être dans votre répertoire personnel. Les modèles et niveaux d’effort varient selon l’outil, sa version et le fournisseur. Les valeurs par défaut viennent du fil ou de l’outil. Pour une session en cours, Relais peut ouvrir le sélecteur du terminal.
+
+Le clic sur la molette ferme un onglet. Le terminal reste dans **Terminaux actifs**. Arrêtez-le séparément si vous avez fini. Les brouillons non envoyés peuvent être perdus à la fermeture de l’onglet, au verrouillage ou au rechargement. Un fil enregistré peut être repris si l’outil le permet. Fermez tout autre terminal qui l’utilise avant de le reprendre.
+
+Le fil HTML suit les messages enregistrés. L’indicateur de travail interprète le contenu de l’écran. Ouvrez **Terminal** pour vérifier l’état réel ou répondre à une question. Vous pouvez coller ou joindre jusqu’à quatre images PNG, JPEG ou WebP, dans la limite de 16 Mio au total et selon l’outil. Le passage de relais prépare un extrait des dix derniers messages au maximum, limité à 28 000 caractères. Vérifiez le texte, le dossier et la destination avant l’envoi.
+
+## Stockage local
+
+| Données | Emplacement par défaut |
+| --- | --- |
+| Codex | `$CODEX_HOME` ou `$HOME/.codex` avec les journaux de session |
+| Claude Code | `$CLAUDE_CONFIG_DIR` ou `$HOME/.claude` avec les échanges des projets |
+| Antigravity | `$HOME/.gemini/antigravity-cli` avec les résumés et transcriptions compatibles |
+| OpenCode | `opencode/opencode.db` sous `$XDG_DATA_HOME` ou `$HOME/.local/share` |
+| Épingles, titres personnalisés et liens entre les fils | `choix.json` sous `$XDG_STATE_HOME/relais-web` ou `$HOME/.local/state/relais-web` |
+| Journaux de fonctionnement | Fichiers quotidiens dans le dossier `logs` du répertoire d’état |
+| Socket du lanceur, liens temporaires et pièces jointes | `$XDG_RUNTIME_DIR/relais-web` ou `$HOME/.cache/relais-web` |
+| Préférences visuelles, identifiants des onglets et appairage | Stockage local du navigateur et cookie de session |
+
+Le serveur reconstruit un index en mémoire et lit les messages par pages. Aucun historique n’est importé dans Git. Les outils continuent d’écrire dans leurs fichiers. La lecture dépend des formats disponibles, notamment des tables v2 pour OpenCode.
+
+## Options
+
+Définissez ces variables dans votre environnement ou un service utilisateur privé, en dehors du dépôt. Indiquez des chemins absolus. Vérifiez les terminaux en cours avant de redémarrer. Relais ne lit pas de fichier `.env` dans le projet.
+
+| Variable | Effet |
+| --- | --- |
+| `RELAIS_PORT` | Port local, `47891` par défaut. L’écoute reste sur la boucle locale |
+| `RELAIS_STATE_DIR` | Dossier privé des préférences et journaux, propriétaire du compte courant et mode `0700` |
+| `RELAIS_RUNTIME_DIR` | Dossier privé du socket et des fichiers temporaires, également en mode `0700` |
+| `RELAIS_PROJECTS_DIR` | Proposer les dossiers jusqu’à deux niveaux sous une racine de projets |
+| `RELAIS_DESKTOP_DIR` | Lire les raccourcis reconnus d’un dossier de bureau. L’indexeur ne lance jamais leurs commandes |
+| `RELAIS_AGY_LABEL` | Libellé du profil Antigravity principal |
+| `RELAIS_AGY_SECOND_HOME` et `RELAIS_AGY_SECOND_BIN` | Répertoire personnel distinct et exécutable de confiance du second profil Antigravity. Les deux sont nécessaires |
+| `RELAIS_AGY_SECOND_LABEL` | Libellé du second profil |
+| `RELAIS_AGY_SECOND_IMAGES` | Dossier existant accessible au second profil pour les pièces jointes |
+| `RELAIS_USAGE_DIR` | Dossier déjà approuvé dans Claude Code pour les usages. Par défaut, `$HOME/Documents` |
+| `RELAIS_BILLING_HELPER` | Exécutable privé pour la facturation Baseten facultative |
+| `RELAIS_ALLOW_EXTENDED` | Laissez cette variable absente pour les réglages habituels. La valeur `1` permet de choisir des droits étendus au lancement, ce qui peut désactiver des protections |
+
+Pour proposer des dossiers de travail, indiquez la racine au lancement.
+
+```sh
+RELAIS_PROJECTS_DIR="$HOME/projects" npm start
+```
+
+## Usages et coûts
+
+Ouvrir **Usages** peut lancer des commandes locales qui interrogent les fournisseurs. Les résultats sont gardés brièvement en mémoire et peuvent être incomplets. Pour Claude Code, Relais ouvre un terminal temporaire avec `/usage` dans un dossier déjà approuvé. Une trace locale peut rester. Relais ne valide aucune demande de confiance à votre place. Les coûts OpenCode sont des estimations locales calculées à partir des usages enregistrés, avec des dates en UTC.
+
+Le total du compte Baseten est facultatif. Utilisez un exécutable privé en mode `0700` dont vous êtes propriétaire. Sans argument, il récupère la clé dans votre stockage sécurisé et écrit uniquement sa valeur sur la sortie standard. Indiquez son chemin absolu dans `RELAIS_BILLING_HELPER`. Aucune clé ne doit figurer dans le projet, les arguments ou les journaux. Avec OpenCode installé, le serveur local peut demander directement à Baseten les totaux du mois. Ils peuvent différer des estimations et de la facture finale.
+
+## Dépannage et mises à jour
+
+- **Navigateur verrouillé**. Relancez Relais avec le même compte, le même répertoire d’exécution et le même profil de navigateur. Un favori ne suffit pas à déverrouiller l’accès
+- **Outil indisponible**. Vérifiez le `PATH` du lanceur. Un lancement depuis une session graphique peut utiliser un environnement différent de votre terminal
+- **Message absent**. Actualisez l’historique puis ouvrez le terminal. Certains outils décalent leurs écritures ou enregistrent seulement la réponse finale
+- **Compilation impossible**. Vérifiez `node --version` et les outils de compilation de votre distribution avant de relancer `npm ci`
+- **Mise à jour**. Terminez les tâches, arrêtez le serveur, relisez les modifications puis utilisez `git pull --ff-only`, `npm ci` et `npm start`. Laissez toujours les réglages et données personnelles hors du dépôt

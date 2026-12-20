@@ -1,6 +1,6 @@
 import {tr,locale,localizePage} from './locale.js'
 import {$, h, icon, btn, badge, label, model, level, status, activityMark, day, stamp, notify, copy, addMessage, progressGroup, pathLabel, fold, fillIcons} from './ui.js'
-import {launchDialog, otherName, controlsModal, harnessSettings, ask, pickThread, linkDialog, modal, usageDialog} from './dialogs.js'
+import {launchDialog, otherName, controlsModal, harnessSettings, accessButton, accessDialog, refreshAccess, ask, pickThread, linkDialog, modal, usageDialog} from './dialogs.js'
 import * as terminal from './terminal.js'
 
 const store={
@@ -225,7 +225,9 @@ function drawSettings(){
   const close=gone.get(activeID)
   const expired=row.id.startsWith('draft:')&&!t
   const disabled=row.unavailable||row.external||!p.installed||expired
-  const exitReason=close?.trust&&close.code===1?tr('Le terminal s’est fermé pendant la confirmation du dossier. Reprends le fil pour réessayer.'):tr('Le terminal s’est arrêté (code')+' '+close?.code+').'
+  const exitReason=close?.trust&&close.code===1?tr('Le terminal s’est fermé pendant la confirmation du dossier. Reprends le fil pour réessayer.'):
+    close?.restartFailed?tr('La relance a échoué. Vérifie que cette version accepte le mode choisi puis reprends le fil.'):
+    tr('Le terminal s’est arrêté (code')+' '+close?.code+').'
   const reason=expired?tr('Ce terminal a été fermé avant la création du fil.'):row.unavailable?tr('Le journal de ce raccourci est introuvable.'):row.external?tr('Fil ouvert dans le terminal')+' '+row.externalTty+' (PID '+row.externalPid+tr('). La reprise sera disponible dès sa fermeture.'):!p.installed?tr('Cet outil est indisponible sur le poste.'):close&&!close.stopped?exitReason:row.missing?tr('Choisis un dossier pour reprendre cette discussion.'):''
   hint.hidden=!reason||!!t
   hint.textContent=reason
@@ -322,6 +324,7 @@ async function drawPermission(t){
 }
 function drawRuntime(){
   const t=live(activeID),row=thread()
+  refreshAccess(t||null)
   if(!row)return
   drawPermission(t)
   const waiting=t?.state==='waiting'&&!t.dsh
@@ -333,8 +336,7 @@ function drawRuntime(){
   button.title=t?label:tr('Ouvrir les réglages de reprise')
   button.setAttribute('aria-label',label)
   drawActivity(t)
-  $('#runtime').innerHTML=t?(t.full?'<span class="access" title="'+tr('Autorisations étendues')+'">'+icon('shield-alert',14)+' '+tr('Droits étendus')+'</span>':'')+
-    (t.dshMode==='read-only'?'<span>'+tr('Lecture seule')+'</span>':'')+
+  $('#runtime').innerHTML=t?accessButton(t)+
     (t.dsh&&t.work?'<button type="button" class="textBtn" data-key="interrupt" '+(t.dsh.cancelling?'disabled':'')+'>'+icon('circle-stop',14)+' '+tr('Interrompre')+'</button>':'')+
     (!t.linked?'<button class="textBtn" data-act="link" title="'+tr('Rattacher au fil HTML')+'">'+icon('link',13)+' '+tr('Rattacher')+'</button>':'')+
     '<button data-act="stop" class="textBtn stop" title="'+tr('Arrêter le terminal')+'">'+icon('square',12)+' '+tr('Arrêter')+'</button>':
@@ -483,7 +485,7 @@ const callbacks={
     const reply=t.dsh?.replyId&&t.dsh.replyId!==target?.dsh?.replyId
     if(target&&target.id===t.id) {
       const harness=t.dsh&&(JSON.stringify(target.dsh)!==JSON.stringify(t.dsh)||target.model!==t.model||target.effort!==t.effort)
-      const changed=target.state!==t.state||target.work!==t.work||target.trust!==t.trust
+      const changed=target.state!==t.state||target.work!==t.work||target.trust!==t.trust||target.access!==t.access||target.direct!==t.direct
       Object.assign(target,t)
       if(harness){side();drawTabs();drawSettings()}
       else if(changed) {side();drawTabs();drawRuntime()}
@@ -581,7 +583,7 @@ async function route(){
 }
 function ingest(result){
   if(result.profiles)cfg.profiles=result.profiles
-  const signature=()=>JSON.stringify(lives.map(r=>[r.key,r.state,r.work,r.since,r.id,r.title,r.model,r.effort,r.dsh,r.trust]))
+  const signature=()=>JSON.stringify(lives.map(r=>[r.key,r.state,r.work,r.since,r.id,r.title,r.model,r.effort,r.dsh,r.trust,r.access,r.direct]))
   const beforeLive=signature()
   const oldRow=thread()
   lives=result.live
@@ -678,6 +680,18 @@ function stop(t=live(activeID)){
     setTimeout(()=>sync(),200)
   },true)
 }
+function permissions(){
+  const t=live(activeID)
+  if(!t)return
+  const {key,access:from}=t
+  accessDialog({...t},cfg,async mode=>{
+    if(live(activeID)?.key!==key)throw Error(tr('Le terminal est fermé.'))
+    const result=await rpc({op:'permissions',key,from,mode,confirmFull:mode==='full',confirmRestart:!t.dsh})
+    await sync(true)
+    if(live(activeID)?.key===result.key)
+      notify(t.dsh?tr('Droits du fil mis à jour.'):tr('Terminal relancé. Vérifie le mode dans le terminal.'))
+  })
+}
 async function settings(){
   const t=live(activeID),r=thread()
   if(!r)return
@@ -764,6 +778,7 @@ async function handle(act,element){
       launch({source:r,messages:currentMessages});break
     case 'details':details();break
     case 'settings':await settings();break
+    case 'permissions':permissions();break
     case 'send':send();break
     case 'stop':stop();break
     case 'stopRun':stop(lives.find(t=>t.key===element.dataset.run)??null);break

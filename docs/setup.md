@@ -29,6 +29,16 @@ A middle click closes the tab, leaving a running terminal in **Active terminals*
 
 Chat follows the tool's saved messages. A status indicator estimates activity from the terminal screen. Open **Terminal** for the authoritative screen or to answer a prompt. Paste or attach up to four PNG, JPEG or WebP images, up to 16 MiB combined, where supported by the tool. When handing off, Relais prepares up to ten recent messages, limiting their text to 28,000 characters. Review the draft, working folder and destination before sending.
 
+## Switching permissions in a conversation
+
+Click the shield below the message box in the HTML view. Hover for a short explanation or open the selector to compare modes on a phone. Selecting a mode changes nothing until you confirm. Wait for the tool to finish and answer any pending questions first.
+
+- **DSH** applies the new mode to the next message without restarting when its profile supports switching. The conversation keeps this setting
+- **The other four tools** restart just this terminal and resume the same saved conversation after confirmation. Relais keeps the folder, profile, launch options and HTML draft. Unsent input in the terminal will be lost
+- For those four tools the button shows the mode requested at launch. Tool version, account, project rules and changes made directly in the terminal can affect actual permissions. Check the terminal before continuing
+
+**Profile settings** uses the tool's own defaults, which may already allow some actions. Automatic review in Codex can approve requests on your behalf. In OpenCode, **Auto-approve** allows requests unless explicitly denied. Extended permissions can disable approval prompts and isolation.
+
 ## DeepSeek Harness
 
 Install [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) separately and sign in using DSH's own credential store. Relais recognizes the npm executable from `@deepseek-ai/dsh`. Other programs also use the name `dsh`. For a trusted custom launcher, set `RELAIS_DSH_BIN` to its absolute path. Use a Node.js release supported by DSH. Reading compressed v4 logs in Relais requires [built-in Zstandard support](https://nodejs.org/api/zlib.html#zlibzstddecompresssyncbuffer-options) (Node.js 22.15+ on the 22.x line).
@@ -39,7 +49,7 @@ Choose **DSH** in **New conversation** or open a saved thread in its original fo
 - **DSH activity** shows the current session's output and tool names. **Interrupt** cancels a turn and leaves the conversation open
 - **Startup permissions** defaults to **Write in the working folder**. Choose **Read only** for a review. When DSH asks for permission, check the action and choose **Deny** or **Allow once**
 - If you have enabled `RELAIS_ALLOW_EXTENDED=1`, **Extended permissions** lets DSH act outside the working folder with your account's privileges. DSH uses its [danger-full-access preset](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/interaction/permission-presets/README.md) and denies actions that still require approval
-- DSH saves permissions with the conversation. Relais asks you to confirm extended permissions again on resume. To continue with different permissions, choose **Hand off**, select DSH and review the draft in a new conversation
+- To change permissions, open **Conversation permissions** below the message box. Relais asks you to confirm extended permissions again on resume
 - Paste images when the session advertises support. The selected model must also accept them
 - **Usage** totals the tokens reported in local top-level session logs for the current UTC month. The figure excludes missing logs and may differ from your bill
 
@@ -80,7 +90,7 @@ Set these in your own shell or a private user service, outside the checkout. Use
 | `RELAIS_DSH_BIN` | Optional trusted DeepSeek Harness launcher with ACP support |
 | `RELAIS_USAGE_DIR` | A folder already trusted by Claude Code for reading usage. Defaults to `$HOME/Documents` |
 | `RELAIS_BILLING_HELPER` | Private executable for optional Baseten billing |
-| `RELAIS_ALLOW_EXTENDED` | Leave unset for normal tool settings. Setting `1` exposes a per-launch choice that can disable safeguards |
+| `RELAIS_ALLOW_EXTENDED` | Setting `1` adds extended permissions at launch and enables automatic approvals and extended permissions in the conversation. Leave unset to keep the default Relais safeguards |
 
 To suggest folders from a project directory, set the variable at launch.
 

@@ -9,6 +9,20 @@ const exec=promisify(execFile)
 const aliases={codex:'codex',cc:'claude',agy:'agy',opencode:'opencode',dsh:'dsh'}
 export const tools=Object.keys(aliases)
 const flags={codex:'--dangerously-bypass-approvals-and-sandbox',cc:'--dangerously-skip-permissions',agy:'--dangerously-skip-permissions',opencode:'--auto'}
+// Only these fixed options can be added to a resumed process.
+const accessArgs={
+  codex:{normal:[],read:['--sandbox','read-only','--ask-for-approval','on-request'],
+    project:['--sandbox','workspace-write','--ask-for-approval','on-request'],auto:['--approve-for-me']},
+  cc:{normal:[],plan:['--permission-mode','plan'],manual:['--permission-mode','manual'],
+    edits:['--permission-mode','acceptEdits'],auto:['--permission-mode','auto']},
+  agy:{normal:[],plan:['--mode','plan'],edits:['--mode','accept-edits'],auto:['--mode','auto']},
+  opencode:{normal:[]},
+  dsh:{normal:[],read:[]}
+}
+export function permissionModes(tool,extended){
+  const modes=Object.keys(accessArgs[tool])
+  return extended?[...modes,'full']:modes.filter(v=>!['edits','auto'].includes(v))
+}
 const read=(file)=>{try{return fs.readFileSync(file,'utf8')}catch{return ''}}
 const parse=(s)=>{try{return JSON.parse(s)}catch{return {}}}
 const fileJSON=(file)=>parse(read(file))||{}
@@ -95,6 +109,7 @@ export function profiles(cfg) {
   }
   for(const [key,p] of Object.entries(all)) {
     p.installed=!!bin[key]
+    p.access=permissionModes(key,cfg.allowExtended)
     p.effort=p.effort||''
     p.models=p.models.filter(m=>safeModel.test(m.id))
   }
@@ -142,6 +157,7 @@ export function launchArgs(opts,native,isNew=false) {
   if(tool==='agy'&&native)args.push('--resume',native)
   if(tool==='opencode')args.push('--session',native)
   if(full)args.push(flags[tool])
+  else if(opts.access)args.push(...accessArgs[tool][opts.access])
   if(model&&tool!=='opencode')args.push('--model',model)
   if(effort&&tool==='codex')args.push('-c','model_reasoning_effort="'+effort+'"')
   if(effort&&['cc','agy'].includes(tool))args.push('--effort',effort)
@@ -182,7 +198,7 @@ export async function prepare(options,row,config) {
       const session=await openApi(config,folder,'/api/session',selected?{model:modelData(selected,effort)}:{})
       native=session?.id
       if(!/^ses_[a-zA-Z0-9_-]+$/.test(native))throw Error('Identifiant de session OpenCode absent.')
-    } else if(selected) await switchOpenModel(config,folder,native,selected,effort)
+    } else if(selected&&!options.access) await switchOpenModel(config,folder,native,selected,effort)
   }
   return {exe:config.bin[options.pro?'pro':tool],args:launchArgs(options,native,!row),native}
 }

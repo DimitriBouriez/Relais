@@ -1,6 +1,6 @@
 import {spawn} from 'node:child_process'
 import {randomUUID} from 'node:crypto'
-import {EventEmitter} from 'node:events'
+import {EventEmitter,once} from 'node:events'
 import {join,dirname} from 'node:path'
 import {existsSync,readFileSync,realpathSync} from 'node:fs'
 import {fileURLToPath} from 'node:url'
@@ -58,7 +58,7 @@ class Harness extends EventEmitter {
     const args=['--profile','acp','--patch',privacy]
     if(stockPreview(cfg.bin.dsh,home))args.push('--patch',flash)
     this.child=spawn(cfg.bin.dsh,args,{
-      cwd:folder,env:{...cfg.env,DSH_HOME:home,DSH_PERMISSION_MODE:mode,PWD:folder},stdio:['pipe','pipe','ignore']
+      cwd:folder,env:{...cfg.env,DSH_HOME:home,DSH_PERMISSION_MODE:mode,PWD:folder},stdio:['pipe','pipe','ignore','ipc']
     })
     this.pid=this.child.pid
     this.seq=0
@@ -69,6 +69,12 @@ class Harness extends EventEmitter {
     let line=''
     const fail=()=>this.child.kill('SIGTERM')
     this.child.on('error',()=>{})
+    this.child.on('message',packet=>{
+      if(packet?.op==='relais/permissions-ready'){
+        this.canSwitch=true
+        this.emit('change')
+      }
+    })
     this.child.stdin.on('error',fail)
     this.child.stdout.on('error',fail)
     this.child.stdout.setEncoding('utf8').on('data',chunk=>{
@@ -135,6 +141,26 @@ class Harness extends EventEmitter {
     const choices=field=>[...field.choices.values()].map(({id,label})=>({id,label}))
     return {models:choices(this.models),efforts:choices(this.efforts),model:this.models.current,effort:this.efforts.current}
   }
+  async setPermissions(from,mode){
+    if(this.since||this.questions.size||this.changing||this.closing)throw Error(busy)
+    const unsupported='Cette version de DSH ne permet pas de changer les droits dans le fil.'
+    if(!this.canSwitch||!this.child.connected)throw Error(unsupported)
+    const id=randomUUID()
+    this.changing=true
+    try{
+      const result=once(this.child,'message',{signal:AbortSignal.timeout(6000)})
+      this.child.send({op:'relais/permissions',sessionId:this.id,id,from,mode},()=>{})
+      const [packet]=await result
+      if(packet?.id!==id||!['ok','busy','unsupported'].includes(packet.status))throw Error()
+      if(packet.status==='busy')throw Error(busy)
+      if(packet.status==='unsupported')throw Error(unsupported)
+    }catch(e){
+      if(e.message===busy||e.message===unsupported)throw e
+      // Do not accept another prompt if the effective mode is uncertain.
+      this.stop()
+      throw Error('Droits DSH non vérifiés. Le terminal a été arrêté. Vérifie les droits avant de reprendre ce fil.')
+    }finally{this.changing=false}
+  }
   async configure(model,effort){
     if(this.since||this.changing||this.closing)throw Error(busy)
     const changes=[['model','models',model],['reasoning_effort','efforts',effort]].filter(([,key,value])=>this[key].current!==value)
@@ -158,7 +184,7 @@ class Harness extends EventEmitter {
     const request=this.questions.keys().next().value
     return {model:this.models.current,effort:this.efforts.current,
       state:request?'waiting':this.since?'working':'idle',work:this.work||null,since:this.since||null,
-      dsh:{images:this.images,request,error:this.error,cancelling:this.cancelling,replyId:this.replyId}}
+      dsh:{images:this.images,request,error:this.error,cancelling:this.cancelling,replyId:this.replyId,canSwitch:!!this.canSwitch}}
   }
   append(line){
     this.screen=(this.screen+line).slice(-18000)

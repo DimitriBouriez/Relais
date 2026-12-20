@@ -19,6 +19,22 @@ const config=()=>({configOptions:[
 ]})
 const update=update=>send({method:'session/update',params:{sessionId,update}})
 const record=(type,data)=>fs.appendFileSync(log,JSON.stringify({type,seq:++seq,time:Date.now(),data})+'\n')
+let mode=process.env.DSH_PERMISSION_MODE||'workspace-write'
+function recordMode(){
+  record('permission/preset',{preset:mode})
+  record('sandbox/mode',{mode})
+  record('approval/policy',{policy:mode==='danger-full-access'?'never':'ask'})
+}
+process.on('message',m=>{
+  if(m.op!=='relais/permissions')return
+  if(fs.existsSync(join(root,'unverified')))return process.send({id:m.id,status:'mismatch'})
+  if(m.sessionId!==sessionId||m.from!==mode||prompt)return process.send({id:m.id,status:'busy'})
+  mode=m.mode
+  recordMode()
+  process.send({id:m.id,status:'ok'})
+})
+process.channel?.unref()
+process.send({op:'relais/permissions-ready'})
 function answer(text){
   const messageId=randomUUID()
   record('assistant/message',{message:{id:messageId,role:'assistant',content:[{type:'reasoning',text:'not for display'},{type:'text',text}]},usage:{totalTokens:42}})
@@ -39,15 +55,13 @@ for await(const line of createInterface({input:process.stdin})){
     else if(method==='session/new'){
       fs.mkdirSync(dirname(log),{recursive:true})
       fs.writeFileSync(log,JSON.stringify({type:'session',version:4,id:sessionId,cwd:params.cwd,createdAt:Date.now(),delegationDepth:0})+'\n')
-      const mode=process.env.DSH_PERMISSION_MODE||'workspace-write'
-      record('permission/preset',{preset:mode})
-      record('sandbox/mode',{mode})
-      record('approval/policy',{policy:mode==='danger-full-access'?'never':'ask'})
+      recordMode()
       result(id,{sessionId,...config()})
     }else if(!fs.existsSync(log)||fs.existsSync(join(root,'in-use')))error(id)
     else{
       const history=fs.readFileSync(log,'utf8').trim().split('\n').map(s=>JSON.parse(s))
       seq=history.at(-1).seq||0
+      mode=history.findLast(r=>r.type==='sandbox/mode')?.data.mode||mode
       const settings=history.findLast(r=>r.type==='model/selection')?.data
       if(settings){model=JSON.stringify(['demo',settings.model]);effort=settings.reasoningEffort}
       result(id,config())

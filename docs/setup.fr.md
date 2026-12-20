@@ -29,6 +29,16 @@ Le clic sur la molette ferme un onglet. Le terminal reste dans **Terminaux actif
 
 Le fil HTML suit les messages enregistrés. L’indicateur de travail interprète le contenu de l’écran. Ouvrez **Terminal** pour vérifier l’état réel ou répondre à une question. Vous pouvez coller ou joindre jusqu’à quatre images PNG, JPEG ou WebP, dans la limite de 16 Mio au total et selon l’outil. Le passage de relais prépare un extrait des dix derniers messages au maximum, limité à 28 000 caractères. Vérifiez le texte, le dossier et la destination avant l’envoi.
 
+## Changer les droits en cours de discussion
+
+Cliquez sur le bouclier sous la zone de saisie du fil HTML. Survolez le bouton pour lire une explication ou ouvrez le sélecteur pour comparer les modes sur téléphone. Le choix reste en attente jusqu’à votre confirmation. Attendez la fin du travail et répondez aux questions dans le fil avant de continuer.
+
+- **DSH** applique le mode au prochain message sans redémarrage si son profil prend en charge le changement. Le fil conserve ce réglage
+- **Les quatre autres outils** reprennent le même fil enregistré dans un nouveau terminal après confirmation. Relais conserve le dossier, le profil, les options de lancement et le brouillon HTML. Une saisie non envoyée dans le terminal sera perdue
+- Le bouton indique le mode demandé au lancement pour ces quatre outils. La version, le compte, les règles du projet et les changements effectués directement dans le terminal peuvent modifier les droits effectifs. Vérifiez le terminal avant de continuer
+
+**Profil habituel** réutilise les réglages de l’outil. Ils peuvent déjà autoriser certaines actions. L’examen automatique dans Codex peut valider une demande à votre place. Avec OpenCode, **Accord automatique** accepte toute demande sans interdiction explicite. Les droits étendus peuvent supprimer les confirmations et l’isolation.
+
 ## DeepSeek Harness
 
 Installez [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) séparément et connectez-vous avec son gestionnaire d’identifiants. Relais reconnaît l’exécutable npm de `@deepseek-ai/dsh`. D’autres programmes portent aussi le nom `dsh`. Pour utiliser un lanceur personnalisé de confiance, indiquez son chemin absolu dans `RELAIS_DSH_BIN`. Utilisez une version de Node.js prise en charge par DSH. La lecture des journaux v4 compressés exige [la prise en charge native de Zstandard](https://nodejs.org/api/zlib.html#zlibzstddecompresssyncbuffer-options) dans Relais (à partir de Node.js 22.15 sur la branche 22.x).
@@ -39,7 +49,7 @@ Sélectionnez **DSH** dans **Nouvelle discussion** ou reprenez un fil enregistr�
 - **Activité DSH** affiche les réponses et le nom des outils utilisés pendant la session. **Interrompre** arrête la demande en cours et laisse la conversation ouverte
 - Dans **Droits au lancement**, Relais propose par défaut **Écriture dans le dossier de travail**. Choisissez **Lecture seule** pour une relecture. Quand DSH demande une autorisation, vérifiez l’action puis choisissez **Refuser** ou **Autoriser une fois**
 - Si vous avez activé `RELAIS_ALLOW_EXTENDED=1`, **Autorisations étendues** permet à DSH d’agir hors du dossier de travail avec les droits de votre compte. DSH applique son [mode danger-full-access](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/interaction/permission-presets/README.md) et refuse les actions qui exigent encore une confirmation
-- DSH enregistre les droits avec le fil. Relais demande de confirmer à nouveau les droits étendus à la reprise. Pour continuer avec d’autres droits, choisissez **Passer le relais**, sélectionnez DSH et relisez le brouillon dans un nouveau fil
+- Pour modifier les droits, ouvrez **Droits du fil** sous la zone de saisie. Relais demande de confirmer à nouveau les droits étendus à la reprise
 - Collez des images si la session annonce cette capacité. Le modèle sélectionné doit aussi les accepter
 - **Usages** additionne les jetons déclarés par les journaux locaux des sessions principales pour le mois UTC en cours. Les journaux manquants sont exclus. Le total peut différer de votre facture
 
@@ -80,7 +90,7 @@ Définissez ces variables dans votre environnement ou un service utilisateur pri
 | `RELAIS_DSH_BIN` | Lanceur facultatif de confiance pour DeepSeek Harness avec prise en charge d’ACP |
 | `RELAIS_USAGE_DIR` | Dossier déjà approuvé dans Claude Code pour les usages. Par défaut, `$HOME/Documents` |
 | `RELAIS_BILLING_HELPER` | Exécutable privé pour la facturation Baseten facultative |
-| `RELAIS_ALLOW_EXTENDED` | Laissez cette variable absente pour les réglages habituels. La valeur `1` permet de choisir des droits étendus au lancement, ce qui peut désactiver des protections |
+| `RELAIS_ALLOW_EXTENDED` | La valeur `1` ajoute les droits étendus au lancement et déverrouille les modes d’approbation automatique et les droits étendus dans le fil. Laissez cette variable absente pour conserver les protections par défaut de Relais |
 
 Pour proposer des dossiers de travail, indiquez la racine au lancement.
 

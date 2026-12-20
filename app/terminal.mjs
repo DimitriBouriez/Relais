@@ -109,6 +109,8 @@ export class Term extends EventEmitter {
   }
   info(){
     return {key:this.key,id:this.ref||this.id,initial:this.id,...this.options,title:this.title,started:this.started,
+      access:this.options.full?'full':this.options.dshMode==='read-only'?'read':this.options.access||'normal',
+      direct:!!this.owner,
       at:this.changed,state:this.state,attention:this.attention,trust:this.trust,source:this.source,linked:!!this.ref,
       work:this.work??null,since:this.since??null,...this.dsh?.info()}
   }
@@ -189,7 +191,10 @@ export class Term extends EventEmitter {
   }
   input(data){
     if(this.dsh)return
-    if(!this.dead&&typeof data==='string'&&data.length<=150000)this.proc.write(data)
+    if(!this.dead&&!this.closing&&typeof data==='string'&&data.length<=150000){
+      this.lastInput=Date.now()
+      this.proc.write(data)
+    }
   }
   keypress(key){
     if(!Object.hasOwn(KEYS,key))throw Error('Touche non reconnue.')

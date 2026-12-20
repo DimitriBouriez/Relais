@@ -29,6 +29,8 @@ DeepSeek Harness uses a separate local ACP process per active conversation. Only
 
 DSH stores permissions in its native history. Extended permissions allow actions outside the project with your operating system account's privileges. Relais checks the recorded mode before accepting a prompt and requires explicit confirmation to reopen an extended session. Other DSH clients may resume that session with its saved permissions. Review the mode before continuing elsewhere.
 
+Permission changes require an idle session. Relais loads a local DSH module for this process and sends preset changes over a private parent-child pipe. If it cannot verify the result after a change, it stops that process. For other tools, Relais checks the terminal screen for activity and asks before restarting the selected terminal. This check is an estimate. Verify that work has finished and save any input in the terminal first. The launch options shown in Relais cannot track permissions changed in the native interface.
+
 The main interface uses local assets. CLI startup, model discovery, usage queries and messages may involve network access. The optional billing integration is disabled until a private executable is configured. Its output goes to the local server, which uses it for the provider's billing endpoint. Never commit that executable or its output.
 
 ## If you lose control of a session

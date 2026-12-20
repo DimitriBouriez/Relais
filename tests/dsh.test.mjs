@@ -148,6 +148,67 @@ test('DSH applies only explicit permissions and checks the effective mode on eve
   assert(!w.term(extended.id))
 })
 
+test('DSH keeps other sessions open if it cannot verify a permission change',async t=>{
+  const {f,w}=setup(t)
+  const opts={tool:'dsh',folder:f.directory}
+  const first=await w.start(opts),other=await w.start(opts)
+  const term=w.term(first.id),ended=once(term,'end')
+  const change=()=>w.rpc({op:'permissions',key:first.key,from:'normal',mode:'read'})
+  term.dsh.canSwitch=false
+  await assert.rejects(change(),/version de DSH/)
+  assert(!term.dsh.closing)
+  term.dsh.canSwitch=true
+  fs.writeFileSync(join(f.cfg.dsh,'unverified'),'')
+  await assert.rejects(change(),/non vérifiés/)
+  await ended
+  assert.equal(w.terms.size,1)
+  assert.equal(w.term(other.id).info().access,'normal')
+})
+test('DSH changes permissions in place between turns, never through an answer or a stale dialog',async t=>{
+  const {f,w}=setup(t)
+  const opts={tool:'dsh',folder:f.directory}
+  const {key,id,started,dsh}=await w.start(opts)
+  assert(dsh.canSwitch)
+  const term=w.term(id)
+  const change=(from,mode,confirmFull=false)=>w.rpc({op:'permissions',key,from,mode,confirmFull})
+  const messages=async()=>(await w.rpc({op:'messages',id})).messages
+  await assert.rejects(change('normal','full',true),/confirmés/)
+  f.cfg.allowExtended=true
+  await assert.rejects(change('normal','full','yes'),/confirmés/)
+  await assert.rejects(change('normal','other'),/indisponible/)
+  term.message('permission')
+  await state(term,'waiting')
+  const pending=term.info().dsh.request
+  await assert.rejects(change('normal','read'),/repos/)
+  assert.equal(term.info().dsh.request,pending)
+  await w.rpc({op:'dshDecision',key,request:pending,allow:false})
+  await state(term,'idle')
+  const before=await messages()
+  const one=change('normal','read')
+  await assert.rejects(change('normal','full',true))
+  assert.equal((await one).dshMode,'read-only')
+  await assert.rejects(change('normal','full',true),/changé/)
+  const full=await change('read','full',true)
+  assert.equal(full.started,started)
+  assert.equal(full.key,key)
+  assert.equal(full.access,'full')
+  assert.equal(full.full,true)
+  assert.equal((await w.state()).rows.find(r=>r.id===id).dshMode,'danger-full-access')
+  assert.equal((await change('full','normal')).full,false)
+  assert.equal(w.term(id),term)
+  assert.deepEqual(await messages(),before)
+  term.message('hold')
+  await assert.rejects(change('normal','full',true),/repos/)
+  term.keypress('interrupt')
+  await state(term,'idle')
+  const ended=once(term,'end')
+  term.stop()
+  await ended
+  const resumed=await w.start({...opts,id})
+  assert.equal(resumed.access,'normal')
+  await assert.rejects(change('normal','full',true),/fermé/)
+})
+
 test('ACP selections, cancellation, failure redaction and resume use the same DSH session',async t=>{
   const {f,w}=setup(t)
   const opts={tool:'dsh',folder:f.directory}

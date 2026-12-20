@@ -305,6 +305,9 @@ main{min-width:0;min-height:0;display:flex;flex-direction:column}
 #runtime [data-act=keys]:hover .status{text-decoration:underline;text-underline-offset:3px}
 #runtime .status.waiting{color:var(--warning)}
 .access{display:flex;align-items:center;gap:5px;color:var(--warning)}
+.accessPick{display:inline-flex;align-items:center;gap:5px;padding:4px 7px;border-radius:7px;background:var(--soft);font-size:inherit;font-weight:550}
+.accessPick:hover{background:var(--pale);color:var(--accent)}
+.accessPick.access{color:var(--warning);background:var(--sand)}
 .stop{font-size:11.5px;padding:3px 5px}
 .stop:hover{color:var(--danger);background:var(--sand)}
 #interaction{margin-bottom:8px;background:#191f26;border-radius:12px;overflow:hidden;box-shadow:var(--elevation)}
@@ -396,6 +399,17 @@ main{min-width:0;min-height:0;display:flex;flex-direction:column}
 .formBody .bindChoice:has(:checked){background:var(--pale);border-color:var(--accent)}
 .formBody .bindChoice input[type=radio]{flex:none;width:17px;height:17px;accent-color:var(--accent)}
 .bindChoice small{display:block;color:var(--sub);margin-top:4px}
+.formBody .accessChoices legend{display:flex;align-items:center;gap:7px;color:var(--sub);font-weight:550;margin-bottom:12px}
+.accessChoices .bindChoice+.bindChoice{margin-top:8px}
+.accessChoices .bindChoice{gap:12px;padding:13px 14px}
+.accessChoices .bindChoice small{font-weight:425;font-size:12px;line-height:1.5}
+.accessChoices .bindChoice em{font-size:11px;font-style:normal;color:var(--accent);margin-left:9px}
+.accessChoices .bindChoice:has([value="full"]:checked){background:var(--sand);border-color:var(--warning)}
+.accessChoices .bindChoice:has([value="full"]) b{color:var(--warning)}
+.accessNote{flex:none;padding:10px 23px 13px;background:var(--floor)}
+.accessHint{margin-top:5px;font-size:12px;color:var(--warning);line-height:1.5}
+.formBody .accessChoices input[type=radio]{padding:0;margin:0}
+#dialog form:has(.accessChoices) .primary{white-space:normal;height:auto;line-height:1.25}
 #dialog form{display:flex;flex-flow:column;max-height:inherit;min-height:0}
 #dialog header,#dialog footer{display:flex;align-items:center;flex:none;padding:17px 23px;border-bottom:1px solid var(--rule);justify-content:space-between;gap:9px}
 #dialog h2{font-size:18px}
@@ -566,7 +580,12 @@ main{min-width:0;min-height:0;display:flex;flex-direction:column}
   #runtime,#runtime>*{font-size:11px;gap:4px}
   #runtime{gap:11px}
   #runtime:has([data-act=link]){gap:4px 8px}
-  #runtime:has([data-act=link]) .access{font-size:0;gap:0}
+  #runtime:has([data-act=link]) .accessPick{font-size:0;gap:0}
+  .accessNote{padding:9px 16px}
+  .accessChoices .bindChoice{padding:9px 10px;gap:10px}
+  .accessChoices .bindChoice small{line-height:1.4}
+  .accessChoices .bindChoice+.bindChoice{margin-top:6px}
+  .accessPick{min-height:32px}
   #plainScreen{max-height:27dvh;font-size:11.5px}
   .keys{gap:5px;padding:7px;max-height:96px}
   .keys button{min-width:36px;min-height:34px;font-size:12px}

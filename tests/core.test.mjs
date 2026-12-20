@@ -335,6 +335,104 @@ test('Un service Codex ou un lecteur de journaux ne réserve pas les conversatio
     assert.equal(term.id,f.ids[0])
   }finally{await Promise.all([reader.close(),server.close()])}
 })
+test('Un changement confirmé reprend le même fil avec les paramètres du terminal et les options prévues',async t=>{
+  const {cfg,ids}=data(t)
+  cfg.allowExtended=true
+  fs.writeFileSync(path.join(cfg.home,'idle'),'')
+  const w=new Workspace(cfg,()=>{})
+  t.after(()=>w.close())
+  const choices=[
+    ['codex','gpt-example','read',['--sandbox','read-only','--ask-for-approval','on-request']],
+    ['cc','opus','edits',['--permission-mode','acceptEdits']],
+    ['agy','gemini-demo-high','plan',['--mode','plan']],
+    ['opencode','demo/local','full',['--auto']]
+  ]
+  const change=(t,mode)=>w.rpc({op:'permissions',key:t.key,from:t.access,mode,confirmRestart:true,confirmFull:mode==='full',
+    id:ids[7],tool:'dsh',folder:'/',model:'wrong',effort:'max',pro:true,args:['--help']})
+  const idle=()=>waitFor(()=>[...w.terms.values()].every(t=>t.state==='idle'),6500)
+  const calls=choices.map(([tool,model],i)=>w.start({tool,model,effort:'high',id:ids[i],access:'full'}))
+  const first=await Promise.all(calls)
+  await idle()
+  assert(first.every(t=>!t.full&&t.access==='normal'))
+  const api=path.join(cfg.home,'last-api.json')
+  fs.unlinkSync(api)
+  const next=await Promise.all(first.map((t,i)=>change(t,choices[i][2])))
+  await idle()
+  assert.equal(w.terms.size,4)
+  for(const [i,t] of next.entries()){
+    const [tool,model,mode,flags]=choices[i]
+    assert.notEqual(t.key,first[i].key)
+    assert.equal(t.id,ids[i])
+    assert.equal(t.folder,first[i].folder)
+    assert.equal(t.pro,first[i].pro)
+    assert.equal(t.model,model)
+    assert.equal(t.effort,'high')
+    assert.equal(t.access,mode)
+    const args=JSON.parse(fs.readFileSync(path.join(cfg.home,'launch-'+tool)))
+    assert.deepEqual(args.slice(0,2+flags.length),[tool==='codex'?'resume':tool==='opencode'?'--session':'--resume',t.id.split(':')[1],...flags])
+    assert(!args.includes('--help'))
+    await assert.rejects(change(first[i],'full'),/fermé/)
+  }
+  assert(!fs.existsSync(api))
+  const restored=await Promise.all(next.map(t=>change(t,'normal')))
+  assert(restored.every((t,i)=>t.id===ids[i]&&!t.full&&t.access==='normal'))
+  assert(!fs.existsSync(path.join(cfg.home,'keys')))
+})
+test('Si la relance échoue, le fil reste disponible sans retour automatique aux droits étendus',async t=>{
+  const {cfg,ids}=data(t)
+  cfg.allowExtended=true
+  for(const name of ['idle','reject-mode'])fs.writeFileSync(path.join(cfg.home,name),'')
+  const w=new Workspace(cfg,()=>{})
+  t.after(()=>w.close())
+  const id=ids[0]
+  const first=await w.start({id,tool:'codex',full:true,confirmFull:true})
+  const change=()=>w.rpc({op:'permissions',key:first.key,from:'full',mode:'auto',confirmRestart:true})
+  await waitFor(()=>w.term(id).state==='idle')
+  fs.chmodSync(cfg.bin.codex,0o600)
+  await assert.rejects(change(),/indisponible/)
+  assert.equal(w.term(id).key,first.key)
+  fs.chmodSync(cfg.bin.codex,0o700)
+  const results=await Promise.allSettled([change(),change()])
+  assert.equal(results.filter(r=>r.status==='fulfilled').length,1)
+  await waitFor(()=>!w.term(id))
+  const state=await w.state()
+  assert(state.exit.at(-1).restartFailed)
+  assert.equal(state.live.length,0)
+  assert.equal((await w.rpc({op:'messages',id})).messages.length,2)
+})
+test('La relance refuse les droits non autorisés, les fils non enregistrés et les terminaux occupés',async t=>{
+  const {cfg,ids}=data(t)
+  fs.writeFileSync(path.join(cfg.home,'idle'),'')
+  const w=new Workspace(cfg,()=>{})
+  t.after(()=>w.close())
+  const first=await w.start({tool:'codex',id:ids[0]})
+  const original=w.term(first.id)
+  const blank=await w.start({tool:'cc'})
+  const request={op:'permissions',key:first.key,from:'normal',mode:'read',confirmRestart:true}
+  const change=opts=>w.rpc({...request,...opts})
+  await waitFor(()=>original.state==='idle'&&w.term(blank.id).state==='idle')
+  await assert.rejects(change({key:blank.key,mode:'plan'}),/enregistré/)
+  await assert.rejects(change({confirmRestart:'yes'}),/Confirme/)
+  await assert.rejects(change({from:'full'}),/changé/)
+  for(const mode of ['__proto__','constructor','edits','auto','--help',['read']])
+    await assert.rejects(change({mode}),/indisponible/)
+  await assert.rejects(change({mode:'full',confirmFull:true}),/confirmés/)
+  cfg.allowExtended=true
+  await assert.rejects(change({mode:'full'}),/confirmés/)
+  original.owner={}
+  await assert.rejects(change(),/onglets/)
+  original.owner=null
+  const pending=change()
+  original.submitting=true
+  await assert.rejects(pending,/repos/)
+  original.submitting=false
+  await display(original,'Working (12s · esc to interrupt)')
+  await assert.rejects(change(),/repos/)
+  await display(original,'Do you want to proceed?')
+  await assert.rejects(change(),/repos/)
+  assert.equal(w.term(first.id),original)
+  assert(!original.dead&&!original.closing)
+})
 test('La reprise vérifie le terminal au dernier moment, même avant le prochain rafraîchissement',async t=>{
   const f=await host(t)
   const w=f.workspace,id=f.ids[0]

@@ -27,6 +27,10 @@ for(const tool of tools) {
       const start=async row=>new Term({launch:await prepare(options,row,{env,bin,home}),options,env,previous:new Set()})
       term=await start()
       const id=term.id,settings=term.dsh.catalog()
+      if(term.info().dsh.canSwitch){
+        await term.dsh.setPermissions('workspace-write','read-only')
+        await term.dsh.setPermissions('read-only','workspace-write')
+      }
       const alternative=settings.efforts.find(x=>x.id!==settings.effort)?.id
       if(alternative)await term.dsh.configure(settings.model,alternative)
       const ended=once(term,'end')

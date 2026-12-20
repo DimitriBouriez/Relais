@@ -33,7 +33,10 @@ let draft='',step=0,images=0
 let confirmFolder=tool==='cc'&&fs.existsSync(path.join(home,'ask-trust')),yes=false
 const ask=()=>show('Accessing workspace:\r\n  ~/Projects/atlas\r\n\r\nQuick safety check\r\n\r\n'+
   (yes?'  ':'❯ ')+'No, exit\r\n'+(yes?'❯ ':'  ')+'Yes, I trust this folder\r\n\r\nEnter to confirm · Esc to cancel')
+fs.writeFileSync(path.join(home,'launch-'+tool),JSON.stringify(args))
+if(args.includes('--approve-for-me')&&fs.existsSync(path.join(home,'reject-mode')))process.exit(2)
 if(confirmFolder)ask()
+else if(fs.existsSync(path.join(home,'idle')))show('Prêt')
 else show('\x1b[1;36m'+tool+'   ·   Terminal de test\x1b[0m\r\n\r\nUne question en attente   Maj + ←\r\n')
 process.stdin.on('data',buf=>{
   const text=buf.toString()

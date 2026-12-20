@@ -2,3 +2,8 @@
 - id: session-log-deepseek
   config:
     enabled: false
+
+# DSH resolves this path next to this patch, outside the working folder.
+- insert:
+    - id: relais-permissions
+      name: ./dsh-permissions.mjs

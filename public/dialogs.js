@@ -14,13 +14,14 @@ export function modal(title,body,button=tr('Valider'),action=null,danger=false){
     e.preventDefault()
     if(!form.reportValidity())return
     const err=form.querySelector('.formError'),submit=form.querySelector('[type=submit]')
+    if(submit.disabled)return
     submit.disabled=true;err.hidden=true
     try {
       const result=await action?.(new FormData(form))
       if(result!==false&&form.isConnected)dialog.close()
     } catch(error) {
       err.hidden=false;err.textContent=error.message||tr('Action impossible.')
-    } finally {submit.disabled=false}
+    } finally {submit.disabled=false;form.updateAccess?.()}
   }
   dialog.showModal()
   return form
@@ -342,7 +343,7 @@ export function launchDialog({cfg,rows,row,source,messages,api,onStart,onModel,o
     permissions()
     const tag=++request
     const note=$('#nativeNote')
-    note.textContent=acp?(resume?tr('DSH conserve les droits de ce fil. Pour en choisir d’autres, utilise "Passer le relais".'):tr('DSH garde ces droits pour ce fil. Tu pourras choisir le modèle et l’effort après l’ouverture.')):tool==='opencode'?tr('La variante d’effort dépend du fournisseur.'):tool==='agy'?tr('Le niveau disponible dépend du modèle.'):''
+    note.textContent=acp?(resume?tr('DSH conserve les droits du fil. Tu peux les modifier sous le message après la reprise.'):tr('DSH garde ces droits pour ce fil. Tu pourras choisir le modèle et l’effort après l’ouverture.')):tool==='opencode'?tr('La variante d’effort dépend du fournisseur.'):tool==='agy'?tr('Le niveau disponible dépend du modèle.'):''
     if(['opencode','agy'].includes(tool)&&!pro()){
       api({op:'models',tool}).then(extra=>{
         if(tag===request&&form.isConnected)choices(extra)
@@ -362,6 +363,95 @@ export function launchDialog({cfg,rows,row,source,messages,api,onStart,onModel,o
   switchTool()
   if(!resume&&!matchMedia('(max-width:680px)').matches)form.querySelector('[name=name]')?.focus()
 }
+const accessOptions={
+  dsh:{
+    read:[tr('Lecture seule'),tr('Pour relire le projet. DSH doit demander ton accord avant de modifier ses fichiers.')],
+    normal:[tr('Écriture dans le dossier'),tr('DSH peut modifier le projet et les fichiers temporaires. Il peut te demander une autorisation pour écrire ailleurs.')],
+    full:[tr('Droits étendus'),tr('DSH peut agir hors du dossier sans les confirmations habituelles. Il refuse les actions qui exigent encore ton accord.')]
+  },
+  codex:{
+    normal:[tr('Profil habituel'),tr('Codex reprend les réglages de ton profil, y compris les autorisations déjà accordées.')],
+    read:[tr('Lecture seule'),tr('Codex peut examiner le projet. Écrire dans le projet nécessite une autorisation.')],
+    project:[tr('Écriture dans le dossier'),tr('Codex peut modifier le projet et te demander de valider les actions hors de son environnement isolé.')],
+    auto:[tr('Examen automatique'),tr('Codex garde le projet isolé et confie les demandes à un examen automatique qui peut les accepter à ta place.')],
+    full:[tr('Droits étendus'),tr('Codex exécute les commandes sans isolation ni demande de confirmation, même hors du projet.')]
+  },
+  cc:{
+    normal:[tr('Profil habituel'),tr('Le mode de ton profil reprend effet. Il peut déjà autoriser certaines actions automatiquement.')],
+    plan:[tr('Plan'),tr('Explore le projet et prépare un plan avant de passer aux modifications.')],
+    manual:[tr('Manuel'),tr('Demande ton accord pour les actions qui ne sont pas déjà autorisées par tes règles.')],
+    edits:[tr('Modifications acceptées'),tr('Accepte les modifications de fichiers et certaines commandes courantes. Les autres peuvent nécessiter ton accord.')],
+    auto:[tr('Examen automatique'),tr('Si le compte et le modèle le permettent, un contrôle automatique autorise ou bloque les actions à ta place.')],
+    full:[tr('Droits étendus'),tr('Ignore les demandes de permission habituelles. Des commandes peuvent modifier des fichiers hors du projet.')]
+  },
+  agy:{
+    normal:[tr('Profil habituel'),tr('Antigravity reprend les règles et le mode de démarrage du profil sélectionné.')],
+    plan:[tr('Plan'),tr('Antigravity propose un plan avant de modifier le projet.')],
+    edits:[tr('Modifications acceptées'),tr('Antigravity accepte les modifications de fichiers. Les commandes peuvent encore demander ton accord.')],
+    auto:[tr('Auto'),tr('Autorise les modifications du projet et les commandes jugées sûres. Sans isolation ou compte compatible, le mode habituel peut rester actif.')],
+    full:[tr('Droits étendus'),tr('Désactive l’isolation et la plupart des confirmations. Les interdictions explicites restent en vigueur.')]
+  },
+  opencode:{
+    normal:[tr('Profil habituel'),tr('OpenCode suit les règles du projet et de ton profil pour autoriser, refuser ou demander confirmation.')],
+    full:[tr('Accord automatique'),tr('OpenCode accepte les demandes à ta place, sauf celles que tes règles interdisent explicitement.')]
+  }
+}
+export function accessButton(t){
+  const choice=accessOptions[t.tool]?.[t.access]
+  if(!choice)return ''
+  const [name,help]=choice
+  const status=t.full?'shield-alert':t.access==='read'?'eye':'shield'
+  return '<button class="accessPick'+(t.full?' access':'')+'" data-act="permissions" aria-haspopup="dialog" aria-label="'+
+    h(tr('Droits du fil')+' / '+name)+'" title="'+h(help)+'">'+icon(status,15)+h(name)+icon('chevron-down',13)+'</button>'
+}
+export function refreshAccess(live){
+  if(dialog.open)dialog.querySelector('form')?.updateAccess?.(live)
+}
+export function accessDialog(t,cfg,apply){
+  const allowed=cfg.profiles[t.tool].access
+  const options=Object.entries(accessOptions[t.tool]).filter(([mode])=>allowed.includes(mode)||mode===t.access)
+  const note=t.dsh?tr('DSH garde ce choix pour ce fil. Il prend effet au prochain message, sans redémarrage.'):
+    tr('Relais relance uniquement ce terminal sur le même fil. Le brouillon HTML reste. Le texte non envoyé dans le terminal sera perdu.')
+  const body='<fieldset class="accessChoices"><legend>'+badge(t.tool,'mini')+h(label(t))+'</legend>'+
+    options.map(([mode,[name,help]])=>'<label class="bindChoice" title="'+h(help)+'">'+
+      '<input type="radio" name="access" value="'+mode+'" '+(t.access===mode?'checked':'')+'>'+
+      '<span><b>'+h(name)+'</b>'+(mode===t.access?'<em>'+(t.dsh?tr('Actuel'):tr('Au lancement'))+'</em>':'')+'<small>'+h(help)+'</small></span></label>').join('')+
+    '</fieldset><div class="accessNote"><p class="note">'+h(note)+'</p><p class="accessHint" role="status" hidden></p></div>'
+  const form=modal(tr('Droits du fil'),body,tr('Appliquer'),async data=>{
+    const mode=data.get('access')
+    if(!mode||mode===t.access)return false
+    choices.disabled=true
+    try{await apply(mode)}finally{choices.disabled=false}
+  })
+  const confirm=form.querySelector('button[type=submit]'),hint=form.querySelector('.accessHint')
+  const choices=form.querySelector('.accessChoices')
+  form.querySelector('footer').before(form.querySelector('.accessNote'))
+  let live=t
+  form.updateAccess=(current=live)=>{
+    live=current
+    if(choices.disabled)return
+    const mode=form.querySelector('input:checked')?.value
+    const reason=live?.key!==t.key?tr('Le terminal a changé. Rouvre le sélecteur.'):
+      live.access!==t.access?tr('Les droits ont changé. Rouvre le sélecteur.'):
+      !live.linked?tr('Le fil doit être enregistré pour relancer ce terminal.'):
+      live.direct?tr('Reviens au fil HTML dans les autres onglets avant de changer les droits.'):
+      live.state!=='idle'||live.attention?tr('Attends que le terminal soit au repos pour changer les droits.'):
+      live.dsh&&!live.dsh.canSwitch?tr('Cette version de DSH ne permet pas de changer les droits dans le fil.'):
+      options.length===1?tr('Les autres modes sont désactivés dans Relais.'):''
+    hint.hidden=!reason
+    hint.textContent=reason
+    confirm.classList.toggle('extended',mode==='full')
+    confirm.textContent=t.dsh?(mode==='full'?tr('Activer les droits étendus'):tr('Appliquer')):
+      mode==='full'?(t.tool==='opencode'?tr('Relancer en accord automatique'):tr('Relancer en droits étendus')):tr('Relancer ce terminal')
+    confirm.disabled=!!reason||!mode||mode===t.access
+  }
+  form.onchange=e=>{
+    form.updateAccess()
+    e.target.closest('label')?.scrollIntoView({block:'nearest'})
+  }
+  form.updateAccess()
+  form.querySelector('input:checked')?.focus()
+}
 export function harnessSettings(settings,apply){
   const field=(title,key,items)=>items.length?'<label>'+h(title)+'<select name="'+key+'">'+items.map(o=>
     '<option value="'+h(o.id)+'" '+(settings[key]===o.id?'selected':'')+'>'+h(key==='effort'?effortNames[o.id]||o.label:o.label)+'</option>'
@@ -377,7 +467,7 @@ export function controlsModal(row,onControl,onStop,onOpenModel) {
     '<p class="explain">'+(row.tool==='opencode'?tr('Change le modèle et la variante de cette discussion.'):tr('Ouvre le sélecteur natif du terminal. Les choix s’appliquent à la session en cours.'))+'</p>'+
     '<button type="button" data-ctrl="model" class="menuBtn">'+icon('box')+(isCodex||row.tool==='opencode'?tr('Modèle et effort'):tr('Changer de modèle'))+icon('chevron-right')+'</button>'+
     (isCodex||row.tool==='opencode'?'':'<button type="button" data-ctrl="effort" class="menuBtn">'+icon('gauge')+tr('Régler l’effort')+icon('chevron-right')+'</button>')+
-    '<p class="note">'+tr('Droits du lancement')+' '+(row.full?tr('étendus'):tr('selon les réglages de l’outil'))+tr('. Pour les changer, arrête puis reprends le terminal.')+'</p>'
+    '<p class="note">'+tr('Tu peux changer les droits sous la zone de saisie du fil HTML.')+'</p>'
   const form=modal(title,body,tr('Fermer'))
   form.querySelector('[data-act=cancel].lightBtn').textContent=tr('Arrêter le terminal')
   form.querySelector('[data-act=cancel].lightBtn').removeAttribute('data-act')

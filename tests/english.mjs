@@ -37,6 +37,13 @@ try{
   await page.keyboard.press('Control+k')
   await page.getByRole('combobox',{name:'Jump to a conversation'}).waitFor()
   await page.keyboard.press('Escape')
+  await page.locator('[data-act=send]').click()
+  await page.locator('dialog [type=submit]').click()
+  await page.locator('[data-act=permissions]').click()
+  assert.equal(await page.locator('dialog').getAttribute('aria-label'),'Conversation permissions')
+  assert.match(await page.locator('.accessNote .note').textContent(),/draft stays/)
+  assert.match(await page.locator('.accessChoices').textContent(),/Read only/)
+  await page.keyboard.press('Escape')
   assert.deepEqual(errors,[])
   console.log('English controls, original messages, private defaults and editable handoff verified')
 }finally{

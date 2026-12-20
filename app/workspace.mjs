@@ -1,10 +1,11 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { Worker } from 'node:worker_threads'
+import { once } from 'node:events'
 import { createHash } from 'node:crypto'
 import { Term } from './terminal.mjs'
 import { imageLimits } from './images.mjs'
-import { profiles, projects, listModels, validate, prepare, switchOpenModel, tools } from './tools.mjs'
+import { profiles, projects, listModels, validate, prepare, switchOpenModel, tools, permissionModes } from './tools.mjs'
 
 const sha=s=>createHash('sha256').update(JSON.stringify(s)).digest('hex').slice(0,20)
 const clean=s=>String(s||'').replace(/[\x00-\x1f\x7f]/g,' ').replace(/\s+/g,' ').trim()
@@ -85,6 +86,14 @@ function outside(terms) {
   }
   return active
 }
+function requireIdle(t){
+  if(!t||t.dead||t.closing)throw Error('Le terminal est fermé.')
+  if(t.owner)throw Error('Reviens au fil HTML dans les autres onglets avant de changer les droits.')
+  if(t.sampleTimer)t.inspect()
+  if(t.state!=='idle'||t.inserting||t.submitting||t.trust||t.work||t.attention||t.switchingModel||Date.now()-t.lastInput<2300)
+    throw Error('Attends que le terminal soit au repos pour changer les droits.')
+}
+
 export class Workspace {
   constructor(config,log) {
     this.cfg=config
@@ -183,28 +192,42 @@ export class Workspace {
     if(version===last)return changes
     return {...changes,rows,aliases:this.meta.aliases}
   }
-  async start(body){
-    await this.refresh()
+  async start(body,replacing=null){
+    await this.refresh(!!replacing)
     const id=body.id?this.resolve(body.id):null
-    if(id&&this.term(id))return this.term(id).info()
-    const row=id?this.rows.get(id):undefined
-    if(id&&!row)throw Error('Conversation introuvable. Actualise la liste.')
     if(id&&this.starting.has(id))throw Error('Ce fil est déjà en cours de démarrage.')
+    if(!replacing&&id&&this.term(id))return this.term(id).info()
+    const row=id?this.rows.get(id):undefined
+    if(replacing&&(!row||row.unavailable||id!==replacing.ref||this.term(id)!==replacing))
+      throw Error('Le fil doit être enregistré pour relancer ce terminal.')
+    if(id&&!row)throw Error('Conversation introuvable. Actualise la liste.')
     if(id){
       // Revalider juste avant le lancement, même si le catalogue est encore en cache.
       this.external=outside(this.terms)
       const other=this.external.get(id)
       if(other)throw Error('Ce fil est ouvert dans le terminal '+other.tty+' (PID '+other.pid+').')
     }
-    if(this.terms.size+this.starting.size>=24)throw Error('Arrête un terminal avant d’en ouvrir un autre.')
+    if(!replacing&&this.terms.size+this.starting.size>=24)throw Error('Arrête un terminal avant d’en ouvrir un autre.')
     const source=body.source?this.resolve(body.source):null
     if(source&&(!this.rows.has(source)||id))throw Error('Fil de départ introuvable.')
     const opts=validate(body,this.cfg.profiles[body.tool],row,this.cfg)
+    if(replacing)opts.access=body.access
     const reservation=id||Symbol()
     this.starting.add(reservation)
     try{
       const history=new Set(this.rows.keys())
       const launch=await prepare(opts,row,this.cfg)
+      if(replacing){
+        // Check again after the scan and prepare the exact resume command before stopping.
+        if(opts.folder!==replacing.options.folder||opts.model!==replacing.options.model||opts.effort!==replacing.options.effort)
+          throw Error('Les réglages du terminal ont changé. Rouvre le sélecteur.')
+        try{fs.accessSync(launch.exe,fs.constants.X_OK)}catch{throw Error('Outil indisponible.')}
+        requireIdle(replacing)
+        const ended=once(replacing,'end')
+        replacing.stop()
+        await ended
+        if(outside(this.terms).has(id))throw Error('Ce fil a été repris dans un autre terminal.')
+      }
       if(launch.dsh){
         // DSH pins permissions in the session. Verify them before accepting any prompt.
         try{
@@ -227,7 +250,8 @@ export class Workspace {
       if(!id&&(title||source))this.save()
       term.once('end',()=>{
         this.terms.delete(term.key)
-        this.exit.set(term.key,{key:term.key,id:term.ref||term.id,code:term.exitCode,stopped:!!term.closing,trust:term.trust})
+        this.exit.set(term.key,{key:term.key,id:term.ref||term.id,code:term.exitCode,stopped:!!term.closing,trust:term.trust,
+          restartFailed:!!opts.access&&!term.lastInput&&!!term.exitCode})
         if(this.exit.size>30)this.exit.delete(this.exit.keys().next().value)
         this.refreshTime=0
         this.log('sortie',term.options.tool+' '+term.exitCode)
@@ -236,6 +260,29 @@ export class Workspace {
       this.refreshTime=0
       return term.info()
     }finally{this.starting.delete(reservation)}
+  }
+  async permissions(b){
+    const t=this.terms.get(b.key)
+    requireIdle(t)
+    const {tool}=t.options,full=b.mode==='full'
+    if(t.info().access!==b.from||b.mode===b.from)throw Error('Les droits ont changé. Rouvre le sélecteur.')
+    if(full&&(!this.cfg.allowExtended||b.confirmFull!==true))throw Error('Les droits étendus doivent être activés et confirmés.')
+    if(!permissionModes(tool,this.cfg.allowExtended).includes(b.mode))throw Error('Ce mode est indisponible pour cet outil.')
+    if(!t.dsh){
+      if(b.confirmRestart!==true)throw Error('Confirme la relance de ce terminal.')
+      if(!t.ref)throw Error('Le fil doit être enregistré pour relancer ce terminal.')
+      const live=await this.start({...t.options,id:t.ref,access:b.mode,full,confirmFull:b.confirmFull},t)
+      this.log('droits',tool+' '+b.from+' -> '+b.mode)
+      return live
+    }
+    const mode=full?'danger-full-access':b.mode==='read'?'read-only':'workspace-write'
+    await t.dsh.setPermissions(t.options.dshMode,mode)
+    t.options.dshMode=mode
+    t.options.full=full
+    this.refreshTime=0
+    t.status()
+    this.log('droits',tool+' '+b.from+' -> '+b.mode)
+    return t.info()
   }
   async rpc(b){
     switch(b.op) {
@@ -275,6 +322,7 @@ export class Workspace {
         this.save();return true
       }
       case 'start':return this.start(b)
+      case 'permissions':return this.permissions(b)
       case 'candidates':
       case 'link':{
         await this.refresh(true)
@@ -310,9 +358,12 @@ export class Workspace {
           this.log('modèle','dsh')
           return true
         }
-        if(!t||t.options.tool!=='opencode')throw Error('Ouvre le sélecteur natif du terminal.')
+        if(!t||t.closing||t.options.tool!=='opencode')throw Error('Ouvre le sélecteur natif du terminal.')
+        if(t.switchingModel)throw Error('Le changement de modèle est en cours.')
         const opts=validate({...t.options,confirmFull:t.options.full,model:b.model,effort:b.effort},this.cfg.profiles.opencode,null,this.cfg)
-        await switchOpenModel(this.cfg,t.options.folder,t.ref.split(':')[1],opts.model,opts.effort)
+        t.switchingModel=true
+        try{await switchOpenModel(this.cfg,t.options.folder,t.ref.split(':')[1],opts.model,opts.effort)}
+        finally{t.switchingModel=false}
         t.options.model=opts.model;t.options.effort=opts.effort
         this.log('modèle','opencode')
         return true

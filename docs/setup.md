@@ -6,7 +6,7 @@
 
 Use a regular Linux desktop account. You need Git, Node.js 22.13 or later with built-in SQLite, npm, a recent desktop browser and either `gio` or `xdg-open`. Building the native terminal module from source may require Python 3, make, a C++ compiler and matching Node headers.
 
-Run your chosen tool once in a trusted folder. Make sure its login works in the terminal. Relais looks on your `PATH` for `codex`, `claude`, `agy` and `opencode`. You can install any subset. Tools that depend only on an API key exported in your shell may need their own supported credential store. Relais passes a limited set of environment variables to child processes.
+Run your chosen tool once in a trusted folder. Make sure its login works in the terminal. Relais looks on your `PATH` for `codex`, `claude`, `agy`, `opencode` and `dsh`. You can install any subset. Tools that depend only on an API key exported in your shell may need their own supported credential store. Relais passes a limited set of environment variables to child processes.
 
 ```sh
 git clone https://github.com/DimitriBouriez/relais.git
@@ -29,6 +29,20 @@ A middle click closes the tab, leaving a running terminal in **Active terminals*
 
 Chat follows the tool's saved messages. A status indicator estimates activity from the terminal screen. Open **Terminal** for the authoritative screen or to answer a prompt. Paste or attach up to four PNG, JPEG or WebP images, up to 16 MiB combined, where supported by the tool. When handing off, Relais prepares up to ten recent messages, limiting their text to 28,000 characters. Review the draft, working folder and destination before sending.
 
+## DeepSeek Harness
+
+Install [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) separately and sign in using DSH's own credential store. Relais recognizes the npm executable from `@deepseek-ai/dsh`. Other programs also use the name `dsh`. For a trusted custom launcher, set `RELAIS_DSH_BIN` to its absolute path. Use a Node.js release supported by DSH. Reading compressed v4 logs in Relais requires [built-in Zstandard support](https://nodejs.org/api/zlib.html#zlibzstddecompresssyncbuffer-options) (Node.js 22.15+ on the 22.x line).
+
+Choose **DSH** in **New conversation** or open a saved thread in its original folder. Relais starts one local [ACP process](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/acp/acp/README.md) per active thread. DSH may initialize its ACP profile the first time. No separate DSH web server is required.
+
+- Pick a model and reasoning effort after opening the thread. DSH supplies the choices. Relais corrects the legacy Flash identifier at startup for the stock 0.3.0-rc.4 ACP profile
+- **DSH activity** shows the current session's output and tool names. **Interrupt** cancels a turn and leaves the conversation open
+- When DSH asks permission, review the action and choose **Deny** or **Allow once**. Its own policy governs which actions need approval. The extended permissions switch in Relais is unavailable for DSH
+- Paste images when the session advertises support. The selected model must also accept them
+- **Usage** totals the tokens reported in local top-level session logs for the current UTC month. The figure excludes missing logs and may differ from your bill
+
+Relais asks DSH to disable the [additional session log upload](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/session/session-log-deepseek/README.md) for this process. DSH still sends prompts, context and attachments to your provider. Opening the same conversation later with log uploads enabled can transmit earlier events. Check your DSH settings before resuming outside Relais.
+
 ## Local data
 
 | Data | Default location |
@@ -37,6 +51,7 @@ Chat follows the tool's saved messages. A status indicator estimates activity fr
 | Claude Code | `$CLAUDE_CONFIG_DIR` or `$HOME/.claude`, including project transcripts |
 | Antigravity | `$HOME/.gemini/antigravity-cli`, including summaries and supported transcripts |
 | OpenCode | `opencode/opencode.db` under `$XDG_DATA_HOME` or `$HOME/.local/share` |
+| DeepSeek Harness | v4 session logs under `$DSH_HOME/sessions` or `$HOME/.dsh/sessions` |
 | Pins, renamed titles and thread links | `choix.json` under `$XDG_STATE_HOME/relais-web` or `$HOME/.local/state/relais-web` |
 | Operational logs | Daily files under `logs` in the state directory |
 | Launcher socket, temporary links and attachments | `$XDG_RUNTIME_DIR/relais-web` or `$HOME/.cache/relais-web` |
@@ -59,6 +74,8 @@ Set these in your own shell or a private user service, outside the checkout. Use
 | `RELAIS_AGY_SECOND_HOME` and `RELAIS_AGY_SECOND_BIN` | A separate home directory and a trusted executable that runs the second Antigravity profile. Configure both together |
 | `RELAIS_AGY_SECOND_LABEL` | Display name for the second profile |
 | `RELAIS_AGY_SECOND_IMAGES` | Optional existing attachment directory visible to the second profile |
+| `DSH_HOME` | DSH data directory shared by the history reader and the local DSH process |
+| `RELAIS_DSH_BIN` | Optional trusted DeepSeek Harness launcher with ACP support |
 | `RELAIS_USAGE_DIR` | A folder already trusted by Claude Code for reading usage. Defaults to `$HOME/Documents` |
 | `RELAIS_BILLING_HELPER` | Private executable for optional Baseten billing |
 | `RELAIS_ALLOW_EXTENDED` | Leave unset for normal tool settings. Setting `1` exposes a per-launch choice that can disable safeguards |

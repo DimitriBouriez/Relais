@@ -30,7 +30,7 @@ function drawScreen(){
   panel.hidden=!showPanel||!active
   if(panel.hidden)return
   const area=$('#plainScreen')
-  $('#questionLabel').textContent=active.attention?tr('Question en attente'):active.state==='waiting'?tr('Le terminal attend une réponse'):tr('Écran du terminal')
+  $('#questionLabel').textContent=active.dsh?tr('Activité DSH'):active.attention?tr('Question en attente'):active.state==='waiting'?tr('Le terminal attend une réponse'):tr('Écran du terminal')
   if(area.textContent!==screen&&!(getSelection()?.toString()&&area.contains(getSelection()?.anchorNode))){
     const near=area.scrollHeight-area.clientHeight-area.scrollTop<32
     area.textContent=screen||tr('Le terminal démarre…')
@@ -58,7 +58,7 @@ function attach(){
       const wasWaiting=active.state==='waiting'
       Object.assign(active,m.live)
       screen=m.lines
-      if(m.live.state==='waiting'&&(!wasWaiting||lastWait!==active.key)){
+      if(!active.dsh&&m.live.state==='waiting'&&(!wasWaiting||lastWait!==active.key)){
         lastWait=active.key
         showPanel=true
         listeners.onView()
@@ -72,7 +72,7 @@ function attach(){
     if(m.event==='data'&&terminal&&mode)terminal.write(m.value)
     if(m.event==='exit'){listeners.onExit(m);socket=null;detach()}
     if(m.event==='detached'){setRaw(false);notify(tr('Terminal affiché dans un autre onglet.'))}
-    if(m.event==='error'){ws.posted=null;hideClear();notify(tr(m.error),true);toggleScreen(true)}
+    if(m.event==='error'){ws.posted=null;hideClear();notify(tr(m.error),true);if(!active.dsh)toggleScreen(true)}
   }
   ws.onclose=e=>{
     if(ws!==socket||!active)return
@@ -90,6 +90,8 @@ export function connect(session,proof,callbacks) {
   listeners=callbacks
   currentProof=proof
   active={...session}
+  $('#interaction').classList.toggle('dsh',!!active.dsh)
+  $('#interaction [data-act=raw]').hidden=$('#inlineKeys').hidden=!!active.dsh
   $('#inlineKeys').innerHTML=$('#termKeys').innerHTML=keys(active.tool==='codex')
   $('#termHead').innerHTML='<b>'+icon('square-terminal',17)+label(active)+'</b><button data-act="raw">'+icon('messages-square',16)+' '+tr('Voir le fil')+'</button>'
   attach()
@@ -125,6 +127,7 @@ export const refreshScreen=drawScreen
 export const connected=()=>!!active&&open()
 export const terminalKey=()=>active?.key
 export async function setRaw(enable) {
+  if(active?.dsh){if(enable)toggleScreen();return}
   if(enable===mode)return
   if(!enable){
     push({op:'view',raw:false})
@@ -176,7 +179,7 @@ export function toggleScreen(on=!showPanel){
 }
 export function keypress(key){
   if(!active||!open())return notify(tr('Le terminal doit être ouvert.'),true)
-  if(!mode&&!showPanel)toggleScreen(true)
+  if(!mode&&!showPanel&&!active.dsh)toggleScreen(true)
   push({op:'key',key})
   if(mode)terminal.focus()
   else if(key!=='interrupt')$('#plainScreen').focus({preventScroll:true})

@@ -1,6 +1,6 @@
 import {tr,locale,localizePage} from './locale.js'
 import {$, h, icon, btn, badge, label, model, level, status, activityMark, day, stamp, notify, copy, addMessage, progressGroup, pathLabel, fold, fillIcons} from './ui.js'
-import {launchDialog, otherName, controlsModal, ask, pickThread, linkDialog, modal, usageDialog} from './dialogs.js'
+import {launchDialog, otherName, controlsModal, harnessSettings, ask, pickThread, linkDialog, modal, usageDialog} from './dialogs.js'
 import * as terminal from './terminal.js'
 
 const store={
@@ -24,6 +24,7 @@ const visibleRow=r=>!r.archived&&!r.background
 function normalModel(row){
   const profile=cfg.profiles[row.tool]
   const id=row.model||(row.pro?profile.proModel:profile.model)||''
+  if(row.tool==='dsh')return model(id.split('/').slice(1).join('/')||id).replace(/^Deepseek-/i,'DeepSeek ')
   return profile.models.find(m=>m.id===id||m.resolved===id)?.label||model(id)
 }
 const expandedSteps=()=>new Set(Array.from(document.querySelectorAll('#messages .progressGroup[open]'),el=>el.dataset.group))
@@ -52,6 +53,7 @@ async function rpc(payload,path='rpc'){
 }
 function lockScreen(reason='') {
   terminal.detach()
+  drawPermission()
   drawActivity(null)
   pictures?.clear()
   clearInterval(pollTimer)
@@ -201,7 +203,8 @@ function drawHeader(){
     badge(row.tool)+'<div class="threadTitle"><b title="'+h(row.title)+'">'+h(row.title)+'</b><small title="'+h(info)+'">'+h(info)+'</small></div>'+
     '<div class="threadActions">'+btn('rename','pencil',tr('Renommer'))+btn('star','pin',row.star?tr('Désépingler'):tr('Épingler'),'aria-pressed="'+!!row.star+'"')+btn('copyLink','link',tr('Copier le lien local'))+
     '<button data-act="handoff" class="lightBtn" title="'+tr('Passer le relais')+'" aria-label="'+tr('Passer le relais')+'">'+icon('arrow-left-right',16)+'<span>'+tr('Passer le relais')+'</span></button>'+
-    (t?'<button data-act="raw" class="lightBtn terminalBtn" aria-label="'+tr('Basculer entre le terminal et le fil')+'">'+icon(terminal.isRaw()?'messages-square':'square-terminal',17)+'<span>'+(terminal.isRaw()?tr('Fil HTML'):'Terminal')+'</span></button>':'')+
+    (t?.dsh?'<button data-act="keys" class="lightBtn terminalBtn" aria-label="'+tr('Activité DSH')+'" aria-expanded="'+terminal.isPanel()+'">'+icon('activity',17)+'<span>'+tr('Activité DSH')+'</span></button>':
+      t?'<button data-act="raw" class="lightBtn terminalBtn" aria-label="'+tr('Basculer entre le terminal et le fil')+'">'+icon(terminal.isRaw()?'messages-square':'square-terminal',17)+'<span>'+(terminal.isRaw()?tr('Fil HTML'):'Terminal')+'</span></button>':'')+
     '<button class="iBtn ellipsis" data-act="details" aria-label="Options">'+icon('ellipsis')+'</button></div>'
   document.title=row.title+' · Relais'
   drawSettings()
@@ -215,7 +218,7 @@ function drawSettings(){
   const mod=normalModel(launch)
   $('#settings').innerHTML='<button class="setting modelPick" data-act="settings" title="'+h(mod)+'">'+icon('box',16)+'<span>'+h(mod)+'</span>'+icon('chevron-down',14)+'</button>'+
     '<button class="setting effortPick" data-act="settings" title="'+tr('Effort de raisonnement')+'">'+icon('gauge',16)+'<span>'+h(effort)+'</span></button>'+
-    (t?'<button class="setting keysPick '+(terminal.isPanel()?'on':'')+'" data-act="keys" title="'+tr('Écran et clavier du terminal')+'" aria-label="'+tr('Touches du terminal')+'">'+icon('keyboard',18)+'</button>':'')+
+    (t&&!t.dsh?'<button class="setting keysPick '+(terminal.isPanel()?'on':'')+'" data-act="keys" title="'+tr('Écran et clavier du terminal')+'" aria-label="'+tr('Touches du terminal')+'">'+icon('keyboard',18)+'</button>':'')+
     (t&&row.tool==='codex'?'<button class="setting hotkey" data-key="shiftLeft" aria-label="'+tr('Maj + flèche gauche')+'" title="'+tr('Question Codex en attente')+'">'+tr('Maj + ←')+'</button>':'')
   if(t&&row.tool==='codex')$('#settings .hotkey').setAttribute('aria-keyshortcuts',questionShortcut)
   const hint=$('#actionHint')
@@ -225,6 +228,8 @@ function drawSettings(){
   const reason=expired?tr('Ce terminal a été fermé avant la création du fil.'):row.unavailable?tr('Le journal de ce raccourci est introuvable.'):row.external?tr('Fil ouvert dans le terminal')+' '+row.externalTty+' (PID '+row.externalPid+tr('). La reprise sera disponible dès sa fermeture.'):!p.installed?tr('Cet outil est indisponible sur le poste.'):close&&!close.stopped?tr('Le terminal s’est arrêté (code')+' '+close.code+').':row.missing?tr('Choisis un dossier pour reprendre cette discussion.'):''
   hint.hidden=!reason||!!t
   hint.textContent=reason
+  const failure=t?.dsh?.error||(!t&&!reason&&row.dshEnd==='error'?'La dernière demande DSH a échoué.':'')
+  if(failure){hint.hidden=false;hint.textContent=tr(failure)}
   if(row.external&&!t)hint.insertAdjacentHTML('beforeend','<button class="textBtn" data-act="refresh">'+icon('refresh-cw',14)+' '+tr('Revérifier')+'</button>')
   $('#draft').disabled=!!disabled&&!t
   pictures?.draw()
@@ -250,7 +255,7 @@ function drawActivity(t=live(activeID)){
   const mode=offline||!terminal.connected()?'offline':waiting&&!(t.work&&panel)?'waiting':
     t.work||(t.state==='starting'?'starting':posted.has(activeID)?'sent':'ready')
   const text={offline:tr('Reconnexion au terminal…'),waiting:t.work?tr('Travail en cours, question en attente'):tr('Réponse attendue'),
-    starting:tr('Démarrage…'),sent:tr('Message transmis'),thinking:tr('Réflexion en cours'),working:label(t)+' travaille',ready:tr('Prêt')}[mode]
+    starting:tr('Démarrage…'),sent:tr('Message transmis'),thinking:tr('Réflexion en cours'),working:label(t)+' '+tr('travaille'),ready:tr('Prêt')}[mode]
   if(bar.dataset.mode!==mode){
     bar.dataset.mode=mode
     $('#activityMark').innerHTML=mode==='working'||mode==='thinking'?activityMark({work:t.work}):
@@ -258,7 +263,7 @@ function drawActivity(t=live(activeID)){
   }
   if($('#activityLabel').textContent!==text)$('#activityLabel').textContent=text
   const toggle=$('#activity button')
-  const caption=panel?tr('Replier'):waiting?tr('Répondre'):t.work?tr('Voir l’activité'):tr('Voir l’écran')
+  const caption=panel?tr('Replier'):t.dsh?tr('Voir l’activité'):waiting?tr('Répondre'):t.work?tr('Voir l’activité'):tr('Voir l’écran')
   toggle.hidden=mode==='offline'
   toggle.setAttribute('aria-expanded',String(panel))
   if(toggle.textContent!==caption)toggle.innerHTML=caption+icon(panel?'chevron-down':'chevron-up',14)
@@ -281,18 +286,54 @@ function updateElapsed(){
     String(secs%60).padStart(minutes?2:1,'0')+' s'
   if(clock.textContent!==value)clock.textContent=value
 }
+async function drawPermission(t){
+  const box=$('#permission'),request=t?.dsh?.request
+  if(request&&box.dataset.request===request)return
+  box.dataset.request=request||''
+  box.replaceChildren()
+  box.hidden=!request
+  if(!request)return
+  box.textContent=tr('Lecture en cours…')
+  const key=t.key
+  try{
+    const details=await rpc({op:'dshPermission',key,request})
+    if(!proof||box.dataset.request!==request)return
+    box.innerHTML='<b>'+tr('Autorisation demandée par DSH')+'</b> · '+h(details.title)+
+      '<pre tabindex="0">'+h(details.input)+'</pre>'+
+      (!details.canAllow?'<p>'+tr('Détails incomplets. Seul le refus est disponible.')+'</p>':'')+
+      '<div><button class="lightBtn" type="button" data-deny>'+tr('Refuser')+'</button>'+
+      (details.canAllow?'<button class="primary" type="button" data-allow>'+tr('Autoriser une fois')+'</button>':'')+'</div>'
+    for(const button of box.querySelectorAll('button'))button.onclick=async()=>{
+      if(live(activeID)?.dsh?.request!==request||box.dataset.request!==request)return
+      for(const b of box.querySelectorAll('button'))b.disabled=true
+      try{
+        await rpc({op:'dshDecision',key,request,allow:button.hasAttribute('data-allow')})
+        await sync()
+      }catch(e){if(box.dataset.request===request){drawPermission();showError(e);await sync(true)}}
+    }
+  }catch(e){
+    if(box.dataset.request===request){
+      box.textContent=e.message
+      box.insertAdjacentHTML('beforeend',btn('refresh','refresh-cw',tr('Actualiser')))
+      box.dataset.request=''
+    }
+  }
+}
 function drawRuntime(){
   const t=live(activeID),row=thread()
   if(!row)return
-  const waiting=t?.state==='waiting'
+  drawPermission(t)
+  const waiting=t?.state==='waiting'&&!t.dsh
   $('#draft').placeholder=waiting?tr('Réponds au terminal…'):t?tr('Écris ton message…'):tr('Prépare un message avant de reprendre…')
   const button=$('[data-act=send]')
+  if(t?.dsh)button.disabled=!!t.work
   const label=waiting?tr('Répondre au terminal'):t?tr('Envoyer'):tr('Reprendre')
   $('#compose .under>small').textContent=t?tr('Entrée pour envoyer  /  Maj + Entrée pour une ligne'):tr('Entrée pour reprendre et vérifier les réglages')
   button.title=t?label:tr('Ouvrir les réglages de reprise')
   button.setAttribute('aria-label',label)
   drawActivity(t)
   $('#runtime').innerHTML=t?(t.full?'<span class="access" title="'+tr('Autorisations étendues')+'">'+icon('shield-alert',14)+' '+tr('Droits étendus')+'</span>':'')+
+    (t.dsh&&t.work?'<button type="button" class="textBtn" data-key="interrupt" '+(t.dsh.cancelling?'disabled':'')+'>'+icon('circle-stop',14)+' '+tr('Interrompre')+'</button>':'')+
     (!t.linked?'<button class="textBtn" data-act="link" title="'+tr('Rattacher au fil HTML')+'">'+icon('link',13)+' '+tr('Rattacher')+'</button>':'')+
     '<button data-act="stop" class="textBtn stop" title="'+tr('Arrêter le terminal')+'">'+icon('square',12)+' '+tr('Arrêter')+'</button>':
     icon('history',14)+' '+tr('Lecture de l’historique')
@@ -393,7 +434,11 @@ async function loadMessages(mode='initial') {
       deferredMessages=id
       return
     }
-    if(!p.messages.length)return
+    if(!p.messages.length){
+      // An idle event can finish before the first read of a new, empty thread.
+      if(!currentMessages.length&&$('#messages .loading'))showMessages('return')
+      return
+    }
     // Un échange peut s'intercaler avant la dernière ligne déjà affichée.
     const pos=p.before===null?0:currentMessages.findIndex(m=>m.key===p.messages[0].key)
     if(pos>=0&&pos+p.messages.length===currentMessages.length&&p.messages.every((m,i)=>{
@@ -425,9 +470,11 @@ const callbacks={
   onState(t){
     const target=lives.find(s=>s.key===t.key)
     if(target&&target.id===t.id) {
+      const harness=t.dsh&&(JSON.stringify(target.dsh)!==JSON.stringify(t.dsh)||target.model!==t.model||target.effort!==t.effort)
       const changed=target.state!==t.state||target.work!==t.work
       Object.assign(target,t)
-      if(changed) {side();drawTabs();drawRuntime()}
+      if(harness){side();drawTabs();drawSettings()}
+      else if(changed) {side();drawTabs();drawRuntime()}
       else drawActivity(target)
     }
     if(t.id!==activeID||!target)sync()
@@ -486,6 +533,7 @@ async function route(){
   if(activeID===id&&id){setSide(false);return}
   if(!activeID&&id)selectionScroll=$('#home').scrollTop
   terminal.detach()
+  drawPermission()
   deferredMessages=''
   deferredHome=false
   currentMessages=[]
@@ -521,7 +569,7 @@ async function route(){
 }
 function ingest(result){
   if(result.profiles)cfg.profiles=result.profiles
-  const signature=()=>JSON.stringify(lives.map(r=>[r.key,r.state,r.work,r.since,r.id,r.title,r.model,r.effort]))
+  const signature=()=>JSON.stringify(lives.map(r=>[r.key,r.state,r.work,r.since,r.id,r.title,r.model,r.effort,r.dsh]))
   const beforeLive=signature()
   const oldRow=thread()
   lives=result.live
@@ -532,7 +580,7 @@ function ingest(result){
     rows=result.rows
     byId=new Map()
     for(const r of rows){
-      r.search=fold([r.title,r.preview,r.id,label(r),r.folder,r.model,r.model&&normalModel(r)].join(' '))
+      r.search=fold([r.title,r.preview,r.id,label(r),r.tool==='dsh'?'DeepSeek Harness':'',r.folder,r.model,r.model&&normalModel(r)].join(' '))
       byId.set(r.id,r)
     }
     for(const [old,id] of Object.entries(aliases)){
@@ -560,7 +608,7 @@ function ingest(result){
     }else{
       connectLive()
       const newRow=thread()
-      if(result.profiles||statusChanged||['id','title','model','effort','star','external','externalPid','missing'].some(k=>oldRow?.[k]!==newRow[k]))drawHeader()
+      if(result.profiles||statusChanged||['id','title','model','effort','star','external','externalPid','missing','dshEnd'].some(k=>oldRow?.[k]!==newRow[k]))drawHeader()
       if(oldRow?.id!==newRow.id||oldRow?.size!==newRow.size||oldRow?.at!==newRow.at)loadMessages('sync').catch(showError)
     }
   }
@@ -614,10 +662,20 @@ function stop(t=live(activeID)){
     setTimeout(()=>sync(),200)
   },true)
 }
-function settings(){
+async function settings(){
   const t=live(activeID),r=thread()
   if(!r)return
   if(!t)return launch({row:r})
+  if(t.dsh){
+    const key=t.key
+    const choices=await rpc({op:'dshOptions',key})
+    if(live(activeID)?.key!==key||!proof)return
+    return harnessSettings(choices,async(model,effort)=>{
+      await rpc({op:'model',key,model,effort})
+      await sync()
+      notify(tr('Modèle de la session mis à jour.'))
+    })
+  }
   const merged={...r,model:t.model||r.model,effort:t.effort||r.effort,full:t.full}
   controlsModal(merged,action=>terminal.nativeMenu(action).catch(showError),stop,()=>launch({row:merged,onlyModel:true}))
 }
@@ -625,6 +683,7 @@ function send(){
   const r=thread()
   if(!r)return
   if(!live(activeID))return launch({row:r})
+  if(live(activeID).dsh&&live(activeID).work)return notify(tr('Attends la fin de la demande DSH ou interromps-la.'))
   const text=$('#draft').value
   const files=pictures?.get(activeID)||[]
   if(!text.trim()&&!files.length){ $('#draft').focus();return }
@@ -684,7 +743,7 @@ async function handle(act,element){
       if(!currentMessages.some(m=>!m.partial))return notify(tr('Aucun échange disponible pour le relais.'),true)
       launch({source:r,messages:currentMessages});break
     case 'details':details();break
-    case 'settings':settings();break
+    case 'settings':await settings();break
     case 'send':send();break
     case 'stop':stop();break
     case 'stopRun':stop(lives.find(t=>t.key===element.dataset.run)??null);break
@@ -771,7 +830,7 @@ function bind(){
       const all=['historique',...tabs],pos=all.indexOf(activeID||'historique')
       e.preventDefault();go(all[(pos+(e.key==='PageUp'?-1:1)+all.length)%all.length]);return
     }
-    if(!live(activeID)||e.altKey||e.metaKey||e.ctrlKey)return
+    if(!live(activeID)||live(activeID).dsh||e.altKey||e.metaKey||e.ctrlKey)return
     if(e.shiftKey&&e.key==='ArrowLeft'&&(!edit||edit===$('#draft')&&!edit.value)){
       e.preventDefault()
       terminal.keypress('shiftLeft')
@@ -801,7 +860,8 @@ async function boot(){
   cfg=config
   if(cfg.imageLimits){
     const {imageBox}=await import('/images.js')
-    pictures=imageBox({limits:cfg.imageLimits,current:()=>activeID,showChat:()=>terminal.setRaw(false)})
+    pictures=imageBox({limits:cfg.imageLimits,current:()=>activeID,showChat:()=>terminal.setRaw(false),
+      canAttach:()=>thread()?.tool!=='dsh'||!!live(activeID)?.dsh?.images})
   }
   ingest(result)
   initial=false

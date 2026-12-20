@@ -12,6 +12,8 @@
 !/bin/relais.mjs
 !/app/
 !/app/*.mjs
+!/app/dsh-privacy.yml
+!/app/dsh-flash.yml
 !/public/
 !/public/*.js
 !/public/index.html

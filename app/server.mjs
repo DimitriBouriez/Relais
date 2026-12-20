@@ -51,6 +51,13 @@ export function localCfg(settings=process.env){
     return value
   }
   const agyHome=absolute('RELAIS_AGY_SECOND_HOME')
+  const dsh=absolute('DSH_HOME',path.join(home,'.dsh'))
+  const harness=absolute('RELAIS_DSH_BIN')
+  if(harness){
+    if(!fs.statSync(harness).isFile())throw Error('Check RELAIS_DSH_BIN')
+    fs.accessSync(harness,fs.constants.X_OK)
+    bin.dsh=harness
+  }
   const second=absolute('RELAIS_AGY_SECOND_BIN')
   if(agyHome||second){
     if(!agyHome||!second||!fs.statSync(agyHome).isDirectory()||!fs.statSync(second).isFile())throw Error('Check both settings for the second profile')
@@ -59,14 +66,14 @@ export function localCfg(settings=process.env){
   }
   // Only an explicit, non-secret subset of this object may cross the browser boundary.
   const cfg={home,env,bin,port,agyHome,agyLabel:settings.RELAIS_AGY_LABEL,secondLabel:settings.RELAIS_AGY_SECOND_LABEL,
-    codex:absolute('CODEX_HOME'),cc:absolute('CLAUDE_CONFIG_DIR'),data:absolute('XDG_DATA_HOME'),
+    codex:absolute('CODEX_HOME'),cc:absolute('CLAUDE_CONFIG_DIR'),data:absolute('XDG_DATA_HOME'),dsh,
     projectRoot:absolute('RELAIS_PROJECTS_DIR'),desktop:absolute('RELAIS_DESKTOP_DIR'),
     secondImages:absolute('RELAIS_AGY_SECOND_IMAGES'),
     allowExtended:settings.RELAIS_ALLOW_EXTENDED==='1',
     billingHelper:absolute('RELAIS_BILLING_HELPER'),usageDir:absolute('RELAIS_USAGE_DIR'),
     state:absolute('RELAIS_STATE_DIR',path.join(env.XDG_STATE_HOME||path.join(home,'.local/state'),'relais-web')),
     runtime:absolute('RELAIS_RUNTIME_DIR',path.join(env.XDG_RUNTIME_DIR||path.join(home,'.cache'),'relais-web'))}
-  for(const file of [cfg.state,cfg.runtime,cfg.secondImages,cfg.billingHelper,agyHome,second])outsideSource(file)
+  for(const file of [cfg.state,cfg.runtime,cfg.secondImages,cfg.billingHelper,agyHome,second,dsh])outsideSource(file)
   return cfg
 }
 async function body(req){

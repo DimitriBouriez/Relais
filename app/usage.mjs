@@ -210,6 +210,10 @@ const sources={
 }
 // Un seul relevé à la fois par source, même avec plusieurs onglets.
 export async function readUsage(workspace,source,refresh=false){
+  if(source==='dsh'){
+    await workspace.refresh(true)
+    return {data:await workspace.index.query('dshUsage'),at:Date.now(),error:workspace.errors.includes('DSH')?'partial':undefined}
+  }
   if(typeof source!=='string'||!Object.hasOwn(sources,source))throw Error('Source inconnue.')
   const {cfg}=workspace
   const tool=source==='baseten'?'opencode':source

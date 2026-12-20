@@ -7,7 +7,7 @@ import {setTimeout as delay} from 'node:timers/promises'
 import {randomUUID} from 'node:crypto'
 import {strict as assert} from 'node:assert'
 import {Term} from '../app/terminal.mjs'
-import {tools,binaries,launchArgs} from '../app/tools.mjs'
+import {tools,binaries,launchArgs,prepare} from '../app/tools.mjs'
 
 const bin=binaries(process.env)
 for(const tool of tools) {
@@ -23,6 +23,22 @@ for(const tool of tools) {
       CODEX_HOME:dir('.codex'),CLAUDE_CONFIG_DIR:dir('.claude'),DISABLE_AUTOUPDATER:'1',DISABLE_TELEMETRY:'1'
     }
     const options={tool,folder:home,pro:false,full:false}
+    if(tool==='dsh'){
+      const start=async row=>new Term({launch:await prepare(options,row,{env,bin,home}),options,env,previous:new Set()})
+      term=await start()
+      const id=term.id,settings=term.dsh.catalog()
+      const alternative=settings.efforts.find(x=>x.id!==settings.effort)?.id
+      if(alternative)await term.dsh.configure(settings.model,alternative)
+      const ended=once(term,'end')
+      term.stop()
+      await ended
+      term=await start({id})
+      assert.equal(term.id,id)
+      assert.equal(term.state,'idle')
+      if(alternative)assert.equal(term.info().effort,alternative)
+      console.log(tool,{acp:true,resumed:true,models:settings.models.length,efforts:settings.efforts.length})
+      continue
+    }
     const native=tool==='cc'?randomUUID():tool==='opencode'?'ses_'+randomUUID().replaceAll('-','').slice(0,26):null
     const args=launchArgs(options,native,true)
     if(tool==='opencode')args.unshift('--standalone')

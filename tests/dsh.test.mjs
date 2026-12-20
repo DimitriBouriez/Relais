@@ -1,0 +1,187 @@
+import test from 'node:test'
+import {strict as assert} from 'node:assert'
+import {once} from 'node:events'
+import {randomUUID} from 'node:crypto'
+import {join} from 'node:path'
+import fs from 'node:fs'
+import * as zlib from 'node:zlib'
+import {fixture,withDsh} from './fixture.mjs'
+import {binaries,validate,profiles} from '../app/tools.mjs'
+import {localCfg} from '../app/server.mjs'
+import {Catalogue} from '../app/history.mjs'
+import {Workspace} from '../app/workspace.mjs'
+
+const now=Date.now()
+const entry=(type,data)=>({type,data,time:now})
+const user=text=>entry('user/message',{role:'user',source:{kind:'user'},content:[{type:'text',text}]})
+const response=entry('assistant/message',{message:{role:'assistant',content:[{type:'reasoning',text:'private'},{type:'text',text:'Result'},{type:'tool-call',text:'private'}]},usage:{totalTokens:19}})
+function write(f,records,{id=randomUUID(),header={},compressed=false}={}){
+  const root=join(f.cfg.dsh,'sessions','project',id)
+  fs.mkdirSync(root,{recursive:true})
+  const first={type:'session',version:4,id,cwd:f.directory,createdAt:now,delegationDepth:0,...header}
+  const body=Buffer.from([first,...records.map((r,i)=>({...r,seq:i+1}))].map(r=>JSON.stringify(r)+'\n').join(''))
+  const file=join(root,'session.v4.jsonl'+(compressed?'.zstd':''))
+  const at=body.indexOf('é')+1
+  const frames=[body.subarray(0,at),body.subarray(at,at+7),body.subarray(at+7)]
+  fs.writeFileSync(file,compressed?Buffer.concat(frames.map(b=>zlib.zstdCompressSync(b))):body)
+  return file
+}
+
+test('DSH detection distinguishes the npm CLI from other dsh executables',t=>{
+  const f=fixture()
+  t.after(f.remove)
+  const bin=join(f.cfg.home,'bin'),dsh=join(bin,'dsh')
+  fs.symlinkSync(process.execPath,dsh)
+  assert.equal(binaries({PATH:bin}).dsh,null)
+  fs.unlinkSync(dsh)
+  const pkg=join(f.cfg.home,'example')
+  fs.mkdirSync(join(pkg,'lib'),{recursive:true})
+  fs.writeFileSync(join(pkg,'package.json'),JSON.stringify({name:'@deepseek-ai/dsh',bin:{dsh:'lib/bin.js'}}))
+  fs.writeFileSync(join(pkg,'lib/bin.js'),'',{mode:0o700})
+  fs.symlinkSync(join(pkg,'lib/bin.js'),dsh)
+  assert.equal(binaries({PATH:bin}).dsh,dsh)
+  const cfg=localCfg({HOME:f.cfg.home,DSH_HOME:pkg,RELAIS_DSH_BIN:dsh,RELAIS_ALLOW_EXTENDED:'1',PATH:'/usr/bin'})
+  assert.equal(cfg.dsh,pkg)
+  assert.equal(cfg.bin.dsh,dsh)
+  assert(!('DSH_HOME' in cfg.env))
+  for(const flags of [{full:true,confirmFull:true},{model:'other'},{effort:'max'}]){
+    assert.throws(()=>validate({tool:'dsh',...flags},profiles(cfg).dsh,null,cfg),/DSH/)
+  }
+  assert.throws(()=>localCfg({HOME:f.cfg.home,DSH_HOME:'relative'}))
+})
+
+test('DSH v4 history reads compressed frames across UTF-8 boundaries and omits internal events',{skip:!zlib.zstdCompressSync},t=>{
+  const f=withDsh(fixture())
+  t.after(f.remove)
+  const c=new Catalogue(f.cfg)
+  const id='session-'+randomUUID()
+  const file=write(f,[
+    entry('session/title',{title:'Original'}),
+    ...['runtime-context','time-context','skill-catalog','agent-instructions'].map(kind=>entry('user/message',{...user('private').data,source:{kind}})),
+    entry('request/header',{header:{config:{provider:'demo',model:'flash',reasoningEffort:'high'},private:'private'}}),
+    user('Un café'),entry('tool/result',{text:'private'}),response,
+    entry('model/selection',{provider:'demo',model:'pro',reasoningEffort:'max'}),
+    {...response,time:1}
+  ],{id,compressed:true})
+  const before=fs.readFileSync(file)
+  const scan=c.scan(),row=scan.rows.find(r=>r.id==='dsh:'+id)
+  assert.deepEqual(scan.errors,[])
+  assert.equal(row.title,'Original')
+  assert.equal(row.preview,'Un café')
+  assert.equal(row.model,'demo/pro')
+  assert.equal(row.effort,'max')
+  assert.deepEqual(c.messages(row.id).messages.map(m=>[m.role,m.text]),[['user','Un café'],['assistant','Result'],['assistant','Result']])
+  assert.equal(c.dshUsage().tokens,19)
+  assert.equal(JSON.stringify(row).includes('private'),false)
+  c.scan()
+  assert.equal(c.dshUsage().tokens,19)
+  assert.deepEqual(fs.readFileSync(file),before)
+})
+test('DSH pagination is stable, rejects linked files and skips corrupt or delegated sessions',t=>{
+  const f=withDsh(fixture())
+  t.after(f.remove)
+  const c=new Catalogue(f.cfg)
+  const file=write(f,Array.from({length:114},(_,i)=>user(String(i))))
+  write(f,[user('hidden')],{header:{delegationDepth:1}})
+  write(f,[user('hidden')],{header:{origin:'subagent'}})
+  write(f,[user('hidden')],{header:{id:randomUUID()}})
+  const link=write(f,[])
+  fs.unlinkSync(link)
+  fs.symlinkSync(file,link)
+  fs.writeFileSync(write(f,[]),'not a journal\n')
+  const scan=c.scan(),rows=scan.rows.filter(r=>r.tool==='dsh')
+  assert.deepEqual(scan.errors,['DSH'])
+  assert.equal(rows.length,1)
+  const page=before=>c.messages(rows[0].id,before,55)
+  const p1=page(),p2=page(p1.before),p3=page(p2.before)
+  assert.equal(p3.before,null)
+  assert.deepEqual([...p3.messages,...p2.messages,...p1.messages].map(r=>+r.text),Array.from({length:114},(_,i)=>i))
+})
+function setup(t){
+  const f=withDsh(fixture())
+  const w=new Workspace(f.cfg,()=>{})
+  t.after(async()=>{await w.close();f.remove()})
+  return {f,w}
+}
+async function state(term,value){
+  const signal=AbortSignal.timeout(3000)
+  while(term.state!==value)await once(term,'change',{signal})
+}
+
+test('ACP selections, cancellation, failure redaction and resume use the same DSH session',async t=>{
+  const {f,w}=setup(t)
+  const opts={tool:'dsh',folder:f.directory}
+  const {id,key}=await w.start(opts)
+  const term=w.term(id)
+  const catalog=await w.rpc({op:'dshOptions',key})
+  assert.deepEqual(catalog.models.map(m=>m.id),['demo/flash','demo/pro'])
+  await assert.rejects(w.rpc({op:'model',key,model:'other',effort:'max'}))
+  await w.rpc({op:'model',key,model:'demo/pro',effort:'off'})
+  assert.equal(term.info().effort,'off')
+  await assert.rejects(term.attachImages('preview',[{}],f.cfg),/images/)
+  term.message('hold')
+  await state(term,'working')
+  assert.throws(()=>term.message('second'))
+  await assert.rejects(w.rpc({op:'model',key,model:'demo/flash',effort:'off'}))
+  term.keypress('interrupt')
+  await state(term,'idle')
+  term.message('error')
+  await state(term,'idle')
+  assert.match(term.info().dsh.error,/DSH/)
+  assert.doesNotMatch(JSON.stringify(term.info())+term.screen,/private provider|not for display/)
+  const closed=once(term,'end')
+  term.stop()
+  await closed
+  const lock=join(f.cfg.dsh,'in-use')
+  fs.writeFileSync(lock,'')
+  await assert.rejects(w.start({...opts,id}),e=>/reprendre/.test(e.message)&&!e.message.includes('private'))
+  assert.equal(w.terms.size,0)
+  fs.unlinkSync(lock)
+  fs.writeFileSync(join(f.cfg.dsh,'images'),'')
+  const resumed=await w.start({...opts,id})
+  assert.equal(resumed.id,id)
+  assert.equal(resumed.model,'demo/pro')
+  assert.equal(resumed.effort,'off')
+  assert(resumed.dsh.images)
+  const active=w.term(id)
+  await active.attachImages('caption',[{bytes:Buffer.from('synthetic'),ext:'png'}],f.cfg)
+  await state(active,'idle')
+  assert.match(active.screen,/Image received/)
+  assert.equal(active.images,undefined)
+  await w.refresh(true)
+  assert.equal((await w.rpc({op:'usage',source:'dsh'})).data.tokens,42)
+})
+
+test('DSH permissions belong to a single session and cannot be granted by keystrokes or a stale click',async t=>{
+  const {f,w}=setup(t)
+  const {id,key}=await w.start({tool:'dsh',folder:f.directory})
+  const term=w.term(id)
+  const other=await w.start({tool:'dsh',folder:f.directory})
+  const decision=(request,allow,session=key)=>w.rpc({op:'dshDecision',key:session,request,allow})
+  term.message('permission')
+  await state(term,'waiting')
+  const request=term.info().dsh.request
+  assert(!JSON.stringify(await w.state()).includes('catalogue.txt'))
+  assert.equal((await w.rpc({op:'dshPermission',key,request})).canAllow,true)
+  term.keypress('enter')
+  term.input('y\r')
+  assert.throws(()=>term.message('yes'))
+  await assert.rejects(decision(request,'true'))
+  await assert.rejects(decision(request,true,other.key))
+  assert.equal(term.state,'waiting')
+  await decision(request,false)
+  await state(term,'idle')
+  assert.match(term.screen,/Denied/)
+  term.message('permission')
+  await state(term,'waiting')
+  await assert.rejects(decision(request,true))
+  await decision(term.info().dsh.request,true)
+  await state(term,'idle')
+  assert.match(term.screen,/Allowed once/)
+  term.message('unknown')
+  await state(term,'waiting')
+  await assert.rejects(decision(term.info().dsh.request,true))
+  term.keypress('interrupt')
+  await state(term,'idle')
+  assert(!term.info().dsh.request)
+})

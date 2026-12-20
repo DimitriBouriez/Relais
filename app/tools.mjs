@@ -3,10 +3,11 @@ import path from 'node:path'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { randomUUID } from 'node:crypto'
+import { openDsh } from './dsh.mjs'
 
 const exec=promisify(execFile)
-const aliases={codex:'codex',cc:'claude',agy:'agy',opencode:'opencode'}
-export const tools=['codex','cc','agy','opencode']
+const aliases={codex:'codex',cc:'claude',agy:'agy',opencode:'opencode',dsh:'dsh'}
+export const tools=Object.keys(aliases)
 const flags={codex:'--dangerously-bypass-approvals-and-sandbox',cc:'--dangerously-skip-permissions',agy:'--dangerously-skip-permissions',opencode:'--auto'}
 const read=(file)=>{try{return fs.readFileSync(file,'utf8')}catch{return ''}}
 const parse=(s)=>{try{return JSON.parse(s)}catch{return {}}}
@@ -14,10 +15,17 @@ const fileJSON=(file)=>parse(read(file))||{}
 const safeModel=/^[a-zA-Z0-9][a-zA-Z0-9_/.:+@()-]{0,150}$/
 const levels=['minimal','none','low','medium','high','xhigh','max','ultra','persistent']
 const pretty=s=>s.replace(/^claude-/i,'').replace(/^(.)/,c=>c.toUpperCase())
+// Several unrelated Unix programs also install a command named "dsh".
+function harness(file){
+  const entry=fs.realpathSync(file)
+  const root=path.dirname(path.dirname(entry))
+  const pkg=fileJSON(path.join(root,'package.json'))
+  return pkg.name==='@deepseek-ai/dsh'&&typeof pkg.bin?.dsh==='string'&&path.resolve(root,pkg.bin.dsh)===entry
+}
 export function binaries(env) {
   const paths=(env.PATH||'').split(':').filter(p=>path.isAbsolute(p)&&!p.endsWith('/node_modules/.bin'))
   return Object.fromEntries(Object.entries(aliases).map(([k,value])=>[k,
-    paths.map(p=>path.join(p,value)).find(f=>{try { fs.accessSync(f,fs.constants.X_OK);return fs.statSync(f).isFile() }catch{return false}})||null]))
+    paths.map(p=>path.join(p,value)).find(f=>{try { fs.accessSync(f,fs.constants.X_OK);return fs.statSync(f).isFile()&&(k!=='dsh'||harness(f)) }catch{return false}})||null]))
 }
 export function cleanEnv(env) {
   const out={TERM:'xterm-256color',COLORTERM:'truecolor'}
@@ -77,6 +85,7 @@ export function profiles(cfg) {
     .filter(x=>x.visibility!=='hide'&&safeModel.test(x.slug)).map(m=>({id:m.slug,label:m.display_name||m.slug,efforts:(m.supported_reasoning_levels||[]).map(e=>e.effort)}))
   const defaultLevels=['low','medium','high','xhigh','max']
   const all={
+    dsh:{model:'',models:[],efforts:[]},
     codex:{model:setting('model'),effort:setting('model_reasoning_effort'),models,efforts:levels.slice(2)},
     cc:{model:cc.model||'',effort:cc.effortLevel||'',models:ccModels,efforts:defaultLevels},
     agy:{model:fileJSON(path.join(agyDir,'settings.json')).model||'',pro:!!bin.pro,models:[],efforts:['none',...defaultLevels],
@@ -106,6 +115,7 @@ export function validate(options,profile,original,config) {
   if(!tools.includes(tool)||!profile?.installed||original&&original.tool!==tool)throw Error('Outil indisponible.')
   if(pro&&(!profile.pro||tool!=='agy')||original&&!!original.pro!==pro)throw Error('Ce profil ne correspond pas au fil.')
   if(typeof full!=='boolean'||typeof pro!=='boolean')throw Error('Profil invalide.')
+  if(tool==='dsh'&&(full||model||effort))throw Error('Utilise les réglages de la session DSH ouverte.')
   if(full&&(!config.allowExtended||options.confirmFull!==true))throw Error('Les droits étendus doivent être activés et confirmés.')
   if(original?.unavailable)throw Error('Historique introuvable pour ce raccourci.')
   if(typeof model!=='string'||(model&&!safeModel.test(model)))throw Error('Identifiant de modèle invalide.')
@@ -156,6 +166,10 @@ export async function switchOpenModel(cfg,folder,native,model,effort) {
 export async function prepare(options,row,config) {
   let native=row?.id.split(':')[1]||null
   const {tool,folder,effort,model}=options
+  if(tool==='dsh'){
+    const dsh=await openDsh(config,folder,native)
+    return {dsh,native:dsh.id}
+  }
   if(tool==='cc'&&!native)native=randomUUID()
   if(tool==='opencode'){
     const selected=model||(effort?(row?.model||config.profiles.opencode.model):'')

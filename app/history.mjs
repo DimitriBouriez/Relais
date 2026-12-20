@@ -4,6 +4,7 @@ import { openSync, readSync, closeSync, existsSync, statSync, readFileSync, read
 import { join, isAbsolute, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parentPort, workerData } from 'node:worker_threads'
+import { DshHistory,dshMessages,dshID } from './dsh-history.mjs'
 
 const uuid = '[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}'
 const validID = new RegExp('^(?:' + uuid + '|ses_[a-z0-9_-]{8,90})$', 'i')
@@ -219,20 +220,21 @@ function openMessages(item,before,limit) {
   })
 }
 export class Catalogue {
-  constructor({home,desktop,codex,data,cc,agyHome,secondName}) {
+  constructor({home,desktop,codex,data,cc,agyHome,secondName,dsh}) {
     this.home=home;this.desktop=desktop
     this.agyHome=agyHome
     this.secondName=secondName
     this.cx=codex||join(home,'.codex')
     this.cc=cc||join(home,'.claude')
     this.data=data||join(home,'.local/share')
+    this.dsh=new DshHistory(dsh||join(home,'.dsh'))
     this.map=new Map();this.cache=new Map()
   }
   scan() {
     const home=this.home, shortcuts=desktopEntries(this.desktop,this.secondName)
     const result=new Map(), errors=[]
     const add=(tool,native,fields)=>{
-      if(!validID.test(native))return
+      if(!(tool==='dsh'?dshID:validID).test(native))return
       const id=tool+':'+native
       const shortcut=shortcuts.get(id)
       const link=shortcut&&!!shortcut.pro===!!fields.pro?shortcut:null
@@ -355,6 +357,7 @@ export class Catalogue {
           archived:!!saved.Archived,full:/skip|always|unrestricted|bypass/i.test(String(saved.PermissionPreset)),size:st?.size||0})
       }
     })
+    source('DSH',()=>this.dsh.scan(add))
     source('OpenCode',()=>{
       const file=join(this.data,'opencode/opencode.db')
       dbRead(file,db=>{
@@ -374,9 +377,11 @@ export class Catalogue {
     const rows=[...result.values()].map(({file,db,native,base,...r})=>r).sort((a,b)=>b.at-a.at)
     return {rows,errors}
   }
+  dshUsage(){return this.dsh.usage()}
   messages(id,before=null,limit=60) {
     const row=this.map.get(id)
     if(!row)return {messages:[],before:null}
+    if(row.tool==='dsh')return dshMessages(row,before,limit)
     return row.db?openMessages(row,before,limit):fromFile(row,before,limit)
   }
 }

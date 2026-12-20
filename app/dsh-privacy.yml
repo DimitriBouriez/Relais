@@ -1,0 +1,4 @@
+# Only for this ACP process. Never rewrite the user's DSH profiles.
+- id: session-log-deepseek
+  config:
+    enabled: false

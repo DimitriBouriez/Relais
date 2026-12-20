@@ -6,11 +6,12 @@ export const $=s=>document.querySelector(s)
 export const $$=s=>[...document.querySelectorAll(s)]
 export const h=s=>String(s??'').replace(/[&<>"']/g,k=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[k]))
 export const icon=(name,size=18)=>'<svg aria-hidden="true" class="i" width="'+size+'" height="'+size+'" viewBox="0 0 24 24"><use href="/icons.svg#'+name+'"></use></svg>'
-export const names={codex:'Codex',cc:'Claude Code',agy:'Antigravity',opencode:'OpenCode'}
+export const names={codex:'Codex',cc:'Claude Code',agy:'Antigravity',opencode:'OpenCode',dsh:'DSH'}
 export const engines=Object.keys(names)
 export const label=r=>(names[r.tool]||'Terminal')+(r.pro?' · 2':'')
 export const btn=(act,symbol,name,extra='')=>'<button type="button" class="iBtn" data-act="'+act+'" aria-label="'+h(name)+'" title="'+h(name)+'" '+extra+'>'+icon(symbol)+'</button>'
 const symbols={
+  dsh:'<path d="M5 4h6a8 8 0 0 1 0 16H5v-4h6a4 4 0 0 0 0-8H5z"/><path opacity=".6" d="m3 12 4-3v2h5v2H7v2z"/>',
   codex:'<path d="M5 8.5 9.5 13 5 17.5M12 17.5h7" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.7"/>',
   cc:Array.from({length:12},(_,i)=>'<path transform="rotate('+(i*30+6)+' 12 12)" d="m11 1 2.4.35-.45 10.95h-1.6Z"/>').join('')+'<circle cx="12" cy="12" r="2"/>',
   agy:'<g fill="none" stroke-width="3.1" stroke-linecap="round"><path stroke="#488aff" d="M2 17c5.8-.2 6.7-12 10-12"/><path stroke="#f65a4e" d="M12 5c1.6 0 3 4.1 4.1 6.6"/><path stroke="#fbb522" d="m16.1 11.6 1.8 3.3"/><path stroke="#20b67a" d="M17.9 14.9c1 1.5 2.6 2.2 4.1 2.2"/></g>',
@@ -44,7 +45,7 @@ export function stamp(t,mode='list'){
   if(mode==='card'&&day(t)===tr('Hier'))return tr('Hier')
   return df.format(t)
 }
-export const effortNames={minimal:'Minimal',none:tr('Aucun'),low:tr('Faible'),medium:tr('Moyen'),high:tr('Élevé'),xhigh:tr('Très élevé'),max:'Max',ultra:'Ultra',persistent:tr('Persistant'),default:tr('Par défaut')}
+export const effortNames={off:tr('Désactivé'),minimal:'Minimal',none:tr('Aucun'),low:tr('Faible'),medium:tr('Moyen'),high:tr('Élevé'),xhigh:tr('Très élevé'),max:'Max',ultra:'Ultra',persistent:tr('Persistant'),default:tr('Par défaut')}
 export const level=s=>effortNames[s]||s||'Effort'
 export const model=s=>(s||tr('Modèle')).replace(/^claude-([a-z]+)-(\d+)-(\d+)$/i,'$1 $2.$3').replace(/^claude-/i,'')
   .replace(/^baseten\/deepseek-ai\/DeepSeek-V[\d.]+-Flash-(\d+)-Fast$/i,'DeepSeek $1 Fast')

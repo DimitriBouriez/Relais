@@ -49,12 +49,26 @@ export class Term extends EventEmitter {
     this.started=this.changed=Date.now()
     this.state='starting'
     this.dead=false
+    this.clients=new Set()
+    this.screen=''
+    if(launch.dsh){
+      this.proc=this.dsh=launch.dsh
+      const update=()=>{
+        if(this.dead)return
+        this.changed=Date.now()
+        this.screen=this.dsh.screen
+        this.state=this.dsh.info().state
+        this.status()
+      }
+      this.dsh.on('change',update)
+      this.dsh.once('exit',result=>this.finish(result))
+      update()
+      return
+    }
     this.buffer=new headless.Terminal({allowProposedApi:true,cols:110,rows:30,scrollback:1200,
       logLevel:'off',allowWindowManipulation:false})
     this.serializer=new serialize.SerializeAddon()
     this.buffer.loadAddon(this.serializer)
-    this.clients=new Set()
-    this.screen=''
     this.proc=pty.spawn(launch.exe,launch.args,{
       name:'xterm-256color',cols:this.buffer.cols,rows:this.buffer.rows,cwd:options.folder,
       env:{...env,PWD:options.folder},encoding:'utf8',handleFlowControl:false
@@ -70,24 +84,25 @@ export class Term extends EventEmitter {
         if(!this.sampleTimer)this.sampleTimer=setTimeout(()=>this.inspect(),140)
       })
     })
-    this.proc.onExit(({exitCode,signal})=>{
-      this.dead=true
-      this.exitCode=exitCode
-      this.signal=signal
-      clearTimeout(this.sampleTimer)
-      clearTimeout(this.idleTimer)
-      clearTimeout(this.enterTimer)
-      clearTimeout(this.stopTimer)
-      this.broadcast({event:'exit',exitCode,signal})
-      for(const client of this.clients)client.close(1000,'Terminé')
-      this.buffer.dispose()
-      this.emit('end')
-    })
+    this.proc.onExit(result=>this.finish(result))
+  }
+  finish({exitCode,signal}){
+    this.dead=true
+    this.exitCode=exitCode
+    this.signal=signal
+    clearTimeout(this.sampleTimer)
+    clearTimeout(this.idleTimer)
+    clearTimeout(this.enterTimer)
+    clearTimeout(this.stopTimer)
+    this.broadcast({event:'exit',exitCode,signal})
+    for(const client of this.clients)client.close(1000,'Terminé')
+    this.buffer?.dispose()
+    this.emit('end')
   }
   info(){
     return {key:this.key,id:this.ref||this.id,initial:this.id,...this.options,title:this.title,started:this.started,
       at:this.changed,state:this.state,attention:this.attention,source:this.source,linked:!!this.ref,
-      work:this.work??null,since:this.since??null}
+      work:this.work??null,since:this.since??null,...this.dsh?.info()}
   }
   inspect() {
     this.sampleTimer=null
@@ -144,6 +159,7 @@ export class Term extends EventEmitter {
     client.on('close',()=>{this.clients.delete(client);if(this.owner===client)this.owner=null})
   }
   view(client,raw,cols,rows){
+    if(this.dsh)return
     if(!raw) {client.raw=false;if(this.owner===client)this.owner=null;return}
     if(this.owner&&this.owner!==client) {
       this.owner.raw=false
@@ -162,10 +178,15 @@ export class Term extends EventEmitter {
     this.proc.resize(c,r)
   }
   input(data){
+    if(this.dsh)return
     if(!this.dead&&typeof data==='string'&&data.length<=150000)this.proc.write(data)
   }
   keypress(key){
     if(!Object.hasOwn(KEYS,key))throw Error('Touche non reconnue.')
+    if(this.dsh){
+      if(key==='interrupt'||key==='escape')this.dsh.cancel()
+      return
+    }
     const arrow=['up','down','right','left'].includes(key)
     this.input(arrow&&this.buffer.modes.applicationCursorKeysMode?KEYS[key].replace('[','O'):KEYS[key])
   }
@@ -175,6 +196,7 @@ export class Term extends EventEmitter {
     if(typeof input!=='string'||input.length>120000)throw Error('Le texte dépasse 120 000 caractères.')
     const text=strip(input.replace(/\r\n?/g,'\n'))
     if(!text.trim()&&!attached)throw Error('Texte vide.')
+    if(this.dsh)return {text}
     const paste=this.buffer.modes.bracketedPasteMode
     if(attached&&this.state==='waiting')throw Error('Réponds à la question du terminal avant d’envoyer les images.')
     if(attached&&!paste)throw Error('Le terminal n’est pas encore prêt à recevoir une image.')
@@ -184,6 +206,10 @@ export class Term extends EventEmitter {
   }
   message(input,enter=true,attached=false) {
     const {text,paste}=this.checkMessage(input,attached)
+    if(this.dsh){
+      if(!enter)throw Error('Envoi DSH non confirmé.')
+      return this.dsh.prompt(text)
+    }
     const command=!attached&&/^\/[a-z][\w-]*(?:[ \t][^\n]*)?$/i.test(text)
     if(text.trim())this.input(paste&&!command?'\x1b[200~'+(attached?' ':'')+text+'\x1b[201~':text)
     if(!this.ref&&!this.first&&enter&&!command) {
@@ -196,7 +222,11 @@ export class Term extends EventEmitter {
     },Math.min(520,115+Math.ceil(text.length/240)))
   }
   async attachImages(input,files,cfg,enter=true) {
-    this.checkMessage(input,true)
+    const {text}=this.checkMessage(input,true)
+    if(this.dsh){
+      if(!enter)throw Error('Envoi DSH non confirmé.')
+      return this.dsh.prompt(text,files)
+    }
     if(this.inserting)throw Error('Un envoi est déjà en cours.')
     this.inserting=true
     try{
@@ -214,6 +244,7 @@ export class Term extends EventEmitter {
     }finally{this.inserting=false}
   }
   control(action) {
+    if(this.dsh)throw Error('Utilise les réglages de la session DSH ouverte.')
     if(this.state==='waiting')throw Error('Réponds d’abord à la question affichée.')
     const {tool}=this.options
     const cmd=tool==='opencode'?'/models':'/model'
@@ -225,6 +256,7 @@ export class Term extends EventEmitter {
   stop(){
     if(this.dead||this.closing)return
     this.closing=true
+    if(this.dsh)return this.dsh.stop()
     this.proc.kill('SIGHUP')
     this.stopTimer=setTimeout(()=>{if(!this.dead)this.proc.kill('SIGKILL')},3500)
   }

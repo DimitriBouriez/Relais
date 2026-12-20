@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/demo/cover.png" alt="Relais. Close the tab. Keep the terminal. One local inbox for four coding agents." width="100%">
+  <img src="docs/demo/cover.png" alt="Relais. Close the tab. Keep the terminal. One local inbox for five coding agents." width="100%">
 </p>
 
 <p align="center">
@@ -9,7 +9,7 @@
   <a href="README.fr.md">Français</a>
 </p>
 
-**One inbox for Codex, Claude Code, Antigravity and OpenCode.** Search across their histories, pick up a conversation and switch between readable chat and the live terminal.
+**One inbox for Codex, Claude Code, Antigravity, OpenCode and DeepSeek Harness (DSH).** Search across all five histories and pick up a conversation where you left off.
 
 **Keep your setup.** Already signed in through your CLI? Relais uses that same tool on your computer. With a supported local login, you can start chatting without changing providers, editing agent settings or adding another API key.
 
@@ -25,10 +25,10 @@
 ## How it fits into your day
 
 - **Find that conversation.** Press `Ctrl+K` and type a project name. The tool icon travels with each thread
-- **Read in chat.** Select text, copy code or paste a screenshot. When a tool asks a question, use its real terminal, including `Shift+Left` in Codex
+- **Read in chat.** Select text, copy code or paste a screenshot. Open the live terminal for shortcuts like `Shift+Left` in Codex. Answer DSH permission requests directly in chat
 - **Leave work running.** Middle-click a tab to close it. Reopen its terminal from the sidebar or stop it there with a separate confirmation
 - **Switch tools mid-task.** Hand off recent messages as an editable draft. Review it before sending. The original conversation stays where it was
-- **Check usage when you need it.** See supported quotas, local OpenCode estimates and optional Baseten account costs in one place
+- **Check usage when you need it.** See supported quotas, monthly DSH token counts, OpenCode estimates and optional Baseten account costs
 
 ## Get started
 
@@ -73,7 +73,7 @@ The current release runs on Linux desktops. The browser UI and [terminal library
 
 ## What can I resume?
 
-Relais can resume supported saved threads and reconnect to terminals it started. It cannot take over an arbitrary existing shell. Native history formats and menus change, so the chat view can lag or omit terminal-only output. Switch to **Terminal** whenever you need the exact interactive screen.
+Relais can resume supported saved threads and reconnect to terminals it started. It cannot take over an arbitrary existing shell. Native history formats and menus change, so the chat view can lag or omit terminal-only output. Open **Terminal** to see a CLI's interactive screen. [DeepSeek Harness](docs/setup.md#deepseek-harness) uses its ACP connection for live activity, approvals and model selection in chat.
 
 [Contributing](CONTRIBUTING.md) · [MIT license](LICENSE)
 

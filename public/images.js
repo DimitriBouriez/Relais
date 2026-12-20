@@ -2,7 +2,7 @@ import {tr} from './locale.js'
 import {$,h,icon,btn,notify} from './ui.js'
 
 const accepted=new Set(['image/png','image/jpeg','image/webp'])
-export function imageBox({limits,current,showChat}){
+export function imageBox({limits,current,showChat,canAttach}){
   const drafts=new Map()
   const holder=$('#pictures'), picker=$('#pickImages'), attach=$('[data-act=attach]')
   const editor=$('.editor')
@@ -22,7 +22,7 @@ export function imageBox({limits,current,showChat}){
   function draw(){
     const items=get(current())
     holder.hidden=!items.length
-    attach.hidden=false
+    attach.hidden=!canAttach()
     attach.disabled=$('#draft').disabled||items.length>=limits.count
     holder.innerHTML=items.map(({url,file},i)=>{
       const label='Image '+(i+1)
@@ -32,6 +32,7 @@ export function imageBox({limits,current,showChat}){
   }
   function add(files,id=current()){
     if(!id||current()!==id||!files.length)return
+    if(!canAttach())return notify(tr('Cette session DSH n’accepte pas les images.'),true)
     if(busy())return notify(tr('Le champ de saisie n’est pas encore disponible.'),true)
     const previous=get(id)
     if(files.some(f=>!accepted.has(f.type)||!f.size))return notify(tr('Choisis une image PNG, JPEG ou WebP.'),true)
@@ -76,7 +77,7 @@ export function imageBox({limits,current,showChat}){
   document.addEventListener('dragover',e=>{
     if(!hasFiles(e))return
     e.preventDefault()
-    if(current()&&!$('#dialog').open&&!busy())editor.classList.add('dropping')
+    if(current()&&canAttach()&&!$('#dialog').open&&!busy())editor.classList.add('dropping')
   })
   document.addEventListener('dragleave',e=>{if(!e.relatedTarget)editor.classList.remove('dropping')})
   document.addEventListener('drop',e=>{

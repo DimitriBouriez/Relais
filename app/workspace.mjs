@@ -11,9 +11,9 @@ const clean=s=>String(s||'').replace(/[\x00-\x1f\x7f]/g,' ').replace(/\s+/g,' ')
 const norm=s=>clean(s).normalize('NFC').replace(/^(?:\[image (?:jointe|#?\d+)\]\s*)+/i,'[Image jointe] ').trim()
 
 function indexer(cfg) {
-  const {home,desktop,codex,data,cc,agyHome}=cfg
+  const {home,desktop,codex,data,cc,agyHome,dsh}=cfg
   const secondName=cfg.bin.pro?path.basename(cfg.bin.pro):null
-  const worker=new Worker(new URL('./history.mjs',import.meta.url),{env:{},execArgv:[],workerData:{type:'history',home,desktop,codex,data,cc,agyHome,secondName}})
+  const worker=new Worker(new URL('./history.mjs',import.meta.url),{env:{},execArgv:[],workerData:{type:'history',home,desktop,codex,data,cc,agyHome,secondName,dsh}})
   let sequence=0
   const tasks=new Map()
   worker.on('message',({job,result,error})=>{
@@ -278,8 +278,24 @@ export class Workspace {
         t.stop()
         return true
       }
+      case 'dshOptions':
+      case 'dshPermission':
+      case 'dshDecision':{
+        const dsh=this.terms.get(b.key)?.dsh
+        if(!dsh||dsh.closing)throw Error('Le terminal est fermé.')
+        if(b.op==='dshOptions')return dsh.catalog()
+        if(b.op==='dshPermission')return dsh.permission(b.request)
+        dsh.decide(b.request,b.allow)
+        this.log('autorisation',b.allow?'dsh accord unique':'dsh refus')
+        return true
+      }
       case 'model':{
         const t=this.terms.get(b.key)
+        if(t?.dsh){
+          await t.dsh.configure(b.model,b.effort)
+          this.log('modèle','dsh')
+          return true
+        }
         if(!t||t.options.tool!=='opencode')throw Error('Ouvre le sélecteur natif du terminal.')
         const opts=validate({...t.options,confirmFull:t.options.full,model:b.model,effort:b.effort},this.cfg.profiles.opencode,null,this.cfg)
         await switchOpenModel(this.cfg,t.options.folder,t.ref.split(':')[1],opts.model,opts.effort)

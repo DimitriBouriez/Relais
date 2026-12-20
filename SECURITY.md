@@ -23,7 +23,9 @@ The HTTP and WebSocket server binds to IPv4 loopback and checks the host and bro
 
 Relais reads supported local histories. It does not run desktop shortcut commands to index them. Preferences, daily activity logs and temporary files are stored outside the code directory. The server logs operational events, time, local address and user agent. It does not intentionally log prompts, raw terminal content or credentials. A native CLI has its own logging, history and retention rules.
 
-The browser stores interface preferences, tab identifiers and pairing state. Its history can contain thread identifiers and titles. Images are written as private temporary files for the terminal. Normal terminal shutdown removes those copies. A crash can leave files behind. The tool or its provider may keep its own copy.
+The browser stores interface preferences, tab identifiers and pairing state. Its history can contain thread identifiers and titles. Terminal image pastes use private temporary files. DSH image prompts go directly to the ACP process. Normal terminal shutdown removes those copies. A crash can leave files behind. The tool or its provider may keep its own copy.
+
+DeepSeek Harness uses a separate local ACP process per active conversation. Only the current request can be approved once or denied from Relais. DSH's existing permissions may already allow operations without a prompt. Relais passes a process-local setting to disable the [additional DeepSeek session log upload](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/session/session-log-deepseek/README.md). This does not disable provider requests, DSH storage or logging in other processes. Reopening a thread with uploads enabled may send previously recorded events.
 
 The main interface uses local assets. CLI startup, model discovery, usage queries and messages may involve network access. The optional billing integration is disabled until a private executable is configured. Its output goes to the local server, which uses it for the provider's billing endpoint. Never commit that executable or its output.
 

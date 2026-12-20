@@ -6,7 +6,7 @@
 
 Utilisez une session graphique Linux sans privilèges administrateur. Prévoyez Git, Node.js 22.13 ou supérieur avec SQLite intégré, npm, un navigateur récent et `gio` ou `xdg-open`. Si le module de terminal doit être compilé, il peut aussi falloir Python 3, make, un compilateur C++ et les en-têtes de votre version de Node.
 
-Ouvrez d’abord l’outil de votre choix dans un dossier de confiance pour vérifier votre connexion. Relais cherche `codex`, `claude`, `agy` et `opencode` dans le `PATH`. Un seul suffit. Relais ne transmet qu’une sélection de variables d’environnement aux outils. Si votre connexion dépend uniquement d’une clé exportée dans le terminal, utilisez le stockage d’identifiants prévu par l’outil.
+Ouvrez d’abord l’outil de votre choix dans un dossier de confiance pour vérifier votre connexion. Relais cherche `codex`, `claude`, `agy`, `opencode` et `dsh` dans le `PATH`. Un seul suffit. Relais ne transmet qu’une sélection de variables d’environnement aux outils. Si votre connexion dépend uniquement d’une clé exportée dans le terminal, utilisez le stockage d’identifiants prévu par l’outil.
 
 ```sh
 git clone https://github.com/DimitriBouriez/relais.git
@@ -29,6 +29,20 @@ Le clic sur la molette ferme un onglet. Le terminal reste dans **Terminaux actif
 
 Le fil HTML suit les messages enregistrés. L’indicateur de travail interprète le contenu de l’écran. Ouvrez **Terminal** pour vérifier l’état réel ou répondre à une question. Vous pouvez coller ou joindre jusqu’à quatre images PNG, JPEG ou WebP, dans la limite de 16 Mio au total et selon l’outil. Le passage de relais prépare un extrait des dix derniers messages au maximum, limité à 28 000 caractères. Vérifiez le texte, le dossier et la destination avant l’envoi.
 
+## DeepSeek Harness
+
+Installez [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) séparément et connectez-vous avec son gestionnaire d’identifiants. Relais reconnaît l’exécutable npm de `@deepseek-ai/dsh`. D’autres programmes portent aussi le nom `dsh`. Pour utiliser un lanceur personnalisé de confiance, indiquez son chemin absolu dans `RELAIS_DSH_BIN`. Utilisez une version de Node.js prise en charge par DSH. La lecture des journaux v4 compressés exige [la prise en charge native de Zstandard](https://nodejs.org/api/zlib.html#zlibzstddecompresssyncbuffer-options) dans Relais (à partir de Node.js 22.15 sur la branche 22.x).
+
+Sélectionnez **DSH** dans **Nouvelle discussion** ou reprenez un fil enregistré dans son dossier d’origine. Relais démarre un [processus ACP](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/acp/acp/README.md) local par fil actif. DSH peut initialiser son profil ACP au premier lancement. Aucun serveur web DSH supplémentaire n’est nécessaire.
+
+- Choisissez le modèle et l’effort une fois le fil ouvert. DSH fournit les choix possibles. Relais corrige au démarrage l’ancien identifiant Flash du profil ACP standard de la version 0.3.0-rc.4
+- **Activité DSH** affiche les réponses et le nom des outils utilisés pendant la session. **Interrompre** arrête la demande en cours et laisse la conversation ouverte
+- Quand DSH demande une autorisation, vérifiez l’action puis choisissez **Refuser** ou **Autoriser une fois**. Les règles de DSH déterminent les actions soumises à validation. Relais ne propose pas son option de droits étendus pour DSH
+- Collez des images si la session annonce cette capacité. Le modèle sélectionné doit aussi les accepter
+- **Usages** additionne les jetons déclarés par les journaux locaux des sessions principales pour le mois UTC en cours. Les journaux manquants sont exclus. Le total peut différer de votre facture
+
+Relais demande à DSH de désactiver [l’envoi supplémentaire du journal de session](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/session/session-log-deepseek/README.md) pour ce processus. DSH transmet toujours les messages, le contexte et les pièces jointes au fournisseur. Une reprise avec l’envoi des journaux activé peut transmettre des événements antérieurs. Vérifiez vos réglages DSH avant de reprendre un fil hors de Relais.
+
 ## Stockage local
 
 | Données | Emplacement par défaut |
@@ -37,6 +51,7 @@ Le fil HTML suit les messages enregistrés. L’indicateur de travail interprèt
 | Claude Code | `$CLAUDE_CONFIG_DIR` ou `$HOME/.claude` avec les échanges des projets |
 | Antigravity | `$HOME/.gemini/antigravity-cli` avec les résumés et transcriptions compatibles |
 | OpenCode | `opencode/opencode.db` sous `$XDG_DATA_HOME` ou `$HOME/.local/share` |
+| DeepSeek Harness | Journaux v4 dans `$DSH_HOME/sessions` ou `$HOME/.dsh/sessions` |
 | Épingles, titres personnalisés et liens entre les fils | `choix.json` sous `$XDG_STATE_HOME/relais-web` ou `$HOME/.local/state/relais-web` |
 | Journaux de fonctionnement | Fichiers quotidiens dans le dossier `logs` du répertoire d’état |
 | Socket du lanceur, liens temporaires et pièces jointes | `$XDG_RUNTIME_DIR/relais-web` ou `$HOME/.cache/relais-web` |
@@ -59,6 +74,8 @@ Définissez ces variables dans votre environnement ou un service utilisateur pri
 | `RELAIS_AGY_SECOND_HOME` et `RELAIS_AGY_SECOND_BIN` | Répertoire personnel distinct et exécutable de confiance du second profil Antigravity. Les deux sont nécessaires |
 | `RELAIS_AGY_SECOND_LABEL` | Libellé du second profil |
 | `RELAIS_AGY_SECOND_IMAGES` | Dossier existant accessible au second profil pour les pièces jointes |
+| `DSH_HOME` | Dossier de données utilisé pour l’historique et le processus DSH |
+| `RELAIS_DSH_BIN` | Lanceur facultatif de confiance pour DeepSeek Harness avec prise en charge d’ACP |
 | `RELAIS_USAGE_DIR` | Dossier déjà approuvé dans Claude Code pour les usages. Par défaut, `$HOME/Documents` |
 | `RELAIS_BILLING_HELPER` | Exécutable privé pour la facturation Baseten facultative |
 | `RELAIS_ALLOW_EXTENDED` | Laissez cette variable absente pour les réglages habituels. La valeur `1` permet de choisir des droits étendus au lancement, ce qui peut désactiver des protections |

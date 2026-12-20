@@ -106,6 +106,14 @@ export function fixture() {
     agyLabel:'studio@example.com',secondLabel:'personal@example.org',agyHome:path.join(home,'second')}
   return {cfg,ids,folders,directory,remove(){fs.rmSync(home,{force:true,recursive:true})}}
 }
+export function withDsh(f){
+  const target=path.join(f.cfg.home,'bin','dsh.mjs')
+  fs.copyFileSync(fileURLToPath(new URL('./fake-dsh.mjs',import.meta.url)),target)
+  fs.chmodSync(target,0o700)
+  f.cfg.bin.dsh=target
+  f.cfg.dsh=path.join(f.cfg.home,'harness')
+  return f
+}
 // Rejouer une sortie dans le terminal de démonstration sans saisir de demande.
 export async function display(term,text){
   await new Promise(resolve=>term.buffer.write('\x1b[2J\x1b[H'+text.replace(/\n/g,'\r\n'),resolve))

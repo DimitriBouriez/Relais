@@ -142,6 +142,8 @@ main{min-width:0;min-height:0;display:flex;flex-direction:column}
 .badge{--tone:#446fe1;--bg:#eaf1ff;display:inline-flex;justify-content:center;align-items:center;flex-shrink:0;border-radius:10px;width:36px;height:36px;vertical-align:middle;background:var(--bg);color:var(--tone)}
 .badge.cc{--tone:#cc603c;--bg:#fff0e8}
 .badge.terminal,.badge.opencode{--tone:#454754;--bg:#edeef2}
+.badge.dsh{--tone:#6247ce;--bg:#f1edff}
+.badge.dsh>svg{border-radius:6px;background:linear-gradient(145deg,#9176f7,#5039ca);color:white}
 .badge.agy{--bg:#eff4fb}
 .badge.codex>svg{border-radius:6px;background:linear-gradient(145deg,#719cff,#365de2);color:white}
 .badge:not(.codex)>svg{width:23px}
@@ -246,6 +248,13 @@ main{min-width:0;min-height:0;display:flex;flex-direction:column}
 #promptDock:before{content:"";position:absolute;inset:-18px 0 auto;height:19px;background:linear-gradient(transparent,var(--surface));pointer-events:none}
 #actionHint{padding:9px 14px;font-size:13px;background:var(--sand);color:var(--warning);border-radius:12px;margin-bottom:10px}
 #actionHint .textBtn{color:inherit;text-decoration:underline;text-underline-offset:2px;margin-left:4px}
+#permission{padding:10px 14px;font-size:13px;border-radius:12px;background:var(--sand);color:var(--warning);margin-bottom:8px;overflow-wrap:anywhere}
+#permission pre{background:var(--surface);color:var(--ink);white-space:pre-wrap;overflow:auto;max-height:20dvh;padding:10px;margin:9px 0;border-radius:8px;tab-size:2;font:12px/1.5 Mono,monospace}
+#permission>div{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:8px}
+#permission button{padding:8px 12px;min-height:36px;font-size:13px}
+#interaction.dsh #plainScreen{white-space:pre-wrap;overflow-wrap:anywhere}
+#promptDock:has(#permission:not([hidden])){overflow:auto}
+#permission:not([hidden])~#compose #activity{display:none}
 #activity{display:flex;align-items:center;gap:9px;min-height:37px;padding:3px 6px 3px 13px;margin:0 0 8px;color:var(--accent);background:var(--pale);border-radius:12px;font-size:13px;font-weight:590}
 #activityMark{display:flex;flex:none;align-items:center;justify-content:center;width:18px}
 #activity[data-mode=starting] #activityMark .i{animation:spin 1.4s linear infinite}
@@ -402,7 +411,8 @@ main{min-width:0;min-height:0;display:flex;flex-direction:column}
 .formBody input:not([type=checkbox]),.formBody select{height:40px}
 .formBody textarea{resize:vertical;line-height:1.5;min-height:120px;max-height:40dvh}
 .formBody [type=checkbox]{accent-color:var(--accent);width:16px;height:16px}
-.agentChoices{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+#dialog:has(.agentChoices){width:min(590px,calc(100vw - 24px))}
+.agentChoices{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
 .agentChoices button{border:1px solid var(--outline);flex-direction:column;border-radius:10px;min-height:79px;font-size:12px;font-weight:535;gap:7px}
 .agentChoices .badge{height:31px;width:31px;border-radius:8px}
 .agentChoices button:hover{background:var(--hover)}
@@ -580,6 +590,12 @@ main{min-width:0;min-height:0;display:flex;flex-direction:column}
 }
 @media(max-width:380px){.agentChoices{grid-template-columns:repeat(2,1fr)}.agentChoices button{flex-direction:row;font-size:12px;min-height:48px}.hotkey{font-size:10px}.setting{padding:5px}.keys button{min-width:30px;padding:3px 7px}.setting.modelPick{max-width:33vw}.send.resumeBtn svg{display:none}.screenTop .textBtn .i{display:none}}
 @media(max-height:730px){#promptDock{overflow:auto;overscroll-behavior:contain}#promptDock:before{display:none}#chat:has(#interaction:not([hidden])) .toEnd{display:none}}
+@media(max-width:445px){
+  .agentChoices{grid-template-columns:repeat(6,minmax(0,1fr))}
+  .agentChoices button{grid-column:span 2;flex-direction:column;min-height:64px;font-size:11px}
+  .agentChoices button:nth-last-child(-n+2){grid-column:span 3;flex-direction:row;min-height:46px}
+  #permission{width:calc(100% - 18px);padding:10px}
+}
 @media(max-height:650px){.brand{min-height:57px;height:57px}.identity{padding:9px 3px}.editor #draft{min-height:37px}.under{min-height:15px}.formBody{gap:13px}#plainScreen{max-height:24dvh}}
 @media(max-height:490px){.top{height:39px}#threadBar{padding-top:5px;padding-bottom:5px}.threadTitle small{display:none}.editor #draft{min-height:32px;max-height:19dvh}#promptDock{padding:3px 0}#term .keys{max-height:62px}#plainScreen{max-height:22dvh}#interaction{margin-bottom:4px}#promptDock:focus-within #plainScreen{max-height:19dvh}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important;scroll-behavior:auto!important}}

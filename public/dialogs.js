@@ -95,7 +95,7 @@ export function usageDialog(api,{profiles,billing}){
     (tools.length?'<h3>'+tr('Quotas restants')+' <small>'+icon('rotate-cw',12)+' '+tr('Remise à zéro en heure locale')+'</small></h3>':'')+'<div class="quotaGrid">'+tools.map(k=>
       '<section class="quotaCard" data-source="'+k+'"><h4>'+badge(k==='pro'?'agy':k,'mini')+labels[k]+'<span></span></h4>'+
       (k==='agy'||k==='pro'?'<p class="quotaAccount"></p>':'')+'<div class="quotaContent"></div></section>'
-    ).join('')+'</div><div id="otherProviders"></div></div>'
+    ).join('')+'</div><div id="otherProviders"></div><div id="dshUsage"></div></div>'
   const root=dialog.querySelector('.usageBody'),refresh=dialog.querySelector('#refreshUsage')
   const render=(key,result)=>{
     if(!root.isConnected||!dialog.open)return
@@ -104,6 +104,11 @@ export function usageDialog(api,{profiles,billing}){
       $('#billTime').innerHTML=checked(result)
       $('#billResult').innerHTML=bill(result)
       if(expanded&&$('#billResult details'))$('#billResult details').open=true
+    }else if(key==='dsh'){
+      const count=result?.data?.tokens
+      $('#dshUsage').innerHTML='<h3>'+badge('dsh','mini')+'DeepSeek Harness <small>'+usageMonth.format(Date.now())+' UTC</small></h3>'+
+        (count!=null?'<b>'+count.toLocaleString(locale)+' '+tr('jetons dans les journaux locaux')+'</b>':'')+
+        (result?.error==='partial'?' '+tr('Relevé incomplet.'):usageNotice(result))
     }else if(key==='opencode'){
       if(!billing&&result)root.querySelector('.bill').hidden=!result.data?.providers.some(p=>p.id==='baseten')
       $('#localCosts').innerHTML=localCosts(result)
@@ -124,6 +129,7 @@ export function usageDialog(api,{profiles,billing}){
     refresh.classList.add('spin')
     const sources=[...tools]
     if(profiles.opencode.installed)sources.push('opencode')
+    if(profiles.dsh?.installed)sources.push('dsh')
     if(billing)sources.push('baseten')
     await Promise.all(sources.map(async source=>{
       if(!force)render(source)
@@ -212,7 +218,8 @@ export function otherName(row,action) {
 }
 export function launchDialog({cfg,rows,row,source,messages,api,onStart,onModel,onlyModel=false,defaultFolder}) {
   const resume=!!row
-  let tool=row?.tool||(source?.tool==='codex'?'agy':'codex')
+  const preferred=source?.tool==='codex'?'agy':'codex'
+  let tool=row?.tool||(cfg.profiles[preferred]?.installed?preferred:engines.find(k=>cfg.profiles[k]?.installed&&k!==source?.tool)||source?.tool||preferred)
   if(!cfg.profiles[tool]?.installed)tool=engines.find(k=>cfg.profiles[k].installed)||'codex'
   const folder=defaultFolder||row?.folder||source?.folder||cfg.home
   const heading=onlyModel?tr('Modèle et effort'):resume?tr('Reprendre la discussion'):source?tr('Passer le relais'):tr('Nouvelle discussion')
@@ -220,7 +227,7 @@ export function launchDialog({cfg,rows,row,source,messages,api,onStart,onModel,o
   const accounts=cfg.profiles.agy?.accounts||{}
   const body=(resume?'<div class="contextLine">'+badge(tool)+'<div><b>'+h(row.title)+'</b><small>'+h(label(row))+'</small></div></div>':
     '<fieldset><legend>'+(source?tr('Outil de destination'):tr('Outil'))+'</legend><div class="agentChoices">'+engines.map(id=>
-      '<button type="button" data-choice="'+id+'" '+(!cfg.profiles[id]?.installed?'disabled':'')+'>'+badge(id)+'<span>'+names[id]+'</span></button>').join('')+'</div></fieldset>'+
+      '<button type="button" data-choice="'+id+'" '+(id==='dsh'?'title="DeepSeek Harness (DSH)" ':'')+(!cfg.profiles[id]?.installed?'disabled':'')+'>'+badge(id)+'<span>'+names[id]+'</span></button>').join('')+'</div></fieldset>'+
     '<label id="proRow" hidden>'+tr('Compte Antigravity')+'<select name="pro"><option value="">'+h(accounts.agy||tr('Profil principal'))+'</option><option value="pro">'+h(accounts.pro||tr('Profil 2'))+'</option></select></label>'+
     '<label>'+tr('Nom du fil')+' <span class="optional">'+tr('facultatif')+'</span><input name="name" maxlength="100" placeholder="'+tr('Nom automatique')+'" value="'+h(title.slice(0,100))+'"></label>')+
     (!onlyModel?'<label>'+tr('Dossier de travail')+'<input required name="folder" list="folders" autocomplete="off" spellcheck="false" value="'+h(folder)+'"></label>'+
@@ -242,7 +249,7 @@ export function launchDialog({cfg,rows,row,source,messages,api,onStart,onModel,o
       await onModel(selected||row.model,effort)
       return
     }
-    const full=data.get('rights')==='full'
+    const full=tool!=='dsh'&&data.get('rights')==='full'
     const dir=data.get('folder').trim().replace(/^~(?=\/|$)/,cfg.home)
     const result=await api({op:'start',tool,id:row?.id,folder:dir,model:selected,effort,pro:row?!!row.pro:tool==='agy'&&!!data.get('pro'),
       full,confirmFull:full,title:data.get('name')||'',source:source?.id})
@@ -301,11 +308,18 @@ export function launchDialog({cfg,rows,row,source,messages,api,onStart,onModel,o
     if($('#proRow'))$('#proRow').hidden=!(tool==='agy'&&cfg.profiles.agy.pro)
     inputs.model.innerHTML=''
     inputs.effort.innerHTML=''
-    choices()
+    const acp=tool==='dsh'
+    form.querySelector('.fields').hidden=acp
+    if(inputs.rights)inputs.rights.closest('label').hidden=acp
+    if(acp){
+      $('#ownModel').hidden=true
+      inputs.customModel.required=false
+      if(inputs.folder)inputs.folder.readOnly=!!row
+    }else choices()
     permissions()
     const tag=++request
     const note=$('#nativeNote')
-    note.textContent=tool==='opencode'?tr('La variante d’effort dépend du fournisseur.'):tool==='agy'?tr('Le niveau disponible dépend du modèle.'):''
+    note.textContent=acp?tr('DeepSeek Harness proposera ses modèles et niveaux d’effort après l’ouverture du fil.'):tool==='opencode'?tr('La variante d’effort dépend du fournisseur.'):tool==='agy'?tr('Le niveau disponible dépend du modèle.'):''
     if(['opencode','agy'].includes(tool)&&!pro()){
       api({op:'models',tool}).then(extra=>{
         if(tag===request&&form.isConnected)choices(extra)
@@ -322,6 +336,14 @@ export function launchDialog({cfg,rows,row,source,messages,api,onStart,onModel,o
   inputs.rights?.addEventListener('change',permissions)
   switchTool()
   if(!resume&&!matchMedia('(max-width:680px)').matches)form.querySelector('[name=name]')?.focus()
+}
+export function harnessSettings(settings,apply){
+  const field=(title,key,items)=>items.length?'<label>'+h(title)+'<select name="'+key+'">'+items.map(o=>
+    '<option value="'+h(o.id)+'" '+(settings[key]===o.id?'selected':'')+'>'+h(key==='effort'?effortNames[o.id]||o.label:o.label)+'</option>'
+  ).join('')+'</select></label>':''
+  const fields=field(tr('Modèle'),'model',settings.models)+field(tr('Effort de raisonnement'),'effort',settings.efforts)
+  if(!fields)throw Error(tr('Aucun réglage proposé par DSH.'))
+  modal('DeepSeek Harness',fields,tr('Appliquer'),data=>apply(data.get('model')||'',data.get('effort')||''))
 }
 export function controlsModal(row,onControl,onStop,onOpenModel) {
   const title=label(row)+' '+tr('· Réglages')

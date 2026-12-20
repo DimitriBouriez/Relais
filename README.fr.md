@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/demo/cover.fr.png" alt="Relais. Fermez l’onglet. Gardez le terminal. Quatre outils, un seul historique local." width="100%">
+  <img src="docs/demo/cover.fr.png" alt="Relais. Fermez l’onglet. Gardez le terminal. Cinq outils, un seul historique local." width="100%">
 </p>
 
 <p align="center">
@@ -9,7 +9,7 @@
   <a href="README.md">English</a>
 </p>
 
-**Relais réunit Codex, Claude Code, Antigravity et OpenCode dans une seule fenêtre du navigateur.** Retrouvez un échange, reprenez le fil et passez du texte au terminal en un clic.
+**Relais réunit Codex, Claude Code, Antigravity, OpenCode et DeepSeek Harness (DSH) dans une seule fenêtre.** Cherchez dans les cinq historiques et reprenez chaque échange là où vous l’aviez laissé.
 
 **Gardez votre configuration.** Vous êtes déjà connecté dans le terminal ? Relais utilise le même outil sur votre ordinateur. Avec une connexion locale compatible, vous pouvez discuter sans changer de fournisseur, modifier les réglages de l’agent ou ajouter une clé d’API.
 
@@ -25,14 +25,14 @@
 ## Au quotidien
 
 - **Retrouver un échange.** Tapez le nom du projet dans `Ctrl+K`. L’icône du fil indique avec quel outil vous aviez commencé
-- **Lire et répondre.** Sélectionnez une phrase, copiez un bloc de code ou collez une capture. Si une question exige le clavier du terminal, ouvrez-le directement, y compris pour `Maj + flèche gauche` dans Codex
+- **Lire et répondre.** Sélectionnez une phrase, copiez un bloc de code ou collez une capture. Ouvrez le terminal pour les raccourcis comme `Maj + flèche gauche` dans Codex. Répondez aux demandes d’autorisation de DSH directement dans le fil
 - **Faire de la place.** Un clic sur la molette ferme l’onglet. Le terminal reste accessible dans le volet gauche. Son arrêt demande une confirmation distincte
 - **Passer le relais.** Préparez un brouillon à partir des derniers échanges. Relisez-le avant de l’envoyer à un autre outil. Le fil d’origine reste disponible
-- **Suivre les usages.** Consultez à la demande les quotas disponibles, les estimations locales d’OpenCode et, en option, les coûts du compte Baseten
+- **Suivre les usages.** Consultez à la demande les quotas disponibles, les jetons du mois pour DSH, les estimations d’OpenCode et, si vous avez activé cette option, les coûts du compte Baseten
 
 ## Installation
 
-Il faut une session graphique Linux classique, Git, Node.js 22.13 ou supérieur et npm. Installez au moins un des quatre outils en ligne de commande et connectez-vous à celui-ci avant de commencer.
+Il faut une session graphique Linux classique, Git, Node.js 22.13 ou supérieur et npm. Installez au moins un des cinq outils en ligne de commande et connectez-vous à celui-ci avant de commencer.
 
 ```sh
 git clone https://github.com/DimitriBouriez/relais.git
@@ -73,7 +73,7 @@ La version actuelle fonctionne sur les postes Linux. L’interface web et la [bi
 
 ## Quels fils peut-on reprendre ?
 
-Relais reprend les fils enregistrés compatibles et retrouve les terminaux qu’il a lancés. Il ne prend pas le contrôle d’un terminal déjà ouvert ailleurs. Les formats d’historique évoluent. Certains messages peuvent arriver en décalé dans le fil ou n’apparaître que dans le terminal. Le bouton **Terminal** donne accès à l’écran interactif complet.
+Relais reprend les fils enregistrés compatibles et retrouve les terminaux qu’il a lancés. Il ne prend pas le contrôle d’un terminal déjà ouvert ailleurs. Les formats d’historique évoluent. Certains messages peuvent arriver en décalé dans le fil ou n’apparaître que dans le terminal. Le bouton **Terminal** donne accès à l’écran interactif. Avec [DeepSeek Harness](docs/setup.fr.md#deepseek-harness), la connexion ACP permet de suivre le travail, de répondre aux demandes d’autorisation et de choisir le modèle dans le fil.
 
 [Contribuer](CONTRIBUTING.md) · [Licence MIT](LICENSE)
 

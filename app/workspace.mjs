@@ -205,6 +205,20 @@ export class Workspace {
     try{
       const history=new Set(this.rows.keys())
       const launch=await prepare(opts,row,this.cfg)
+      if(launch.dsh){
+        // DSH pins permissions in the session. Verify them before accepting any prompt.
+        try{
+          if(this.current)await this.current
+          await this.refresh(true)
+          const saved=this.rows.get('dsh:'+launch.native)
+          if(launch.dsh.dead||saved?.dshMode!==opts.dshMode||saved.folder!==opts.folder)
+            throw Error('Impossible de confirmer les droits du fil DSH. Vérifie son profil et actualise la liste.')
+        }catch(error){
+          launch.dsh.stop()
+          this.log('lancement','dsh vérification des droits impossible')
+          throw error
+        }
+      }
       const title=clean(body.title).slice(0,100)||this.meta.titles[id]||row?.title||''
       const term=new Term({launch,options:opts,env:this.cfg.env,id,title,source:source||this.meta.sources[id],previous:history})
       this.terms.set(term.key,term)
@@ -218,7 +232,7 @@ export class Workspace {
         this.refreshTime=0
         this.log('sortie',term.options.tool+' '+term.exitCode)
       })
-      this.log('lancement',opts.tool+(opts.pro?' pro':'')+(opts.full?' permissions étendues':' standard')+(id?' reprise':' nouveau'))
+      this.log('lancement',opts.tool+(opts.pro?' pro':'')+(opts.full?' permissions étendues':opts.dshMode==='read-only'?' lecture seule':' standard')+(id?' reprise':' nouveau'))
       this.refreshTime=0
       return term.info()
     }finally{this.starting.delete(reservation)}

@@ -20,9 +20,10 @@ const config=()=>({configOptions:[
 const update=update=>send({method:'session/update',params:{sessionId,update}})
 const record=(type,data)=>fs.appendFileSync(log,JSON.stringify({type,seq:++seq,time:Date.now(),data})+'\n')
 function answer(text){
-  record('assistant/message',{message:{role:'assistant',content:[{type:'reasoning',text:'not for display'},{type:'text',text}]},usage:{totalTokens:42}})
+  const messageId=randomUUID()
+  record('assistant/message',{message:{id:messageId,role:'assistant',content:[{type:'reasoning',text:'not for display'},{type:'text',text}]},usage:{totalTokens:42}})
   record('turn/end',{reason:{kind:'completed'}})
-  update({sessionUpdate:'agent_message_chunk',content:{type:'text',text}})
+  update({sessionUpdate:'agent_message_chunk',messageId,content:{type:'text',text}})
   result(prompt,{stopReason:'end_turn'})
   prompt=null
 }
@@ -38,6 +39,10 @@ for await(const line of createInterface({input:process.stdin})){
     else if(method==='session/new'){
       fs.mkdirSync(dirname(log),{recursive:true})
       fs.writeFileSync(log,JSON.stringify({type:'session',version:4,id:sessionId,cwd:params.cwd,createdAt:Date.now(),delegationDepth:0})+'\n')
+      const mode=process.env.DSH_PERMISSION_MODE||'workspace-write'
+      record('permission/preset',{preset:mode})
+      record('sandbox/mode',{mode})
+      record('approval/policy',{policy:mode==='danger-full-access'?'never':'ask'})
       result(id,{sessionId,...config()})
     }else if(!fs.existsSync(log)||fs.existsSync(join(root,'in-use')))error(id)
     else{

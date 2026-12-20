@@ -37,7 +37,9 @@ Sélectionnez **DSH** dans **Nouvelle discussion** ou reprenez un fil enregistr�
 
 - Choisissez le modèle et l’effort une fois le fil ouvert. DSH fournit les choix possibles. Relais corrige au démarrage l’ancien identifiant Flash du profil ACP standard de la version 0.3.0-rc.4
 - **Activité DSH** affiche les réponses et le nom des outils utilisés pendant la session. **Interrompre** arrête la demande en cours et laisse la conversation ouverte
-- Quand DSH demande une autorisation, vérifiez l’action puis choisissez **Refuser** ou **Autoriser une fois**. Les règles de DSH déterminent les actions soumises à validation. Relais ne propose pas son option de droits étendus pour DSH
+- Dans **Droits au lancement**, Relais propose par défaut **Écriture dans le dossier de travail**. Choisissez **Lecture seule** pour une relecture. Quand DSH demande une autorisation, vérifiez l’action puis choisissez **Refuser** ou **Autoriser une fois**
+- Si vous avez activé `RELAIS_ALLOW_EXTENDED=1`, **Autorisations étendues** permet à DSH d’agir hors du dossier de travail avec les droits de votre compte. DSH applique son [mode danger-full-access](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/interaction/permission-presets/README.md) et refuse les actions qui exigent encore une confirmation
+- DSH enregistre les droits avec le fil. Relais demande de confirmer à nouveau les droits étendus à la reprise. Pour continuer avec d’autres droits, choisissez **Passer le relais**, sélectionnez DSH et relisez le brouillon dans un nouveau fil
 - Collez des images si la session annonce cette capacité. Le modèle sélectionné doit aussi les accepter
 - **Usages** additionne les jetons déclarés par les journaux locaux des sessions principales pour le mois UTC en cours. Les journaux manquants sont exclus. Le total peut différer de votre facture
 

@@ -27,6 +27,8 @@ The browser stores interface preferences, tab identifiers and pairing state. Its
 
 DeepSeek Harness uses a separate local ACP process per active conversation. Only the current request can be approved once or denied from Relais. DSH's existing permissions may already allow operations without a prompt. Relais passes a process-local setting to disable the [additional DeepSeek session log upload](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/session/session-log-deepseek/README.md). This does not disable provider requests, DSH storage or logging in other processes. Reopening a thread with uploads enabled may send previously recorded events.
 
+DSH stores permissions in its native history. Extended permissions allow actions outside the project with your operating system account's privileges. Relais checks the recorded mode before accepting a prompt and requires explicit confirmation to reopen an extended session. Other DSH clients may resume that session with its saved permissions. Review the mode before continuing elsewhere.
+
 The main interface uses local assets. CLI startup, model discovery, usage queries and messages may involve network access. The optional billing integration is disabled until a private executable is configured. Its output goes to the local server, which uses it for the provider's billing endpoint. Never commit that executable or its output.
 
 ## If you lose control of a session

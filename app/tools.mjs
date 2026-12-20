@@ -115,8 +115,12 @@ export function validate(options,profile,original,config) {
   if(!tools.includes(tool)||!profile?.installed||original&&original.tool!==tool)throw Error('Outil indisponible.')
   if(pro&&(!profile.pro||tool!=='agy')||original&&!!original.pro!==pro)throw Error('Ce profil ne correspond pas au fil.')
   if(typeof full!=='boolean'||typeof pro!=='boolean')throw Error('Profil invalide.')
-  if(tool==='dsh'&&(full||model||effort))throw Error('Utilise les réglages de la session DSH ouverte.')
+  if(tool==='dsh'&&(model||effort))throw Error('Utilise les réglages de la session DSH ouverte.')
   if(full&&(!config.allowExtended||options.confirmFull!==true))throw Error('Les droits étendus doivent être activés et confirmés.')
+  const readOnly=options.readOnly??false
+  if(typeof readOnly!=='boolean'||readOnly&&(tool!=='dsh'||full))throw Error('Profil invalide.')
+  const dshMode=full?'danger-full-access':readOnly?'read-only':'workspace-write'
+  if(tool==='dsh'&&original?.dshMode&&original.dshMode!==dshMode)throw Error('DSH conserve les droits de ce fil. Actualise la liste avant de le reprendre.')
   if(original?.unavailable)throw Error('Historique introuvable pour ce raccourci.')
   if(typeof model!=='string'||(model&&!safeModel.test(model)))throw Error('Identifiant de modèle invalide.')
   if(tool==='opencode'&&model&&!/^[^/]+\/[^/].*/.test(model))throw Error('Choisis un modèle avec son fournisseur.')
@@ -128,7 +132,7 @@ export function validate(options,profile,original,config) {
   const absolute=fs.realpathSync(folder)
   const home=fs.realpathSync(config.home)
   if(absolute!==home&&!absolute.startsWith(home+path.sep))throw Error('Choisis un dossier de ton compte Linux.')
-  return {tool,model,effort,folder:absolute,full,pro}
+  return {tool,model,effort,folder:absolute,full,pro,...(tool==='dsh'?{dshMode}:{})}
 }
 export function launchArgs(opts,native,isNew=false) {
   const {tool,model,effort,full}=opts
@@ -167,7 +171,7 @@ export async function prepare(options,row,config) {
   let native=row?.id.split(':')[1]||null
   const {tool,folder,effort,model}=options
   if(tool==='dsh'){
-    const dsh=await openDsh(config,folder,native)
+    const dsh=await openDsh(config,folder,native,options.dshMode)
     return {dsh,native:dsh.id}
   }
   if(tool==='cc'&&!native)native=randomUUID()

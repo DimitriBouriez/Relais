@@ -235,7 +235,7 @@ export function launchDialog({cfg,rows,row,source,messages,api,onStart,onModel,o
     '<div class="fields"><label>'+tr('Modèle')+'<select name="model" id="model"></select></label><label>Effort<select name="effort" id="effort"></select></label></div>'+
     '<label id="ownModel" hidden>'+tr('Identifiant du modèle')+'<input name="customModel" spellcheck="false" autocomplete="off" maxlength="150"></label>'+
     '<p class="note" id="nativeNote"></p>'+
-    (!onlyModel&&cfg.allowExtended?'<label>'+tr('Droits au lancement')+'<select name="rights"><option value="normal">'+tr('Réglages habituels de l’outil')+'</option><option value="full">'+tr('Autorisations étendues')+'</option></select></label>'+
+    (!onlyModel&&(cfg.allowExtended||cfg.profiles.dsh?.installed)?'<label id="accessRow">'+tr('Droits au lancement')+'<select name="rights" required></select></label>'+
       '<div class="warning" id="permissions" hidden>'+icon('shield-alert',19)+'<div id="rightText"></div></div>':'')+
     (source?'<div class="handoff"><label>'+tr('Contexte à transmettre')+' <span class="optional">'+tr('modifiable')+'</span><textarea rows="7" name="context" maxlength="110000"></textarea></label><p class="note">'+tr('Extrait des derniers échanges. Retire les éléments confidentiels. Tu pourras encore modifier ce brouillon avant l’envoi. Le fil d’origine restera accessible.')+'</p></div>':'')
   let form=modal(heading,body,onlyModel?tr('Appliquer'):resume?tr('Reprendre'):source?tr('Préparer le relais'):tr('Ouvrir'),async data=>{
@@ -249,10 +249,11 @@ export function launchDialog({cfg,rows,row,source,messages,api,onStart,onModel,o
       await onModel(selected||row.model,effort)
       return
     }
-    const full=tool!=='dsh'&&data.get('rights')==='full'
+    const full=data.get('rights')==='full'
+    const readOnly=tool==='dsh'&&inputs.rights?.value==='read'
     const dir=data.get('folder').trim().replace(/^~(?=\/|$)/,cfg.home)
     const result=await api({op:'start',tool,id:row?.id,folder:dir,model:selected,effort,pro:row?!!row.pro:tool==='agy'&&!!data.get('pro'),
-      full,confirmFull:full,title:data.get('name')||'',source:source?.id})
+      full,confirmFull:full,readOnly,title:data.get('name')||'',source:source?.id})
     await onStart(result,source?data.get('context'):'')
   })
   const inputs=form.elements
@@ -260,6 +261,7 @@ export function launchDialog({cfg,rows,row,source,messages,api,onStart,onModel,o
   let request=0
   const confirm=form.querySelector('button[type=submit]')
   const actionText=confirm.textContent
+  if(inputs.rights)form.querySelector('footer').before($('#permissions'))
   if(source)inputs.context.value=transferText(source,messages)
   const levelOptions=()=>{
     const p=cfg.profiles[tool],id=inputs.model.value
@@ -297,11 +299,19 @@ export function launchDialog({cfg,rows,row,source,messages,api,onStart,onModel,o
   function permissions(){
     if(!inputs.rights)return
     const full=inputs.rights.value==='full'
-    $('#permissions').hidden=!full
+    const savedFull=tool==='dsh'&&row?.full
+    $('#permissions').hidden=!full&&!savedFull
+    $('#nativeNote').hidden=tool==='dsh'&&full&&!resume
+    confirm.disabled=!!savedFull&&!full
     confirm.classList.toggle('extended',full)
     confirm.innerHTML=full?icon('shield-alert',17)+'<span>'+h(actionText)+'<small>'+tr('Droits étendus')+'</small></span>':h(actionText)
-    const text=tool==='opencode'?tr('OpenCode approuvera les demandes sauf refus explicite.'):tool==='codex'?tr('Aucune confirmation et aucune isolation du terminal.'):tr('Les demandes d’autorisation des outils seront acceptées automatiquement.')
-    $('#rightText').textContent=text+' '+tr('Le bouton de lancement confirme ce choix.')
+    if(tool==='dsh'){
+      $('#rightText').textContent=savedFull&&!cfg.allowExtended?tr('Ce fil utilise les droits étendus. Ils sont désactivés dans Relais.'):
+        tr('DSH pourra agir hors du dossier de travail sans les confirmations habituelles. Le fil gardera ces droits.')
+    }else{
+      const text=tool==='opencode'?tr('OpenCode approuvera les demandes sauf refus explicite.'):tool==='codex'?tr('Aucune confirmation et aucune isolation du terminal.'):tr('Les demandes d’autorisation des outils seront acceptées automatiquement.')
+      $('#rightText').textContent=text+' '+tr('Le bouton de lancement confirme ce choix.')
+    }
   }
   function switchTool(){
     $$('[data-choice]').forEach(x=>{x.classList.toggle('picked',x.dataset.choice===tool);x.setAttribute('aria-pressed',x.dataset.choice===tool)})
@@ -310,7 +320,20 @@ export function launchDialog({cfg,rows,row,source,messages,api,onStart,onModel,o
     inputs.effort.innerHTML=''
     const acp=tool==='dsh'
     form.querySelector('.fields').hidden=acp
-    if(inputs.rights)inputs.rights.closest('label').hidden=acp
+    if(inputs.rights){
+      const field=inputs.rights
+      $('#accessRow').hidden=!acp&&!cfg.allowExtended
+      field.replaceChildren()
+      if(acp&&row?.full){
+        field.add(new Option(tr('Confirmer les droits de ce fil'), ''))
+      }else{
+        field.add(new Option(acp?tr('Écriture dans le dossier de travail'):tr('Réglages habituels de l’outil'),'normal'))
+        if(acp)field.add(new Option(tr('Lecture seule'),'read'))
+      }
+      if(cfg.allowExtended)field.add(new Option(tr('Autorisations étendues'),'full'))
+      if(acp&&row?.dshMode==='read-only')field.value='read'
+      field.disabled=acp&&resume&&(!row.full||!cfg.allowExtended)
+    }
     if(acp){
       $('#ownModel').hidden=true
       inputs.customModel.required=false
@@ -319,7 +342,7 @@ export function launchDialog({cfg,rows,row,source,messages,api,onStart,onModel,o
     permissions()
     const tag=++request
     const note=$('#nativeNote')
-    note.textContent=acp?tr('DeepSeek Harness proposera ses modèles et niveaux d’effort après l’ouverture du fil.'):tool==='opencode'?tr('La variante d’effort dépend du fournisseur.'):tool==='agy'?tr('Le niveau disponible dépend du modèle.'):''
+    note.textContent=acp?(resume?tr('DSH conserve les droits de ce fil. Pour en choisir d’autres, utilise "Passer le relais".'):tr('DSH garde ces droits pour ce fil. Tu pourras choisir le modèle et l’effort après l’ouverture.')):tool==='opencode'?tr('La variante d’effort dépend du fournisseur.'):tool==='agy'?tr('Le niveau disponible dépend du modèle.'):''
     if(['opencode','agy'].includes(tool)&&!pro()){
       api({op:'models',tool}).then(extra=>{
         if(tag===request&&form.isConnected)choices(extra)
@@ -328,12 +351,14 @@ export function launchDialog({cfg,rows,row,source,messages,api,onStart,onModel,o
   }
   for(const button of form.querySelectorAll('[data-choice]'))button.onclick=()=>{
     tool=button.dataset.choice
-    if(inputs.rights)inputs.rights.value='normal'
     switchTool()
   }
   inputs.model.onchange=levelOptions
   inputs.pro?.addEventListener('change',switchTool)
-  inputs.rights?.addEventListener('change',permissions)
+  inputs.rights?.addEventListener('change',()=>{
+    permissions()
+    inputs.rights.scrollIntoView({block:'nearest'})
+  })
   switchTool()
   if(!resume&&!matchMedia('(max-width:680px)').matches)form.querySelector('[name=name]')?.focus()
 }

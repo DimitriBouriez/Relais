@@ -52,13 +52,13 @@ function options(list,key){
 
 // One stdio connection per session. The browser has no generic JSON-RPC tunnel.
 class Harness extends EventEmitter {
-  constructor(cfg,folder){
+  constructor(cfg,folder,mode){
     super()
     const home=cfg.dsh||join(cfg.home,'.dsh')
     const args=['--profile','acp','--patch',privacy]
     if(stockPreview(cfg.bin.dsh,home))args.push('--patch',flash)
     this.child=spawn(cfg.bin.dsh,args,{
-      cwd:folder,env:{...cfg.env,DSH_HOME:home,PWD:folder},stdio:['pipe','pipe','ignore']
+      cwd:folder,env:{...cfg.env,DSH_HOME:home,DSH_PERMISSION_MODE:mode,PWD:folder},stdio:['pipe','pipe','ignore']
     })
     this.pid=this.child.pid
     this.seq=0
@@ -158,7 +158,7 @@ class Harness extends EventEmitter {
     const request=this.questions.keys().next().value
     return {model:this.models.current,effort:this.efforts.current,
       state:request?'waiting':this.since?'working':'idle',work:this.work||null,since:this.since||null,
-      dsh:{images:this.images,request,error:this.error,cancelling:this.cancelling}}
+      dsh:{images:this.images,request,error:this.error,cancelling:this.cancelling,replyId:this.replyId}}
   }
   append(line){
     this.screen=(this.screen+line).slice(-18000)
@@ -171,7 +171,8 @@ class Harness extends EventEmitter {
         this.work='thinking'
         break
       case 'agent_message_chunk':
-        if(u.content?.type!=='text')return
+        if(u.content?.type!=='text'||typeof u.content.text!=='string')return
+        if(typeof u.messageId==='string'&&dshID.test(u.messageId)&&u.content.text.trim())this.replyId=u.messageId
         this.work='working'
         this.append(clean(u.content.text))
         break
@@ -222,6 +223,7 @@ class Harness extends EventEmitter {
     const prompt=files.map(({ext,bytes})=>({type:'image',mimeType:'image/'+(ext==='jpg'?'jpeg':ext),data:bytes.toString('base64')}))
     if(text.trim())prompt.push({type:'text',text})
     this.error=null
+    this.replyId=undefined
     this.work='working'
     this.since=Date.now()
     this.append('\n› '+text+'\n')
@@ -259,9 +261,9 @@ class Harness extends EventEmitter {
   }
 }
 
-export async function openDsh(cfg,folder,native){
+export async function openDsh(cfg,folder,native,mode='workspace-write'){
   if(native&&!dshID.test(native))throw Error('Identifiant DSH invalide.')
-  const session=new Harness(cfg,folder)
+  const session=new Harness(cfg,folder,mode)
   let resuming=false
   try{
     const init=await session.call('initialize',{protocolVersion:1,clientCapabilities:{},clientInfo:{name:'relais',version:'0.1.0'}})

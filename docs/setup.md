@@ -37,7 +37,9 @@ Choose **DSH** in **New conversation** or open a saved thread in its original fo
 
 - Pick a model and reasoning effort after opening the thread. DSH supplies the choices. Relais corrects the legacy Flash identifier at startup for the stock 0.3.0-rc.4 ACP profile
 - **DSH activity** shows the current session's output and tool names. **Interrupt** cancels a turn and leaves the conversation open
-- When DSH asks permission, review the action and choose **Deny** or **Allow once**. Its own policy governs which actions need approval. The extended permissions switch in Relais is unavailable for DSH
+- **Startup permissions** defaults to **Write in the working folder**. Choose **Read only** for a review. When DSH asks for permission, check the action and choose **Deny** or **Allow once**
+- If you have enabled `RELAIS_ALLOW_EXTENDED=1`, **Extended permissions** lets DSH act outside the working folder with your account's privileges. DSH uses its [danger-full-access preset](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/interaction/permission-presets/README.md) and denies actions that still require approval
+- DSH saves permissions with the conversation. Relais asks you to confirm extended permissions again on resume. To continue with different permissions, choose **Hand off**, select DSH and review the draft in a new conversation
 - Paste images when the session advertises support. The selected model must also accept them
 - **Usage** totals the tokens reported in local top-level session logs for the current UTC month. The figure excludes missing logs and may differ from your bill
 

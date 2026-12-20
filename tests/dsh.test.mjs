@@ -44,7 +44,7 @@ test('DSH detection distinguishes the npm CLI from other dsh executables',t=>{
   assert.equal(cfg.dsh,pkg)
   assert.equal(cfg.bin.dsh,dsh)
   assert(!('DSH_HOME' in cfg.env))
-  for(const flags of [{full:true,confirmFull:true},{model:'other'},{effort:'max'}]){
+  for(const flags of [{model:'other'},{effort:'max'}]){
     assert.throws(()=>validate({tool:'dsh',...flags},profiles(cfg).dsh,null,cfg),/DSH/)
   }
   assert.throws(()=>localCfg({HOME:f.cfg.home,DSH_HOME:'relative'}))
@@ -108,6 +108,46 @@ async function state(term,value){
   while(term.state!==value)await once(term,'change',{signal})
 }
 
+test('DSH applies only explicit permissions and checks the effective mode on every launch',async t=>{
+  const {f,w}=setup(t)
+  const opts={tool:'dsh',folder:f.directory}
+  const full={...opts,full:true,confirmFull:true}
+  async function stop(id){
+    const term=w.term(id),closed=once(term,'end')
+    term.stop()
+    await closed
+  }
+  await assert.rejects(w.start(full),/confirmés/)
+  const read=await w.start({...opts,readOnly:true})
+  assert.equal(read.dshMode,'read-only')
+  await stop(read.id)
+  await assert.rejects(w.start({...opts,id:read.id}),/conserve/)
+  assert.equal((await w.start({...opts,id:read.id,readOnly:true})).dshMode,'read-only')
+  f.cfg.allowExtended=true
+  await assert.rejects(w.start({...full,confirmFull:false}),/confirmés/)
+  await assert.rejects(w.start({...full,readOnly:true}),/Profil/)
+  const extended=await w.start(full)
+  assert(extended.full)
+  assert.equal(extended.dshMode,'danger-full-access')
+  assert.equal(f.cfg.env.DSH_PERMISSION_MODE,undefined)
+  const normal=await w.start({...opts,dshMode:'danger-full-access'})
+  assert.equal(normal.full,false)
+  assert.equal(normal.dshMode,'workspace-write')
+  await stop(extended.id)
+  await assert.rejects(w.start({...opts,id:extended.id}),/conserve/)
+  await assert.rejects(w.start({...full,id:extended.id,confirmFull:'yes'}),/confirmés/)
+  const resumed=await w.start({...full,id:extended.id})
+  assert.equal(resumed.dshMode,'danger-full-access')
+  await stop(extended.id)
+  f.cfg.allowExtended=false
+  await assert.rejects(w.start({...full,id:extended.id}),/confirmés/)
+  // A stale catalogue must not silently open a more privileged session.
+  await w.refresh(true)
+  w.rows.get(extended.id).dshMode='workspace-write'
+  await assert.rejects(w.start({...opts,id:extended.id}),/confirmer les droits/)
+  assert(!w.term(extended.id))
+})
+
 test('ACP selections, cancellation, failure redaction and resume use the same DSH session',async t=>{
   const {f,w}=setup(t)
   const opts={tool:'dsh',folder:f.directory}
@@ -149,6 +189,10 @@ test('ACP selections, cancellation, failure redaction and resume use the same DS
   assert.match(active.screen,/Image received/)
   assert.equal(active.images,undefined)
   await w.refresh(true)
+  const {messages}=await w.rpc({op:'messages',id})
+  assert(active.info().dsh.replyId)
+  assert.equal(messages.at(-1).replyId,active.info().dsh.replyId)
+  assert(!messages.find(m=>m.role==='user').replyId)
   assert.equal((await w.rpc({op:'usage',source:'dsh'})).data.tokens,42)
 })
 
@@ -175,6 +219,7 @@ test('DSH permissions belong to a single session and cannot be granted by keystr
   term.message('permission')
   await state(term,'waiting')
   await assert.rejects(decision(request,true))
+  assert.equal(term.info().dsh.replyId,undefined)
   await decision(term.info().dsh.request,true)
   await state(term,'idle')
   assert.match(term.screen,/Allowed once/)

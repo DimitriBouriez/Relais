@@ -10,7 +10,7 @@ const store={
 const nav={all:['Conversations','messages-square'],active:[tr('Terminaux actifs'),'square-terminal'],star:[tr('Épinglées'),'pin'],desk:[tr('Bureau'),'monitor']}
 let proof=store.get('proof',null)
 let cfg,pictures,version,rows=[],byId=new Map(),lives=[],tabs=store.get('tabs',[]),state='all',aliases={}
-let activeID='',pageSize=45,order='date',currentMessages=[],before=null,requested=0,loads=0
+let activeID='',pageSize=45,order='date',currentMessages=[],before=null,requested=0,reading=0,loads=0
 let selectionScroll=0,remotePending=false,initial=true,pollTimer,offline=false,queryTimer
 let deferredMessages='',deferredHome=false,activityTimer
 const drafts=new Map(),gone=new Map(),scrolls=new Map(),posted=new Map()
@@ -334,6 +334,7 @@ function drawRuntime(){
   button.setAttribute('aria-label',label)
   drawActivity(t)
   $('#runtime').innerHTML=t?(t.full?'<span class="access" title="'+tr('Autorisations étendues')+'">'+icon('shield-alert',14)+' '+tr('Droits étendus')+'</span>':'')+
+    (t.dshMode==='read-only'?'<span>'+tr('Lecture seule')+'</span>':'')+
     (t.dsh&&t.work?'<button type="button" class="textBtn" data-key="interrupt" '+(t.dsh.cancelling?'disabled':'')+'>'+icon('circle-stop',14)+' '+tr('Interrompre')+'</button>':'')+
     (!t.linked?'<button class="textBtn" data-act="link" title="'+tr('Rattacher au fil HTML')+'">'+icon('link',13)+' '+tr('Rattacher')+'</button>':'')+
     '<button data-act="stop" class="textBtn stop" title="'+tr('Arrêter le terminal')+'">'+icon('square',12)+' '+tr('Arrêter')+'</button>':
@@ -345,13 +346,13 @@ function bottom(){
   e.scrollTop=e.scrollHeight
   $('#thread .toEnd').hidden=true
 }
-function showMessages(keep='end',expanded=expandedSteps()){
+function showMessages(keep='end',expanded=expandedSteps(),start=0){
   const r=thread()
   if(!r)return
   const area=$('#messages'),scroll=$('#scroll')
   const old=scroll.scrollHeight-scroll.scrollTop, top=scroll.scrollTop
   const fragment=document.createDocumentFragment()
-  if(r.source&&byId.has(r.source)){
+  if(!start&&r.source&&byId.has(r.source)){
     const source=byId.get(r.source)
     const b=document.createElement('a')
     b.className='sourceLink'
@@ -360,7 +361,7 @@ function showMessages(keep='end',expanded=expandedSteps()){
     b.innerHTML=icon('corner-up-left',14)+' '+tr('Fil d’origine')+badge(source.tool,'tiny')+'<span>'+h(source.title)+'</span>'
     fragment.append(b)
   }
-  if(before!==null){
+  if(!start&&before!==null){
     const b=document.createElement('button')
     b.dataset.act='earlier';b.className='lightBtn earlier';b.textContent=tr('Afficher les messages précédents')
     fragment.append(b)
@@ -372,11 +373,12 @@ function showMessages(keep='end',expanded=expandedSteps()){
       (live(r.id)?tr('Ton message sera envoyé dans le terminal de ce PC.'):tr('Le terminal natif peut encore contenir des échanges.'))+'</span>'
     fragment.append(box)
   }
-  let date=''
-  for(let i=0;i<currentMessages.length;i++){
+  const dateOf=m=>m?.at?new Date(m.at).toLocaleDateString(locale,{weekday:'long',day:'numeric',month:'long',year:'numeric'}):''
+  let date=dateOf(currentMessages[start-1])
+  for(let i=start;i<currentMessages.length;i++){
     const m=currentMessages[i]
     if(m.at){
-      const updated=new Date(m.at).toLocaleDateString(locale,{weekday:'long',day:'numeric',month:'long',year:'numeric'})
+      const updated=dateOf(m)
       if(updated!==date) {
         const d=document.createElement('div')
         d.className='dateMarker'
@@ -398,7 +400,8 @@ function showMessages(keep='end',expanded=expandedSteps()){
     }
     fragment.append(addMessage(m,r))
   }
-  area.replaceChildren(fragment)
+  if(start)area.append(fragment)
+  else area.replaceChildren(fragment)
   drawPosted()
   if(keep==='end')bottom()
   else if(keep==='earlier')scroll.scrollTop=scroll.scrollHeight-old
@@ -421,7 +424,10 @@ async function loadMessages(mode='initial') {
   if(!thread()||mode==='sync'&&terminal.isRaw())return
   const id=activeID, seq=++requested
   if(mode==='initial')$('#messages').innerHTML='<div class="loading">'+tr('Lecture du fil…')+'</div>'
-  const p=await rpc({op:'messages',id,before:mode==='earlier'?before:null})
+  reading=seq
+  let p
+  try{p=await rpc({op:'messages',id,before:mode==='earlier'?before:null})}
+  finally{if(reading===seq)reading=0}
   if(activeID!==id||requested!==seq)return
   if(mode==='earlier'){
     before=p.before
@@ -431,10 +437,6 @@ async function loadMessages(mode='initial') {
   }
   if(mode==='sync'){
     if(terminal.isRaw())return
-    if($('#messages').contains(getSelection()?.anchorNode)&&getSelection()?.toString()){
-      deferredMessages=id
-      return
-    }
     if(!p.messages.length){
       // An idle event can finish before the first read of a new, empty thread.
       if(!currentMessages.length&&$('#messages .loading'))showMessages('return')
@@ -442,14 +444,22 @@ async function loadMessages(mode='initial') {
     }
     // Un échange peut s'intercaler avant la dernière ligne déjà affichée.
     const pos=p.before===null?0:currentMessages.findIndex(m=>m.key===p.messages[0].key)
-    if(pos>=0&&pos+p.messages.length===currentMessages.length&&p.messages.every((m,i)=>{
+    const samePrefix=pos>=0&&pos+p.messages.length>=currentMessages.length&&p.messages.every((m,i)=>{
       const old=currentMessages[pos+i]
-      return m.key===old.key&&m.text===old.text&&m.at===old.at&&m.role===old.role&&m.partial===old.partial
-    }))return
+      return !old||m.key===old.key&&m.text===old.text&&m.at===old.at&&m.role===old.role&&m.partial===old.partial&&m.replyId===old.replyId
+    })
+    if(samePrefix&&pos+p.messages.length===currentMessages.length)return
+    // Ajouter les nouveaux messages DSH sans détruire une sélection de texte.
+    const start=samePrefix&&thread()?.tool==='dsh'?currentMessages.length:0
+    const selected=$('#messages').contains(getSelection()?.anchorNode)&&getSelection()?.toString()
+    if(selected&&!start){
+      deferredMessages=id
+      return
+    }
     if(posted.get(id)?.after!==p.messages.at(-1).key)posted.delete(id)
     if(pos>0)currentMessages=[...currentMessages.slice(0,pos),...p.messages]
     else {currentMessages=p.messages;before=p.before}
-    showMessages(atEnd()?'end':'keep')
+    showMessages(!selected&&atEnd()?'end':'keep',undefined,start)
     return
   }
   before=p.before
@@ -470,6 +480,7 @@ function rememberDraft(){
 const callbacks={
   onState(t){
     const target=lives.find(s=>s.key===t.key)
+    const reply=t.dsh?.replyId&&t.dsh.replyId!==target?.dsh?.replyId
     if(target&&target.id===t.id) {
       const harness=t.dsh&&(JSON.stringify(target.dsh)!==JSON.stringify(t.dsh)||target.model!==t.model||target.effort!==t.effort)
       const changed=target.state!==t.state||target.work!==t.work||target.trust!==t.trust
@@ -479,7 +490,7 @@ const callbacks={
       else drawActivity(target)
     }
     if(t.id!==activeID||!target)sync()
-    else if(t.state==='idle'&&t.linked)loadMessages('sync').catch(showError)
+    else if((reply||t.state==='idle')&&t.linked)loadMessages('sync').catch(showError)
   },
   onExit(event){
     drawActivity(null)
@@ -610,9 +621,13 @@ function ingest(result){
       connectLive()
       const newRow=thread()
       if(result.profiles||statusChanged||['id','title','model','effort','star','external','externalPid','missing','dshEnd'].some(k=>oldRow?.[k]!==newRow[k]))drawHeader()
-      if(oldRow?.id!==newRow.id||oldRow?.size!==newRow.size||oldRow?.at!==newRow.at)loadMessages('sync').catch(showError)
     }
   }
+  // ACP peut annoncer une réponse avant que la lecture du journal ne la voie.
+  // Réessayer à la prochaine actualisation, même si l'index n'a pas changé.
+  const row=thread(),t=live(activeID),reply=t?.dsh?.replyId
+  const missing=reply&&!reading&&Date.now()-t.at<60000&&!currentMessages.some(m=>m.replyId===reply)
+  if(row&&(missing||oldRow?.id!==row.id||oldRow?.size!==row.size||oldRow?.at!==row.at))loadMessages('sync').catch(showError)
 }
 async function sync(force=false){
   if(!proof||(!force&&remotePending))return
@@ -848,7 +863,12 @@ function bind(){
   })
   window.addEventListener('hashchange',()=>route().catch(showError))
   window.matchMedia('(max-width:880px)').addEventListener('change',resizeSide)
-  document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync()})
+  document.addEventListener('visibilitychange',()=>{
+    if(document.hidden)return
+    sync()
+    // A background tab may wake after the automatic retries have ended.
+    if(thread()?.tool==='dsh'&&!reading)loadMessages('sync').catch(showError)
+  })
   window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()})
 }
 async function boot(){

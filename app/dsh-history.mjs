@@ -53,7 +53,9 @@ function visible(row){
   const text=blocks.map(b=>b?.type==='text'&&typeof b.text==='string'?b.text:
     user&&b?.type==='image'?'[Image jointe]':'').filter(Boolean).join('\n')
   if(!text.trim())return
-  return {role:user?'user':'assistant',text,at:row.time,key:'m'+row.seq}
+  const message={role:user?'user':'assistant',text,at:row.time,key:'m'+row.seq}
+  if(reply&&typeof data.message.id==='string'&&dshID.test(data.message.id))message.replyId=data.message.id
+  return message
 }
 function summary(file,id){
   const stream=records(file),head=stream.next().value
@@ -61,11 +63,14 @@ function summary(file,id){
     /[\x00-\x1f]/.test(head.cwd)||head.delegationDepth>0||head.origin==='subagent')return
   const row={file,folder:head.cwd,at:head.createdAt}
   const usage={}
+  let sandbox,approval
   for(const event of stream){
     const {type,time,data}=event
     if(Number.isSafeInteger(time))row.at=time
     if(type==='session/title'&&typeof data?.title==='string')row.title=data.title.slice(0,240)
     if(type==='user/message'&&!row.preview)row.preview=visible(event)?.text.slice(0,240)
+    if(type==='sandbox/mode')sandbox=data?.mode
+    if(type==='approval/policy')approval=data?.policy
     const selection=type==='model/selection'?data:type==='request/header'?data?.header?.config:
       type==='assistant/message'?data?.message?.source:null
     if(model(selection?.model))row.model=[model(selection.provider),selection.model].filter(Boolean).join('/')
@@ -79,6 +84,11 @@ function summary(file,id){
     if(type==='turn/start')row.dshEnd=null
   }
   row.title||=row.preview
+  // The last effective settings win over an earlier preset name.
+  if(['read-only','workspace-write','danger-full-access'].includes(sandbox)&&['ask','never'].includes(approval)){
+    row.dshMode=sandbox
+    row.full=sandbox==='danger-full-access'
+  }
   return {row,usage}
 }
 export class DshHistory {

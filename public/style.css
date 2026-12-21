@@ -264,6 +264,9 @@ main{min-width:0;min-height:0;display:flex;flex-direction:column}
 .by .iBtn{height:25px;width:25px;opacity:.65}
 .by .iBtn:hover{opacity:1}
 .by .iBtn svg{height:15px}
+.by [data-act=fork].iBtn{width:auto;padding:0 6px;gap:4px;font-size:12px;font-weight:550;letter-spacing:0;opacity:1}
+.by [data-act=fork][aria-busy=true]{cursor:progress;opacity:1;color:var(--accent)}
+.by [data-act=fork]:hover,.by [data-act=fork]:focus-visible{background:var(--pale);color:var(--accent)}
 .msg.user{display:flex;flex-direction:column;align-items:flex-end;margin-bottom:13px}
 .user .prose{padding:13px 18px;background:var(--user);border-radius:18px 18px 5px 18px;color:var(--ink);max-width:88%;line-height:1.64}
 .user .by{margin:2px 6px 0}
@@ -395,7 +398,10 @@ main{min-width:0;min-height:0;display:flex;flex-direction:column}
 .bill h3{margin:0 0 3px;font-size:18px}
 .bill p,.billValue>span{font-size:12px;line-height:1.55}
 .bill time{color:inherit;opacity:.87}
-#billResult{display:contents}
+#billResult,#balanceResult{display:contents}
+.bill:not([hidden])+.deepseek{margin-top:12px}
+.deepseek .billValue{overflow-wrap:anywhere;min-width:0}
+.deepseek #dshUsage{grid-column:1/-1;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px 12px;font-size:12px;padding-top:10px;margin-top:10px;border-top:1px solid color-mix(in srgb,var(--accent) 17%,transparent)}
 .billValue{grid-row:1;grid-column:2;display:grid;justify-items:end;gap:2px;max-width:205px;text-align:right}
 .billValue strong{font-size:27px;font-weight:660;letter-spacing:-.04em}
 .billLines,#localCosts{grid-column:1/-1}
@@ -496,6 +502,32 @@ main{min-width:0;min-height:0;display:flex;flex-direction:column}
 .optional{padding-left:4px}
 #nativeNote{margin-top:-11px}
 .handoff p{margin-top:7px}
+.forkPoint{display:flex;align-items:flex-start;gap:11px;padding:13px 15px;border-radius:13px;background:var(--pale);color:var(--accent);font-size:13px}
+.forkPoint>div{min-width:0}
+.forkPoint p{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;line-height:1.45;margin:4px 0;color:var(--ink)}
+.forkPoint small{display:block;color:var(--sub);font-size:12px;line-height:1.45}
+.formBody #forkChoice{display:flex;align-items:center;gap:7px;margin:10px 0 4px;cursor:pointer}
+.forkPoint input{margin:0}
+.summaryOffer{display:flex;align-items:center;text-align:left;gap:12px;padding:10px 14px;border:1px solid var(--outline);background:var(--surface);border-radius:12px;color:var(--ink);font-size:13px;margin-top:-5px;white-space:normal}
+.summaryOffer:hover{background:var(--hover);border-color:var(--accent)}
+.summaryOffer>span:not(.badge){display:grid;gap:4px}
+.summaryOffer small{font-size:12px;color:var(--sub)}
+.summaryOffer>.i{margin-left:auto;color:var(--accent)}
+.summaryOffer[aria-busy=true]{cursor:progress}
+#dialog .summaryMode .formBody>:not(.summaryReview),#dialog .summaryMode>footer:not(.summaryActions),#dialog .summaryMode>#permissions{display:none}
+.summaryReview{display:grid;grid-template-columns:minmax(0,1fr);gap:13px}
+.summaryStats{border-radius:13px;padding:13px 15px;background:var(--pale);color:var(--ink);font-size:13px}
+.summaryStats b,.summaryStats p{display:flex;align-items:center;gap:8px}
+.summaryStats b{font-size:14px;color:var(--accent);margin-bottom:11px}
+.summaryStats small{margin-left:auto;font-size:12px;background:var(--surface);padding:4px 8px;border-radius:8px}
+.summaryStats p{justify-content:space-between;margin-top:6px;line-height:1.45}
+.summaryStats strong,.summarySize,.summaryState{font-variant-numeric:tabular-nums}
+.summaryReview .summarySize{margin-top:-9px}
+.summaryReview textarea{height:clamp(128px,calc(100dvh - 495px),285px)}
+.summaryReview .warning{margin:0}
+.summaryReview progress{accent-color:var(--accent);width:100%;height:8px}
+.summaryReview .summaryState:not(:empty){margin-top:-7px;color:var(--accent);font-weight:550}
+#dialog .summaryActions button{white-space:normal}
 .contextLine{display:flex;align-items:center;gap:12px;font-size:14px}
 .contextLine div{min-width:0;line-height:1.5;overflow-wrap:anywhere}
 .contextLine small{font-size:12px;color:var(--sub);display:block}
@@ -613,6 +645,9 @@ main{min-width:0;min-height:0;display:flex;flex-direction:column}
   .msg.user .prose{max-width:94%;padding:11px 14px}
   .by{margin-bottom:6px}
   .by .iBtn{opacity:.9;width:30px;height:30px}
+  .by [data-act=fork].iBtn{min-height:32px}
+  .by strong{min-width:0;overflow-wrap:anywhere}
+  .forkPoint{padding:10px 12px;gap:8px}
   .msg{margin-bottom:20px}
   .dateMarker{margin:13px 0}
   #promptDock{padding-top:5px;padding-bottom:max(6px,env(safe-area-inset-bottom))}

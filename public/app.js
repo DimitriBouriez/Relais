@@ -64,8 +64,8 @@ function updateTheme(dark) {
   document.documentElement.dataset.theme=dark?'dark':'light'
   $('[data-act=theme]').innerHTML=icon(dark?'sun':'moon')
 }
-async function rpc(payload,path='rpc'){
-  const res=await fetch('/api/'+path,{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json','X-Relais':proof||''},body:JSON.stringify(payload)})
+async function rpc(payload,path='rpc',signal){
+  const res=await fetch('/api/'+path,{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json','X-Relais':proof||''},body:JSON.stringify(payload),signal})
   if(remote&&(res.status===401||res.status===403)){
     lockScreen()
     throw Error(tr('Navigateur verrouillé.'))
@@ -761,6 +761,13 @@ function launch(params={}){
         $('#draft').focus({preventScroll:true})
       }
       notify(source?tr('Brouillon préparé. Rien n’a été envoyé.'):same?tr('Terminal repris.'):tr('Terminal ouvert.'))
+      if(params.fork&&!same)await route()
+      if(params.fork&&activeID===t.id){
+        const draftBox=$('#draft')
+        draftBox.setSelectionRange(draftBox.value.length,draftBox.value.length)
+        draftBox.scrollTop=draftBox.scrollHeight
+        if(t.dsh)await settings(source.tool==='dsh'?source:null).catch(showError)
+      }
     },
     onModel:async(model,effort)=>{
       await rpc({op:'model',key:live(activeID).key,model,effort})
@@ -791,7 +798,7 @@ function permissions(){
       notify(t.dsh?tr('Droits du fil mis à jour.'):tr('Terminal relancé. Vérifie le mode dans le terminal.'))
   })
 }
-async function settings(){
+async function settings(preferred){
   const t=live(activeID),r=thread()
   if(!r)return
   if(restricted(activeID))return notify(tr('Action réservée au poste local.'),true)
@@ -800,6 +807,10 @@ async function settings(){
     const key=t.key
     const choices=await rpc({op:'dshOptions',key})
     if(live(activeID)?.key!==key||!proof)return
+    if(preferred){
+      if(choices.models.some(m=>m.id===preferred.model))choices.model=preferred.model
+      if(choices.efforts.some(e=>e.id===preferred.effort))choices.effort=preferred.effort
+    }
     return harnessSettings(choices,async(model,effort)=>{
       await rpc({op:'model',key,model,effort})
       await sync()
@@ -865,6 +876,27 @@ async function handle(act,element){
     case 'new':setSide(false);launch({defaultFolder:thread()?.folder});break
     case 'closeTab':await closeTab(id);break
     case 'askClose':store.set('tabClose',null);drawTabs();drawHome();break
+    case 'fork':{
+      const key=element.closest('.msg')?.dataset.mid
+      const m=currentMessages.find(msg=>msg.key===key)
+      if(!m||!r||element.disabled)return
+      element.disabled=true
+      element.setAttribute('aria-busy','true')
+      try{
+        const fork=await rpc({op:'fork',id,key})
+        if(!proof||activeID!==id||$('#dialog').open)return
+        const {target}=fork
+        if(target.at!==m.at||target.role!==m.role||target.length!==m.text.length)
+          throw Error(tr('Le message de départ a changé. Rouvre le fork.'))
+        fork.key=key
+        fork.quote=m.text.replace(/\s+/g,' ').slice(0,170)
+        launch({source:launchSettings(r,live(id)),fork})
+      }finally{
+        element.disabled=false
+        element.removeAttribute('aria-busy')
+      }
+      break
+    }
     case 'copyMessage':{
       const block=element.closest('.msg')
       await copy(currentMessages.find(m=>m.key===block.dataset.mid)?.text||block.querySelector('.prose').innerText)

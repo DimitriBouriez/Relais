@@ -27,6 +27,28 @@ function write(f,records,{id=randomUUID(),header={},compressed=false}={}){
   return file
 }
 
+test('DSH forks respect the end of the compacted range and keep recent messages before the checkpoint',t=>{
+  const f=withDsh(fixture())
+  t.after(f.remove)
+  const c=new Catalogue(f.cfg)
+  const id=randomUUID()
+  write(f,[
+    user('First '+('x'.repeat(125000))),user('Kept'),response,
+    entry('compaction/summary',{summary:[{type:'text',text:'<thinking>private</thinking>Earlier summary'},{type:'reasoning',text:'private'}],
+      shadowedRange:{start:1,end:1},rawOutput:'private'}),
+    user('Chosen'),entry('compaction/summary',{summary:[{type:'text',text:'later'}],shadowedRange:{start:1,end:5}}),
+    user('Future')
+  ],{id,compressed:!!zlib.zstdCompressSync})
+  c.scan()
+  const branch=c.fork('dsh:'+id,'m5')
+  assert.deepEqual(branch.messages.map(m=>m.text),['Earlier summary','Kept','Result','Chosen'])
+  assert.equal(c.fork('dsh:'+id,'m5',false,true),null)
+  const review=c.fork('dsh:'+id,'m3',false,true)
+  assert.deepEqual(review.recent.map(m=>m.text),['Kept','Result'])
+  assert.equal(review.older[0].text,'First '+'x'.repeat(125000))
+  assert.equal(c.fork('dsh:'+id,'m4'),null)
+})
+
 test('DSH detection distinguishes the npm CLI from other dsh executables',t=>{
   const f=fixture()
   t.after(f.remove)

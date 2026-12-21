@@ -5,7 +5,7 @@ import { once } from 'node:events'
 import { createHash } from 'node:crypto'
 import { Term } from './terminal.mjs'
 import { imageLimits } from './images.mjs'
-import { profiles, projects, listModels, validate, prepare, switchOpenModel, tools, permissionModes } from './tools.mjs'
+import { profiles, projects, listModels, validate, prepare, switchOpenModel, tools, permissionModes, codexRequest } from './tools.mjs'
 
 const sha=s=>createHash('sha256').update(JSON.stringify(s)).digest('hex').slice(0,20)
 const clean=s=>String(s||'').replace(/[\x00-\x1f\x7f]/g,' ').replace(/\s+/g,' ').trim()
@@ -219,7 +219,21 @@ export class Workspace {
     this.starting.add(reservation)
     try{
       const history=new Set(this.rows.keys())
-      const launch=await prepare(opts,row,this.cfg)
+      let target=row
+      if(body.fork){
+        const origin=this.rows.get(source)
+        const unavailable='Copie Codex indisponible. Choisis le brouillon pour continuer.'
+        if(!origin||id||origin.tool!=='codex'||opts.tool!=='codex'||opts.folder!==fs.realpathSync(origin.folder))throw Error(unavailable)
+        const turn=await this.index.query('fork',source,body.fork.key,true)
+        if(!turn||turn!==body.fork.turn)throw Error('Le message de départ a changé. Rouvre le fork.')
+        const thread=source.slice(6)
+        const copy=await codexRequest(this.cfg,{thread,turn,folder:opts.folder,model:opts.model})
+        const next=copy?.thread?.id
+        if(!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(next)||copy.thread.forkedFromId!==thread||history.has('codex:'+next))throw Error(unavailable)
+        target={id:'codex:'+next}
+        this.log('fork','codex')
+      }
+      const launch=await prepare(opts,target,this.cfg)
       if(replacing){
         // Check again after the scan and prepare the exact resume command before stopping.
         if(opts.folder!==replacing.options.folder||opts.model!==replacing.options.model||opts.effort!==replacing.options.effort)
@@ -301,7 +315,8 @@ export class Workspace {
   async remoteRpc(b){
     const reject=()=>{throw Error('Action réservée au poste local.')}
     switch(b.op){
-      case 'config':case 'state':case 'usage':case 'refresh':case 'models':case 'messages':case 'set':break
+      case 'config':case 'state':case 'usage':case 'refresh':case 'models':case 'messages':case 'set':
+      case 'fork':case 'forkReview':break
       case 'start':{
         const existing=b.id&&this.term(this.resolve(b.id))
         if(b.full||b.access||b.confirmFull||existing&&!this.remoteAllowed(existing))reject()
@@ -337,7 +352,9 @@ export class Workspace {
       case 'config':
         this.cfg.profiles=profiles(this.cfg)
         return {home:this.cfg.home,projects:projects(this.cfg.home,this.cfg.projectRoot),profiles:this.cfg.profiles,imageLimits,
-          allowExtended:!!this.cfg.allowExtended,desktop:!!this.cfg.desktop,billing:!!this.cfg.billingHelper}
+          allowExtended:!!this.cfg.allowExtended,desktop:!!this.cfg.desktop,billing:!!this.cfg.billingHelper,
+          deepseekBalance:!!this.cfg.deepseekHelper&&!!this.cfg.bin.dsh,
+          deepseekSummaries:!!this.cfg.deepseekHelper&&!!this.cfg.deepseekSummaries}
       case 'state':return this.state(b.version)
       case 'usage':return (await import('./usage.mjs')).readUsage(this,b.source,b.refresh===true)
       case 'refresh':
@@ -355,6 +372,16 @@ export class Workspace {
           catch {throw Error('Liste native indisponible. Les modèles déjà connus restent accessibles.')}
         }
         return this.modelCache.get(key)
+      }
+      case 'forkReview':
+      case 'fork':{
+        const id=this.resolve(b.id)
+        const review=b.op==='forkReview'
+        if(review&&(!this.cfg.deepseekHelper||!this.cfg.deepseekSummaries))throw Error('Résumé DeepSeek indisponible.')
+        const result=this.rows.has(id)&&await this.index.query('fork',id,b.key,false,review)
+        if(result?.tooLarge)throw Error('Historique trop volumineux. Choisis un message plus ancien.')
+        if(!result)throw Error('Le message de départ a changé. Rouvre le fork.')
+        return result
       }
       case 'messages':{
         const id=this.resolve(b.id)

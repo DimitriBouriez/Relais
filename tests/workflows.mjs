@@ -3,6 +3,7 @@ import {chromium} from 'playwright'
 import {demo,launchFile} from './fixture.mjs'
 import {pathToFileURL} from 'node:url'
 import {strict as assert} from 'node:assert'
+import {randomUUID} from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 
@@ -328,11 +329,58 @@ try{
   assert(previous.dead)
   assert(otherKeys.every(key=>a.workspace.terms.has(key)))
   assert.equal(a.workspace.terms.size,4)
+  const source=a.ids[5],turn=randomUUID()
+  const finished=(text,phase='final_answer')=>({type:'response_item',payload:{type:'message',role:'assistant',phase,
+    content:[{type:'text',text}]}})
+  fs.appendFileSync(a.folders[source],[finished('Selected answer'),
+    {type:'event_msg',payload:{type:'task_complete',turn_id:turn,last_agent_message:'Selected answer'}},
+    finished('After the fork')].map(r=>JSON.stringify(r)+'\n').join(''))
+  await open(source)
+  await page.locator('#draft').fill('Unsent source draft')
+  const branch=page.locator('.msg').filter({hasText:'Selected answer'}).locator('[data-act=fork]')
+  await branch.click()
+  assert(await page.locator('#forkChoice input').isChecked())
+  assert(await page.locator('[name=context]').isHidden())
+  await page.locator('#forkChoice input').uncheck()
+  const text=await page.locator('[name=context]').inputValue()
+  assert(text.includes('Selected answer')&&!text.includes('After the fork')&&!text.includes('Unsent source draft'))
+  await page.locator('#forkChoice input').check()
+  await page.locator('#model').selectOption('gpt-small')
+  await submit()
+  await page.locator('.sourceLink[data-id="'+source+'"]').waitFor()
+  const copy=page.url().split('#')[1]
+  assert.notEqual(copy,source)
+  assert.equal(a.workspace.term(copy).options.model,'gpt-small')
+  assert.equal(a.workspace.term(copy).options.full,false)
+  assert.equal(await page.locator('#messages .msg').count(),3)
+  assert(!(await page.locator('#messages').innerText()).includes('After the fork'))
+  assert(!(await page.locator('#draft').inputValue()).includes('Selected answer'))
+  assert.match(await page.locator('#draft').inputValue(),/second avis/)
+  await page.locator('.sourceLink').click()
+  await page.locator('.selected .openTab[data-id="'+source+'"]').waitFor()
+  await page.locator('#messages .msg').filter({hasText:'After the fork'}).waitFor()
+  assert.equal(await page.locator('#draft').inputValue(),'Unsent source draft')
+  await page.setViewportSize({width:360,height:720})
+  await branch.click()
+  await choose('agy')
+  await page.locator('#model option[value="gemini-demo"]').waitFor({state:'attached'})
+  await page.locator('#model').selectOption('gemini-demo')
+  await page.locator('#effort').selectOption('xhigh')
+  assert(await page.locator('.formBody').evaluate(el=>el.clientWidth>=el.scrollWidth))
+  assert.equal(await page.locator('[name=context]').inputValue(),text)
+  await page.locator('[name=context]').fill('Reviewed context')
+  const keyLog=path.join(a.cfg.home,'keys'),size=fs.statSync(keyLog,{throwIfNoEntry:false})?.size
+  await submit()
+  await page.locator('.sourceLink[data-id="'+source+'"]').waitFor()
+  assert.equal(await page.locator('#draft').inputValue(),'Reviewed context')
+  assert.equal(fs.statSync(keyLog,{throwIfNoEntry:false})?.size,size)
+  assert.equal(a.workspace.terms.size,6)
+  await page.setViewportSize({width:1366,height:840})
   await act('lock')
   await submit()
   await page.locator('#gate').waitFor()
   assert.equal(await page.locator('#messages .prose').count(),0)
-  assert.equal(a.workspace.terms.size,4)
+  assert.equal(a.workspace.terms.size,6)
   assert.deepEqual(errors,[])
   console.log('Liens, quatre reprises, modèles, molette, arrêt ciblé et déverrouillage après expiration validés')
 }finally{

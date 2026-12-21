@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { execFile } from 'node:child_process'
+import { execFile,spawn } from 'node:child_process'
 import { promisify } from 'node:util'
 import { randomUUID } from 'node:crypto'
 import { openDsh } from './dsh.mjs'
@@ -150,6 +150,54 @@ export function validate(options,profile,original,config) {
   if(absolute!==home&&!absolute.startsWith(home+path.sep))throw Error('Choisis un dossier de ton compte Linux.')
   return {tool,model,effort,folder:absolute,full,pro,...(tool==='dsh'?{dshMode}:{})}
 }
+// A single request to a temporary local CLI. Never start a model turn here.
+export function codexRequest(cfg,fork){
+  return new Promise(resolve=>{
+    const child=spawn(cfg.bin.codex,['app-server','--stdio'],{cwd:cfg.home,env:cfg.env,stdio:['pipe','pipe','ignore']})
+    let text='',initialized=false,closed=false
+    const finish=data=>{
+      if(closed)return
+      closed=true
+      clearTimeout(timer)
+      child.stdin.end()
+      setTimeout(()=>{if(child.exitCode==null&&child.signalCode==null)child.kill('SIGKILL')},1800).unref()
+      if(fork&&data)child.once('close',()=>resolve(data))
+      else resolve(data)
+    }
+    const timer=setTimeout(()=>finish(),fork?30000:15000)
+    const send=request=>child.stdin.write(JSON.stringify(request)+'\n')
+    child.once('error',()=>finish())
+    child.stdin.on('error',()=>finish())
+    child.once('close',()=>finish())
+    child.stdout.setEncoding('utf8')
+    child.stdout.on('data',chunk=>{
+      if(closed)return
+      text+=chunk
+      if(text.length>1000000)return finish()
+      const lines=text.split('\n')
+      text=lines.pop()
+      for(const line of lines){
+        let msg
+        try{msg=JSON.parse(line)}catch{continue}
+        if(msg?.method)continue
+        if(msg?.id===1&&!initialized){
+          if(!msg.result)return finish()
+          initialized=true
+          send({method:'initialized'})
+          if(fork){
+            // Older servers can ignore lastTurnId and copy later turns.
+            const v=msg.result.userAgent?.match(/^relais\/(\d+)\.(\d+)\./)
+            if(!v||(+v[1]===0&&+v[2]<179))return finish()
+            send({method:'thread/fork',id:2,params:{threadId:fork.thread,lastTurnId:fork.turn,
+              cwd:fork.folder,model:fork.model||undefined,excludeTurns:true}})
+          }else send({method:'account/rateLimits/read',id:2})
+        }else if(initialized&&msg?.id===2)return finish(msg.result)
+      }
+    })
+    send({id:1,method:'initialize',params:{clientInfo:{name:'relais',title:'Relais',version:'0.1.0'},capabilities:{experimentalApi:false}}})
+  })
+}
+
 export function launchArgs(opts,native,isNew=false) {
   const {tool,model,effort,full}=opts
   const args=[]

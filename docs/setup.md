@@ -9,7 +9,7 @@ Use a regular Linux desktop account. You need Git, Node.js 22.13 or later with b
 Run your chosen tool once in a trusted folder. Make sure its login works in the terminal. Relais looks on your `PATH` for `codex`, `claude`, `agy`, `opencode` and `dsh`. You can install any subset. Tools that depend only on an API key exported in your shell may need their own supported credential store. Relais passes a limited set of environment variables to child processes.
 
 ```sh
-git clone https://github.com/DimitriBouriez/relais.git
+git clone https://github.com/DimitriBouriez/Relais.git relais
 cd relais
 npm ci
 npm start
@@ -42,6 +42,16 @@ Only pair devices you trust with all your histories and ordinary terminals. Exte
 
 Use **Remote access** on the desktop to revoke a device, including a device that is offline. To disable remote access, revoke devices, check that the Serve route still belongs to Relais, run `tailscale serve --https=443 off` and restart Relais without the option after saving your work. The background Serve route persists across reboots until removed.
 
+### Using your phone
+
+Open the private address in your phone browser. You can add the root address to your home screen. Leave out the invitation code and any conversation link. The shortcut opens Relais and you still need your passkey when the session expires.
+
+1. Open the sidebar and tap **Active terminals**. Choose a session marked **Needs input**
+2. Read the prompt. For a DSH request, review the command and choose **Deny** or **Allow once**. For other tools, use the interactive terminal when you need its controls
+3. Send your next message from the phone. The computer runs the work and both browsers display the saved messages. Unsent drafts stay in the browser where you typed them
+
+[Watch the phone demo](demo/phone.gif) · [Compare both screens](demo/flow-still.png)
+
 ## Working with threads
 
 Use `Alt+N` for a new conversation and `Ctrl+K` to switch. Choose a working folder inside your home directory. Models and reasoning options vary by tool, version and provider. The default comes from the thread or the tool. A live session may open a native selector.
@@ -51,6 +61,28 @@ Click the **×** on a Relais tab or middle-click it. If a terminal is attached, 
 Automatic stops require a saved thread and an idle terminal. Relais asks before stopping a terminal it detects as busy or waiting for a reply. This detection is an estimate. Closing a browser window leaves terminals running. Unsaved drafts can be lost when closing, locking or reloading the page. A saved thread can be resumed later if the CLI supports it. Close any other terminal using the same thread before resuming here.
 
 Chat follows the tool's saved messages. A status indicator estimates activity from the terminal screen. Open **Terminal** for the authoritative screen or to answer a prompt. Paste or attach up to four PNG, JPEG or WebP images, up to 16 MiB combined, where supported by the tool. When handing off, Relais prepares up to ten recent messages, limiting their text to 28,000 characters. Review the draft, working folder and destination before sending.
+
+### Fork from a message
+
+Click **Fork** beside a saved message. Check the quoted starting point, choose the same model or another one and select **Create fork**. Both conversations share the working folder by default. The original terminal and its draft stay open. Relais prepares a request for a second opinion. Edit it before sending. With DSH, choose the model after the new conversation opens.
+
+- For a completed Codex answer, **Copy this conversation with Codex** uses [Codex’s native fork](https://developers.openai.com/codex/app-server/#fork-a-thread) through that turn. This also preserves native context that Relais cannot read as text. Use Codex CLI 0.179.0 or later. Clear the checkbox to use a text draft
+- For other messages and tools, the draft includes the visible text through the selected message, including earlier pages. It excludes attachment files. A long draft can use a saved summary from before that point plus subsequent messages. If the context still exceeds the draft budget, Relais selects excerpts locally and marks the omission. Review the text for private details, especially when switching providers
+
+Creating a fork does not send the draft. The destination model can have a smaller context limit. A fork shares files with the original thread unless you choose a separate folder for a text draft. It does not create a Git branch.
+
+### Summarize earlier messages
+
+When the context exceeds about 106,000 characters, Relais prefers the latest saved summary and subsequent messages if they fit in the draft. If the draft still needs excerpts, **Summarize earlier messages** offers another option. Enable it with `RELAIS_DEEPSEEK_SUMMARIES=1` and the private `RELAIS_DEEPSEEK_HELPER` described below.
+
+1. Relais reads the original conversation up to the selected message. It keeps about 80,000 characters of recent text in the draft, favoring whole messages. If the selected message alone exceeds that size, its beginning appears in the summary preview
+2. Check the editable preview. It masks some common credential formats. Remove any remaining sensitive details. **Back** keeps the local excerpts without using credits
+3. **Send to DeepSeek** uses your credits. It sends the reviewed text in parts of up to 120,000 characters to [DeepSeek Flash](https://api-docs.deepseek.com/quick_start/pricing/) with [Low reasoning effort](https://api-docs.deepseek.com/guides/thinking_mode/). Each subsequent part includes the previous summary. You can stop at any point. Charges may apply for requests already sent
+4. Review the final summary and the recent messages in the editable draft before sending it to the destination model. You can choose a different model for this step
+
+In this [fictional example](demo/summary.png), the conversation has 454 messages. If you confirm, only the reviewed text from the first 196 messages goes to DeepSeek for summarizing. The last 258 stay in the draft in full. When you send that draft, the destination agent receives the summary and the 258 messages, including any edits you made.
+
+The split depends on text length. These limits allow space for speaker labels. The review supports up to about 8 million characters. Summarizing does not start a terminal. Relais keeps the text and summaries out of its logs.
 
 ## Switching permissions in a conversation
 
@@ -114,6 +146,8 @@ Set these in your own shell or a private user service, outside the checkout. Use
 | `RELAIS_DSH_BIN` | Optional trusted DeepSeek Harness launcher with ACP support |
 | `RELAIS_USAGE_DIR` | A folder already trusted by Claude Code for reading usage. Defaults to `$HOME/Documents` |
 | `RELAIS_BILLING_HELPER` | Private executable for optional Baseten billing |
+| `RELAIS_DEEPSEEK_HELPER` | Private executable for the optional DeepSeek account balance |
+| `RELAIS_DEEPSEEK_SUMMARIES` | Set to `1` to offer paid summaries of long conversations using the same key. Off by default |
 | `RELAIS_ALLOW_EXTENDED` | Setting `1` adds extended permissions at launch and enables automatic approvals and extended permissions in the conversation. Leave unset to keep the default Relais safeguards |
 
 To suggest folders from a project directory, set the variable at launch.
@@ -127,6 +161,10 @@ RELAIS_PROJECTS_DIR="$HOME/projects" npm start
 Opening **Usage** can invoke local CLI commands that contact providers. Results are cached briefly and may be incomplete. Claude Code uses a temporary interactive `/usage` session in an already trusted directory. It can leave a local entry. Relais never accepts a trust prompt on your behalf. OpenCode costs are local estimates based on recorded usage, grouped by UTC date.
 
 For optional Baseten account totals, use a private executable owned by your user with mode `0700`. It must take no arguments, retrieve a credential from your own secure store and write only the value to standard output. Point `RELAIS_BILLING_HELPER` at its absolute path. Keep keys out of project files, arguments and logs. With OpenCode installed, the local server can request the current month's account totals directly from Baseten. These can differ from local estimates and final invoices.
+
+With DSH installed, **Usage** counts tokens in local session logs. To also see the remaining DeepSeek credit, set `RELAIS_DEEPSEEK_HELPER` to the absolute path of a separate private executable (mode `0700`). It takes no arguments and prints only the API key for the account used by DSH. Keep the key in your secure store. The local server calls the [DeepSeek balance API](https://api-docs.deepseek.com/api/get-user-balance/) when you open or refresh the panel. It may reuse a reading less than a minute old. The balance covers the entire account. The browser receives the amounts and availability without the key.
+
+In the [sample balance](demo/deepseek.png), 10.00$ in purchased credit and 2.50$ in granted credit leave 12.50$ available. The local token count covers DSH activity on this computer. Checking the balance does not enable paid summaries.
 
 ## Troubleshooting and updates
 

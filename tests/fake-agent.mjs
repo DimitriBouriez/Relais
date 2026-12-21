@@ -27,6 +27,26 @@ if(args[0]==='usage'&&['agy','agy2'].includes(tool)){
   process.exit()
 }
 const cx=path.join(home,'.codex/sessions/2025/01/01')
+if(tool==='codex'&&args[0]==='app-server'){
+  const {createInterface}=await import('node:readline')
+  for await(const line of createInterface({input:process.stdin})){
+    const {id,method,params}=JSON.parse(line)
+    if(method==='initialize')console.log(JSON.stringify({id,result:{userAgent:'relais/0.179.0 (fixture)'}}))
+    else if(method==='thread/fork'){
+      const {threadId,lastTurnId}=params
+      if(!/^[a-f0-9-]{36}$/.test(threadId))process.exit(1)
+      const src=path.join(cx,'rollout-'+threadId+'.jsonl')
+      const rows=fs.readFileSync(src,'utf8').trim().split('\n').map(s=>JSON.parse(s))
+      const i=rows.findIndex(r=>r.payload.type==='task_complete'&&r.payload.turn_id===lastTurnId)
+      if(i<1||!params.excludeTurns)process.exit(1)
+      const copy=randomUUID()
+      rows[0].payload.id=copy
+      fs.writeFileSync(path.join(cx,'rollout-'+copy+'.jsonl'),rows.slice(0,i+1).map(r=>JSON.stringify(r)+'\n').join(''))
+      console.log(JSON.stringify({id,result:{thread:{id:copy,forkedFromId:threadId}}}))
+    }else if(method!=='initialized')process.exit(1)
+  }
+  process.exit()
+}
 const id=args[0]==='resume'?args[1]:randomUUID()
 const file=path.join(cx,'rollout-'+id+'.jsonl')
 const put=x=>fs.appendFileSync(file,JSON.stringify(x)+'\n')

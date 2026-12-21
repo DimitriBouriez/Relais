@@ -9,7 +9,7 @@ Utilisez une session graphique Linux sans privilèges administrateur. Prévoyez 
 Ouvrez d’abord l’outil de votre choix dans un dossier de confiance pour vérifier votre connexion. Relais cherche `codex`, `claude`, `agy`, `opencode` et `dsh` dans le `PATH`. Un seul suffit. Relais ne transmet qu’une sélection de variables d’environnement aux outils. Si votre connexion dépend uniquement d’une clé exportée dans le terminal, utilisez le stockage d’identifiants prévu par l’outil.
 
 ```sh
-git clone https://github.com/DimitriBouriez/relais.git
+git clone https://github.com/DimitriBouriez/Relais.git relais
 cd relais
 npm ci
 npm start
@@ -42,6 +42,16 @@ N’associez que des appareils auxquels vous confieriez vos historiques et vos t
 
 Pour retirer un appareil, même hors ligne, ouvrez **Accès à distance** sur le PC. Pour désactiver l’accès privé, retirez les appareils, vérifiez que la route Serve appartient toujours à Relais et lancez `tailscale serve --https=443 off`. Enregistrez votre travail puis relancez Relais sans l’option. La route Serve en arrière-plan persiste après redémarrage jusqu’à sa suppression.
 
+### Sur le téléphone
+
+Ouvrez l’adresse privée dans le navigateur du téléphone. Vous pouvez ajouter l’adresse de base à l’écran d’accueil, sans le code d’association ni le lien d’un fil particulier. Le raccourci ouvre Relais. Votre clé d’accès reste nécessaire à l’expiration de la session.
+
+1. Ouvrez le volet latéral puis **Terminaux actifs**. Choisissez un fil marqué **À répondre**
+2. Lisez la demande. Pour DSH, vérifiez la commande puis touchez **Refuser** ou **Autoriser une fois**. Pour les autres outils, ouvrez le terminal interactif si vous avez besoin de ses commandes
+3. Envoyez votre prochain message depuis le téléphone. Le travail s’exécute sur le PC et les deux navigateurs affichent les messages enregistrés. Les brouillons restent dans le navigateur où vous les avez saisis
+
+[Voir la démo sur téléphone](demo/phone.fr.gif) · [Comparer les deux écrans](demo/flow-still.fr.png)
+
 ## Travailler avec les fils
 
 `Alt+N` crée une discussion. `Ctrl+K` permet d’en retrouver une autre. Le dossier de travail doit être dans votre répertoire personnel. Les modèles et niveaux d’effort varient selon l’outil, sa version et le fournisseur. Les valeurs par défaut viennent du fil ou de l’outil. Pour une session en cours, Relais peut ouvrir le sélecteur du terminal.
@@ -51,6 +61,28 @@ Cliquez sur la croix d’un onglet Relais ou appuyez sur la molette. Si un termi
 L’arrêt automatique exige un fil enregistré et un terminal au repos. Relais demande confirmation si le terminal semble travailler ou attendre une réponse. Cette détection reste une estimation. Fermer la fenêtre du navigateur laisse les terminaux ouverts. Les brouillons non envoyés peuvent être perdus à la fermeture de la page, au verrouillage ou au rechargement. Un fil enregistré peut être repris si l’outil le permet. Fermez tout autre terminal qui l’utilise avant de le reprendre.
 
 Le fil HTML suit les messages enregistrés. L’indicateur de travail interprète le contenu de l’écran. Ouvrez **Terminal** pour vérifier l’état réel ou répondre à une question. Vous pouvez coller ou joindre jusqu’à quatre images PNG, JPEG ou WebP, dans la limite de 16 Mio au total et selon l’outil. Le passage de relais prépare un extrait des dix derniers messages au maximum, limité à 28 000 caractères. Vérifiez le texte, le dossier et la destination avant l’envoi.
+
+### Créer un fork à partir d’un message
+
+Cliquez sur **Fork** à côté d’un message enregistré. Vérifiez l’extrait, choisissez le même modèle ou un autre puis cliquez sur **Créer le fork**. Les deux fils partagent par défaut le dossier de travail. Le terminal et le brouillon d’origine restent ouverts. Relais prépare une demande de second avis que vous pouvez modifier avant l’envoi. Avec DSH, choisissez le modèle après l’ouverture du nouveau fil.
+
+- Sur une réponse terminée de Codex, **Copier le fil avec Codex** utilise [la copie native de Codex](https://developers.openai.com/codex/app-server/#fork-a-thread) jusqu’à cette réponse. Codex garde aussi le contexte que Relais ne peut pas lire sous forme de texte. Utilisez Codex CLI 0.179.0 ou une version ultérieure. Décochez cette option pour préparer un brouillon texte
+- Pour les autres messages et outils, le brouillon contient le texte visible jusqu’au message choisi, y compris les pages précédentes. Les pièces jointes restent dans le fil d’origine. Pour un long fil, Relais peut reprendre un résumé déjà enregistré avant ce point et les messages suivants. Si le texte reste trop long, Relais sélectionne des extraits sur votre ordinateur et signale les coupures. Relisez le texte pour retirer les données sensibles, surtout si vous changez de fournisseur
+
+La création du fork ne déclenche aucun envoi du brouillon. Le modèle choisi peut avoir une limite de contexte plus basse. Les deux fils travaillent sur les mêmes fichiers sauf si vous changez de dossier pour un brouillon texte. Aucune branche Git n’est créée.
+
+### Résumer le début d’un long fil
+
+Quand le contexte dépasse environ 106 000 caractères, Relais privilégie le dernier résumé enregistré et les messages suivants si l’ensemble tient dans le brouillon. Si les extraits restent nécessaires, **Résumer le début** propose une autre option. Activez-la avec `RELAIS_DEEPSEEK_SUMMARIES=1` et le programme privé `RELAIS_DEEPSEEK_HELPER` décrit plus bas.
+
+1. Relais relit les messages d’origine jusqu’au point choisi et garde environ 80 000 caractères récents dans le brouillon, en privilégiant les messages entiers. Si le message choisi dépasse à lui seul cette taille, son début apparaît dans l’aperçu à résumer
+2. Relisez l’aperçu modifiable. Certains formats de secrets sont masqués. Retirez les autres données sensibles. **Retour** conserve les extraits locaux sans frais
+3. **Envoyer à DeepSeek** utilise vos crédits. Relais envoie le texte de l’aperçu par blocs de 120 000 caractères maximum à [DeepSeek Flash](https://api-docs.deepseek.com/quick_start/pricing/) avec [l’effort Low](https://api-docs.deepseek.com/guides/thinking_mode/). Chaque bloc après le premier inclut aussi le résumé précédent. Vous pouvez arrêter le traitement. Un bloc déjà envoyé peut être facturé
+4. Le résumé final et les messages récents forment un brouillon modifiable. Vérifiez-le avant l’envoi au modèle de destination. Celui-ci peut être différent
+
+Dans cet [exemple fictif](demo/summary.fr.png), la discussion compte 454 messages. Si vous confirmez, seul le texte relu des 234 premiers messages part chez DeepSeek pour le résumé. Les 220 derniers restent entiers dans le brouillon. Quand vous envoyez ce brouillon, l’agent choisi reçoit le résumé et les 220 messages avec vos éventuelles modifications.
+
+La répartition dépend de la longueur du texte. Le calcul réserve de la place pour les noms des intervenants. La relecture est limitée à environ 8 millions de caractères. Les appels ne relancent aucun terminal. Relais ne sauvegarde pas le texte envoyé ni le résumé dans ses journaux.
 
 ## Changer les droits en cours de discussion
 
@@ -114,6 +146,8 @@ Définissez ces variables dans votre environnement ou un service utilisateur pri
 | `RELAIS_DSH_BIN` | Lanceur facultatif de confiance pour DeepSeek Harness avec prise en charge d’ACP |
 | `RELAIS_USAGE_DIR` | Dossier déjà approuvé dans Claude Code pour les usages. Par défaut, `$HOME/Documents` |
 | `RELAIS_BILLING_HELPER` | Exécutable privé pour la facturation Baseten facultative |
+| `RELAIS_DEEPSEEK_HELPER` | Exécutable privé pour consulter le solde DeepSeek, facultatif |
+| `RELAIS_DEEPSEEK_SUMMARIES` | Mettre à `1` pour proposer le résumé payant des longs fils avec la même clé, désactivé par défaut |
 | `RELAIS_ALLOW_EXTENDED` | La valeur `1` ajoute les droits étendus au lancement et déverrouille les modes d’approbation automatique et les droits étendus dans le fil. Laissez cette variable absente pour conserver les protections par défaut de Relais |
 
 Pour proposer des dossiers de travail, indiquez la racine au lancement.
@@ -127,6 +161,10 @@ RELAIS_PROJECTS_DIR="$HOME/projects" npm start
 Ouvrir **Usages** peut lancer des commandes locales qui interrogent les fournisseurs. Les résultats sont gardés brièvement en mémoire et peuvent être incomplets. Pour Claude Code, Relais ouvre un terminal temporaire avec `/usage` dans un dossier déjà approuvé. Une trace locale peut rester. Relais ne valide aucune demande de confiance à votre place. Les coûts OpenCode sont des estimations locales calculées à partir des usages enregistrés, avec des dates en UTC.
 
 Le total du compte Baseten est facultatif. Utilisez un exécutable privé en mode `0700` dont vous êtes propriétaire. Sans argument, il récupère la clé dans votre stockage sécurisé et écrit uniquement sa valeur sur la sortie standard. Indiquez son chemin absolu dans `RELAIS_BILLING_HELPER`. Aucune clé ne doit figurer dans le projet, les arguments ou les journaux. Avec OpenCode installé, le serveur local peut demander directement à Baseten les totaux du mois. Ils peuvent différer des estimations et de la facture finale.
+
+Avec DSH installé, **Usages** compte les jetons des journaux locaux. Pour voir aussi les crédits DeepSeek restants, indiquez dans `RELAIS_DEEPSEEK_HELPER` le chemin absolu d’un exécutable privé distinct (mode `0700`). Sans argument, il récupère dans votre coffre la clé API du compte utilisé par DSH et écrit uniquement sa valeur sur la sortie standard. Le serveur local interroge l’[API de solde DeepSeek](https://api-docs.deepseek.com/api/get-user-balance/) à l’ouverture ou à l’actualisation du panneau. Il peut réutiliser un relevé de moins d’une minute. Le solde couvre tout le compte. Le navigateur reçoit les montants et la disponibilité sans la clé.
+
+Dans cet [exemple de solde fictif](demo/deepseek.fr.png), les 10.00$ de crédits achetés et les 2.50$ de crédits offerts donnent 12.50$ disponibles. Le décompte local des jetons couvre l’activité de DSH sur ce PC. Consulter le solde n’active pas les résumés payants.
 
 ## Dépannage et mises à jour
 

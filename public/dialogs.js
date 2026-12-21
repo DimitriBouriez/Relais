@@ -1,5 +1,5 @@
 import {tr,locale} from './locale.js'
-import {$, $$, h, icon, badge, btn, names, engines, label, model, agyModel, effortNames, transferText, pathLabel, fold, status, stamp} from './ui.js'
+import {$, $$, h, icon, badge, btn, names, engines, label, model, agyModel, effortNames, transferText, forkDraft, quotedMessages, pathLabel, fold, status, stamp} from './ui.js'
 
 const dialog=$('#dialog')
 export function modal(title,body,button=tr('Valider'),action=null,danger=false){
@@ -12,7 +12,7 @@ export function modal(title,body,button=tr('Valider'),action=null,danger=false){
   const form=dialog.querySelector('form')
   form.onsubmit=async e=>{
     e.preventDefault()
-    if(!form.reportValidity())return
+    if(form.classList.contains('summaryMode')||!form.reportValidity())return
     const err=form.querySelector('.formError'),submit=form.querySelector('[type=submit]')
     if(submit.disabled)return
     submit.disabled=true;err.hidden=true
@@ -37,11 +37,11 @@ export function ask(title,body,button,action,danger=false){
 const money=n=>n>0&&n<0.005?'&lt; 0.01$':n.toFixed(2)+'$'
 const usageDate=new Intl.DateTimeFormat(locale,{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})
 const usageMonth=new Intl.DateTimeFormat(locale,{month:'long',year:'numeric',timeZone:'UTC'})
-function usageNotice(result){
+function usageNotice(result,deepseek=false){
   if(!result)return '<span class="loadingUsage">'+icon('loader-circle',15)+' '+tr('Lecture en cours…')+'</span>'
   if(!result.error)return ''
-  const reason=({absent:tr('Outil non installé.'),key:tr('Clé Baseten inaccessible.'),trust:tr('Le dossier de consultation doit déjà être approuvé.'),
-    http401:tr('Clé Baseten refusée.'),http403:tr('Accès à la facturation refusé.'),http429:tr('Trop de demandes. Réessaie plus tard.'),
+  const reason=({absent:tr('Outil non installé.'),key:deepseek?tr('Clé DeepSeek inaccessible.'):tr('Clé Baseten inaccessible.'),trust:tr('Le dossier de consultation doit déjà être approuvé.'),
+    http401:deepseek?tr('Clé DeepSeek refusée.'):tr('Clé Baseten refusée.'),http403:tr('Accès à la facturation refusé.'),http429:tr('Trop de demandes. Réessaie plus tard.'),
     quota:tr('Quota non communiqué.'),format:tr('Relevé incomplet.')})[result.error]||tr('Relevé indisponible.')
   return '<span class="usageError">'+reason+(result.data?' '+tr('Dernier relevé connu.'):'')+'</span>'
 }
@@ -68,6 +68,16 @@ function bill(result){
     '<div><span>'+tr('Sous-total')+'</span><b>'+money(data.subtotal)+'</b></div><div><span>'+tr('Crédits utilisés')+'</span><b>'+money(data.credits)+'</b></div>'+
     '<p>'+tr('Tous les appels aux API de modèles du compte. Le montant peut encore évoluer avant la facture.')+'</p></details></div>'
 }
+function balance(result){
+  if(!result?.data)return '<div class="billValue">'+usageNotice(result,true)+'</div>'
+  const {balances,available}=result.data
+  const amount=key=>balances.map(b=>h(b[key])+(b.currency==='USD'?'$':'¥')).join(' / ')
+  return '<div class="billValue"><strong>'+amount('total')+'</strong>'+
+    (available?'':'<span class="usageError">'+tr('Solde insuffisant')+'</span>')+'</div>'+
+    '<div class="billLines"><details><summary>'+tr('Détail du solde')+' '+icon('chevron-down',14)+'</summary>'+
+    '<div><span>'+tr('Crédits achetés')+'</span><b>'+amount('paid')+'</b></div>'+
+    '<div><span>'+tr('Crédits offerts')+'</span><b>'+amount('granted')+'</b></div></details></div>'
+}
 function localCosts(result){
   const p=result?.data?.providers.find(p=>p.id==='baseten')
   if(!p)return usageNotice(result)||(result?.data?tr('Aucun usage Baseten enregistré sur ce PC ce mois-ci.'):'')
@@ -84,7 +94,7 @@ function otherProviders(result){
       (p.amount?' / ~'+money(p.amount):'')+'</span>'
   }).join('')+'</div>'
 }
-export function usageDialog(api,{profiles,billing}){
+export function usageDialog(api,{profiles,billing,deepseekBalance}){
   if(dialog.open)return
   const labels={codex:'Codex',cc:'Claude Code',agy:'Antigravity',pro:'Antigravity'}
   const accounts=profiles.agy?.accounts||{}
@@ -93,10 +103,12 @@ export function usageDialog(api,{profiles,billing}){
   dialog.innerHTML='<header><h2>'+tr('Usages et coûts')+'</h2><button class="textBtn" type="button" id="refreshUsage">'+icon('refresh-cw',15)+tr('Actualiser')+'</button>'+btn('cancel','x',tr('Fermer'))+'</header>'+
     '<div class="usageBody"><section class="bill" '+(billing?'':'hidden')+'><div class="billHead"><div><h3>Baseten <span id="billTime"></span></h3><p>'+(billing?tr('API de modèles du compte'):tr('Estimation locale'))+' · '+usageMonth.format(Date.now())+' UTC</p></div></div>'+
     '<div id="billResult"></div><div id="localCosts"></div></section>'+
+    (deepseekBalance?'<section class="bill deepseek"><div><h3>'+badge('dsh','mini')+'DeepSeek <span id="balanceTime"></span></h3>'+
+      '<p>'+tr('Solde du compte')+'</p></div><div id="balanceResult"></div><div id="dshUsage"></div></section>':'')+
     (tools.length?'<h3>'+tr('Quotas restants')+' <small>'+icon('rotate-cw',12)+' '+tr('Remise à zéro en heure locale')+'</small></h3>':'')+'<div class="quotaGrid">'+tools.map(k=>
       '<section class="quotaCard" data-source="'+k+'"><h4>'+badge(k==='pro'?'agy':k,'mini')+labels[k]+'<span></span></h4>'+
       (k==='agy'||k==='pro'?'<p class="quotaAccount"></p>':'')+'<div class="quotaContent"></div></section>'
-    ).join('')+'</div><div id="otherProviders"></div><div id="dshUsage"></div></div>'
+    ).join('')+'</div><div id="otherProviders"></div>'+(deepseekBalance?'':'<div id="dshUsage"></div>')+'</div>'
   const root=dialog.querySelector('.usageBody'),refresh=dialog.querySelector('#refreshUsage')
   const render=(key,result)=>{
     if(!root.isConnected||!dialog.open)return
@@ -105,9 +117,15 @@ export function usageDialog(api,{profiles,billing}){
       $('#billTime').innerHTML=checked(result)
       $('#billResult').innerHTML=bill(result)
       if(expanded&&$('#billResult details'))$('#billResult details').open=true
+    }else if(key==='deepseek'){
+      const expanded=$('#balanceResult details')?.open
+      $('#balanceTime').innerHTML=checked(result)
+      $('#balanceResult').innerHTML=balance(result)
+      if(expanded&&$('#balanceResult details'))$('#balanceResult details').open=true
     }else if(key==='dsh'){
       const count=result?.data?.tokens
-      $('#dshUsage').innerHTML='<h3>'+badge('dsh','mini')+'DeepSeek Harness <small>'+usageMonth.format(Date.now())+' UTC</small></h3>'+
+      const month=usageMonth.format(Date.now())+' UTC'
+      $('#dshUsage').innerHTML=(deepseekBalance?'<span>DSH · '+month+'</span>':'<h3>'+badge('dsh','mini')+'DeepSeek Harness <small>'+month+'</small></h3>')+
         (count!=null?'<b>'+count.toLocaleString(locale)+' '+tr('jetons dans les journaux locaux')+'</b>':'')+
         (result?.error==='partial'?' '+tr('Relevé incomplet.'):usageNotice(result))
     }else if(key==='opencode'){
@@ -131,13 +149,14 @@ export function usageDialog(api,{profiles,billing}){
     const sources=[...tools]
     if(profiles.opencode.installed)sources.push('opencode')
     if(profiles.dsh?.installed)sources.push('dsh')
+    if(deepseekBalance)sources.push('deepseek')
     if(billing)sources.push('baseten')
     await Promise.all(sources.map(async source=>{
       if(!force)render(source)
       const result=await api({op:'usage',source,refresh:force}).catch(()=>({error:'unavailable'}))
       render(source,result)
     }))
-    if(root.isConnected&&!tools.length&&root.querySelector('.bill').hidden&&!$('#otherProviders').textContent){
+    if(root.isConnected&&!tools.length&&!profiles.dsh?.installed&&root.querySelector('.bill').hidden&&!$('#otherProviders').textContent){
       $('#otherProviders').textContent=tr('Aucun relevé disponible.')
     }
     refresh.disabled=false
@@ -217,16 +236,173 @@ export function otherName(row,action) {
   form.elements.title.focus()
   form.elements.title.select()
 }
-export function launchDialog({cfg,rows,row,source,messages,api,onStart,onModel,onlyModel=false,defaultFolder}) {
+// Prefer complete paragraphs. A long unbroken paste may span several parts.
+function summaryParts(text,size){
+  const parts=[]
+  let at=0
+  while(text.length-at>size){
+    let end=text.lastIndexOf('\n',at+size-1)+1
+    if(end-at<size*.8){
+      end=at+size
+      if(/[\uDC00-\uDFFF]/.test(text[end]))end--
+    }
+    parts.push(text.slice(at,end))
+    at=end
+  }
+  if(at<text.length)parts.push(text.slice(at))
+  return parts
+}
+
+function enableSummary(form,api,source,fork,showFork){
+  const offer=form.querySelector('.summaryOffer'),body=form.querySelector('.formBody')
+  const context=form.elements.context,initial=context.value
+  const error=form.querySelector('.formError'),heading=form.querySelector('h2')
+  const title=heading.textContent
+  // Never bring back previously redacted material over a hand-edited draft.
+  context.addEventListener('input',()=>{offer.disabled=context.value!==initial})
+  let request
+  const abandon=()=>request?.abort()
+  window.addEventListener('pagehide',abandon)
+  dialog.addEventListener('close',()=>{
+    abandon()
+    window.removeEventListener('pagehide',abandon)
+    if(form.isConnected&&!dialog.open)form.remove()
+  },{once:true})
+  offer.onclick=async()=>{
+    if(offer.disabled||context.value!==initial)return
+    error.hidden=true
+    offer.disabled=true
+    offer.setAttribute('aria-busy','true')
+    request=new AbortController()
+    try{
+      const plan=await api({op:'forkReview',id:source.id,key:fork.key},'rpc',request.signal)
+      if(!form.isConnected||!dialog.open||request.signal.aborted||offer.hidden||context.value!==initial)return
+      if(['at','length','role','turn'].some(k=>plan.target[k]!==fork.target[k]))
+        throw Error(tr('Le message de départ a changé. Rouvre le fork.'))
+      review(plan)
+    }catch(e){
+      if(!request.signal.aborted){error.hidden=false;error.textContent=e.message}
+    }finally{
+      offer.disabled=context.value!==initial
+      offer.removeAttribute('aria-busy')
+    }
+  }
+  function review(plan){
+    const panel=document.createElement('section'),footer=document.createElement('footer')
+    const saved=plan.older[0].role==='summary'
+    panel.className='summaryReview'
+    panel.innerHTML='<div class="summaryStats"><b>'+badge('dsh','mini')+'DeepSeek Flash <small>Low</small></b>'+
+      '<p><span>'+tr('Messages à résumer')+'</span><strong>'+(plan.older.length-Number(saved)).toLocaleString(locale)+'</strong></p>'+
+      '<p><span>'+tr('Messages récents gardés en entier')+'</span><strong>'+(plan.recent.length-Number(plan.split)).toLocaleString(locale)+'</strong></p></div>'+
+      (saved?'<p class="note">'+tr('Le texte commence par le dernier résumé enregistré.')+'</p>':'')+
+      (plan.split?'<p class="note">'+tr('Le message choisi est très long. Son début sera résumé et sa fin restera dans le brouillon.')+'</p>':'')+
+      '<p class="warning">'+icon('shield-alert',16)+'<span>'+(plan.masked?tr('Certains secrets ont été remplacés par [***].')+' ':'')+
+      tr('Retire les données sensibles. Chaque bloc sera envoyé à DeepSeek avec le résumé précédent. Ces appels utilisent tes crédits.')+'</span></p>'+
+      '<label>'+tr('Texte à envoyer à DeepSeek')+' <span class="optional">'+tr('modifiable')+'</span>'+
+      '<textarea rows="10" spellcheck="false" autocomplete="off" autocapitalize="off" translate="no"></textarea></label>'+
+      '<p class="summarySize note"></p><progress hidden></progress><p class="note summaryState" role="status"></p>'
+    footer.className='summaryActions'
+    footer.innerHTML='<button type="button" class="lightBtn">'+tr('Retour')+'</button><button type="button" class="primary">'+tr('Envoyer à DeepSeek')+'</button>'
+    const back=footer.firstElementChild,send=footer.lastElementChild
+    const input=panel.querySelector('textarea'),progress=panel.querySelector('progress')
+    const size=panel.querySelector('.summarySize'),status=panel.querySelector('.summaryState')
+    input.value=quotedMessages(plan.older)
+    input.maxLength=input.value.length
+    const count=value=>value.toLocaleString(locale)
+    let chunks,index=0,previous='',running=false
+    input.oninput=()=>{
+      const text=input.value
+      chunks=summaryParts(text,plan.blockSize)
+      send.disabled=!text.trim()
+      size.textContent=count(text.length)+' '+tr('caractères')+' · '+count(chunks.length)+' '+tr(chunks.length===1?'bloc':'blocs')
+    }
+    input.oninput()
+    form.classList.add('summaryMode')
+    body.append(panel)
+    form.append(footer)
+    heading.textContent=tr('Résumer le début')
+    dialog.setAttribute('aria-label',heading.textContent)
+    body.scrollTop=0
+    back.focus({preventScroll:true})
+    function leave(){
+      abandon()
+      panel.remove()
+      footer.remove()
+      form.classList.remove('summaryMode')
+      heading.textContent=title
+      dialog.setAttribute('aria-label',title)
+      error.hidden=true
+      body.scrollTop=0
+      if(!fork.summaryReady)offer.focus({preventScroll:true})
+    }
+    back.onclick=()=>{
+      leave()
+      if(running){
+        error.hidden=false
+        error.textContent=tr('Résumé arrêté. Les blocs déjà envoyés peuvent être facturés.')
+      }
+    }
+    send.onclick=async()=>{
+      if(running||send.disabled||!panel.isConnected)return
+      const signal=request.signal
+      running=true
+      input.readOnly=send.disabled=true
+      error.hidden=true
+      progress.hidden=false
+      back.textContent=tr('Arrêter')
+      progress.max=chunks.length
+      try{
+        while(index<chunks.length){
+          if(index)progress.value=index
+          else progress.removeAttribute('value')
+          status.textContent=tr('Résumé en cours')+' · '+(index+1)+' / '+chunks.length
+          status.scrollIntoView({block:'nearest'})
+          const result=await api({review:plan.review,confirm:true,index,count:chunks.length,text:chunks[index],previous},'summary',signal)
+          if(signal.aborted||!panel.isConnected||!dialog.open)return
+          previous=result.summary
+          index++
+        }
+        context.value=forkDraft({messages:[{role:'deepseek',text:previous},...plan.recent]})
+        fork.summaryReady=true
+        leave()
+        showFork()
+        context.setSelectionRange(0,0)
+        context.scrollTop=0
+        context.scrollIntoView({block:'center'})
+      }catch(e){
+        if(signal.aborted||!panel.isConnected)return
+        running=false
+        progress.hidden=true
+        input.readOnly=index>0
+        status.textContent=''
+        error.hidden=false
+        error.textContent=e.message
+        back.textContent=tr('Retour')
+        send.disabled=false
+        send.textContent=tr('Réessayer ce bloc')
+      }
+    }
+  }
+}
+
+export function launchDialog({cfg,rows,row,source,messages,fork,api,onStart,onModel,onlyModel=false,defaultFolder}) {
   const resume=!!row
-  const preferred=source?.tool==='codex'?'agy':'codex'
+  const preferred=fork?source.tool:source?.tool==='codex'?'agy':'codex'
   let tool=row?.tool||(cfg.profiles[preferred]?.installed?preferred:engines.find(k=>cfg.profiles[k]?.installed&&k!==source?.tool)||source?.tool||preferred)
   if(!cfg.profiles[tool]?.installed)tool=engines.find(k=>cfg.profiles[k].installed)||'codex'
   const folder=defaultFolder||row?.folder||source?.folder||cfg.home
-  const heading=onlyModel?tr('Modèle et effort'):resume?tr('Reprendre la discussion'):source?tr('Passer le relais'):tr('Nouvelle discussion')
-  const title=source?tr('Suite de')+' '+source.title:''
+  const heading=fork?tr('Créer un fork'):onlyModel?tr('Modèle et effort'):resume?tr('Reprendre la discussion'):source?tr('Passer le relais'):tr('Nouvelle discussion')
+  const title=source?(fork?'Fork - ':tr('Suite de')+' ')+source.title:''
   const accounts=cfg.profiles.agy?.accounts||{}
-  const body=(resume?'<div class="contextLine">'+badge(tool)+'<div><b>'+h(row.title)+'</b><small>'+h(label(row))+'</small></div></div>':
+  const canSummarize=cfg.deepseekSummaries&&fork?.shortened
+  const forkHead=fork?'<div class="forkPoint">'+icon('git-fork',19)+'<div><b>'+tr('Jusqu’à ce message inclus')+'</b><p>'+h(fork.quote)+'</p>'+
+    '<label id="forkChoice" hidden><input type="checkbox" name="nativeFork" checked> '+tr('Copier le fil avec Codex')+'</label>'+
+    '<small id="forkInfo"></small></div></div>'+
+    (canSummarize?'<button type="button" class="summaryOffer" hidden>'+badge('dsh','mini')+'<span><b>'+tr('Résumer le début')+
+      '</b><small>DeepSeek Flash · Low</small></span>'+icon('chevron-right',17)+'</button>':''):''
+  const review=fork?tr('Retire les données sensibles avant l’envoi au modèle choisi. Les pièces jointes restent dans le fil d’origine.'):
+    tr('Extrait des derniers échanges. Retire les éléments confidentiels. Tu pourras encore modifier ce brouillon avant l’envoi. Le fil d’origine restera accessible.')
+  const body=forkHead+(resume?'<div class="contextLine">'+badge(tool)+'<div><b>'+h(row.title)+'</b><small>'+h(label(row))+'</small></div></div>':
     '<fieldset><legend>'+(source?tr('Outil de destination'):tr('Outil'))+'</legend><div class="agentChoices">'+engines.map(id=>
       '<button type="button" data-choice="'+id+'" '+(id==='dsh'?'title="DeepSeek Harness (DSH)" ':'')+(!cfg.profiles[id]?.installed?'disabled':'')+'>'+badge(id)+'<span>'+names[id]+'</span></button>').join('')+'</div></fieldset>'+
     '<label id="proRow" hidden>'+tr('Compte Antigravity')+'<select name="pro"><option value="">'+h(accounts.agy||tr('Profil principal'))+'</option><option value="pro">'+h(accounts.pro||tr('Profil 2'))+'</option></select></label>'+
@@ -238,11 +414,11 @@ export function launchDialog({cfg,rows,row,source,messages,api,onStart,onModel,o
     '<p class="note" id="nativeNote"></p>'+
     (!onlyModel&&(cfg.allowExtended||cfg.profiles.dsh?.installed)?'<label id="accessRow">'+tr('Droits au lancement')+'<select name="rights" required></select></label>'+
       '<div class="warning" id="permissions" hidden>'+icon('shield-alert',19)+'<div id="rightText"></div></div>':'')+
-    (source?'<div class="handoff"><label>'+tr('Contexte à transmettre')+' <span class="optional">'+tr('modifiable')+'</span><textarea rows="7" name="context" maxlength="110000"></textarea></label><p class="note">'+tr('Extrait des derniers échanges. Retire les éléments confidentiels. Tu pourras encore modifier ce brouillon avant l’envoi. Le fil d’origine restera accessible.')+'</p></div>':'')
-  let form=modal(heading,body,onlyModel?tr('Appliquer'):resume?tr('Reprendre'):source?tr('Préparer le relais'):tr('Ouvrir'),async data=>{
+    (source?'<div class="handoff"><label>'+tr('Contexte à transmettre')+' <span class="optional">'+tr('modifiable')+'</span><textarea rows="7" name="context" maxlength="110000"></textarea></label><p class="note">'+review+'</p></div>':'')
+  let form=modal(heading,body,fork?tr('Créer le fork'):onlyModel?tr('Appliquer'):resume?tr('Reprendre'):source?tr('Préparer le relais'):tr('Ouvrir'),async data=>{
     const pick=data.get('model')
-    let selected=pick==='__custom'?data.get('customModel').trim():pick||row?.presetModel||(!row&&tool==='opencode'?cfg.profiles.opencode.model:'')
-    const inheritedEffort=row?.presetEffort||(onlyModel?row?.effort:'')
+    let selected=pick==='__custom'?data.get('customModel').trim():pick||forkModel||row?.presetModel||(!row&&tool==='opencode'?cfg.profiles.opencode.model:'')
+    const inheritedEffort=forkEffort||row?.presetEffort||(onlyModel?row?.effort:'')
     const effort=inputs.effort.disabled?'':data.get('effort')||(!pick&&inheritedEffort)||''
     if(tool==='agy'&&effort&&!pick&&families.has(initial?.id))selected=initial.id
     if(pick==='__custom'&&!selected)throw Error(tr('Indique le modèle à utiliser.'))
@@ -254,18 +430,39 @@ export function launchDialog({cfg,rows,row,source,messages,api,onStart,onModel,o
     const full=data.get('rights')==='full'
     const readOnly=tool==='dsh'&&inputs.rights?.value==='read'
     const dir=data.get('folder').trim().replace(/^~(?=\/|$)/,cfg.home)
+    const native=nativeFork()
+    const draft=native?forkDraft(fork,true):source?data.get('context'):''
     const result=await api({op:'start',tool,id:row?.id,folder:dir,model:selected,effort,pro:row?!!row.pro:tool==='agy'&&!!data.get('pro'),
-      full,confirmFull:full,readOnly,title:data.get('name')||'',source:source?.id})
-    await onStart(result,source?data.get('context'):'')
+      full,confirmFull:full,readOnly,title:data.get('name')||'',source:source?.id,
+      fork:native?{key:fork.key,turn:fork.target.turn}:undefined})
+    await onStart(result,draft)
   })
   const inputs=form.elements
   const pro=()=>tool==='agy'&&(row?!!row.pro:!!inputs.pro?.value)
-  let request=0,initial
+  let request=0,initial,forkModel='',forkEffort=''
+  const match=()=>fork&&tool===source.tool&&pro()===!!source.pro
+  const nativeFork=()=>fork?.target.turn&&tool==='codex'&&inputs.nativeFork.checked
   const families=new Map()
   const confirm=form.querySelector('button[type=submit]')
   const actionText=confirm.textContent
   if(inputs.rights)form.querySelector('footer').before($('#permissions'))
-  if(source)inputs.context.value=transferText(source,messages)
+  if(source)inputs.context.value=fork?forkDraft(fork):transferText(source,messages)
+  if(fork&&source.pro&&cfg.profiles.agy?.pro)inputs.pro.value='pro'
+  function showFork(){
+    if(!fork)return
+    const native=!!nativeFork()
+    $('#forkChoice').hidden=!(fork.target.turn&&tool==='codex')
+    $('.handoff').hidden=inputs.context.disabled=native
+    inputs.folder.readOnly=native
+    if(native)inputs.folder.value=folder
+    if(canSummarize)form.querySelector('.summaryOffer').hidden=native||!!fork.summaryReady
+    $('#forkInfo').textContent=native?tr('Codex garde son contexte. La suite reste dans le fil d’origine.'):
+      fork.summaryReady?tr('Résumé DeepSeek Flash · Low et suite du fil. Relis le brouillon.'):
+      fork.shortened?tr('Fil trop long. Le brouillon contient des extraits.'):
+      fork.messages[0]?.role==='summary'?tr('Dernier résumé enregistré et messages suivants.'):tr('Tous les messages visibles jusqu’ici.')
+  }
+  inputs.nativeFork?.addEventListener('change',showFork)
+  if(canSummarize)enableSummary(form,api,source,fork,showFork)
   const levelOptions=()=>{
     const p=cfg.profiles[tool],id=inputs.model.value
     const current=inputs.effort.value
@@ -274,12 +471,13 @@ export function launchDialog({cfg,rows,row,source,messages,api,onStart,onModel,o
     inputs.effort.disabled=inputs.effort.parentElement.hidden=fixed
     if(tool==='agy')$('#nativeNote').textContent=fixed?tr('Avec Orchestrator, règle l’effort dans le menu /model du terminal.'):tr('Le niveau disponible dépend du modèle.')
     const variants=family?.efforts?.length?p.efforts.filter(k=>family.efforts.includes(k)):
-      p.models.find(m=>m.id===(id||row?.model||p.model))?.efforts||p.efforts
-    const native=(!id&&(row?.effort||family?.effort))||p.effort
+      p.models.find(m=>m.id===(id||forkModel||row?.model||p.model))?.efforts||p.efforts
+    const native=(!id&&(row?.effort||family?.effort||(match()&&source.effort)))||p.effort
+    forkEffort=match()&&!id&&variants.includes(native)?native:''
     inputs.effort.innerHTML='<option value="">'+(native&&variants.includes(native)?h(effortNames[native]||native)+' '+tr('(par défaut)'):tr('Par défaut'))+'</option>'+
       variants.filter(k=>k!==native&&k!=='default').map(k=>'<option value="'+h(k)+'">'+h(effortNames[k]||k)+'</option>').join('')
     if(current!==native&&variants.includes(current))inputs.effort.value=current
-    const active=id||row?.model||(pro()?p.proModel:p.model)||''
+    const active=id||forkModel||row?.model||(pro()?p.proModel:p.model)||''
     inputs.model.title=tool==='cc'||tool==='agy'?inputs.model.selectedOptions[0].textContent:active
     $('#ownModel').hidden=id!=='__custom'
     inputs.customModel.required=id==='__custom'
@@ -287,7 +485,8 @@ export function launchDialog({cfg,rows,row,source,messages,api,onStart,onModel,o
   function choices(extra=[]) {
     const p=cfg.profiles[tool],old=inputs.model.value
     inputs.model.disabled=false
-    let original=row?.model||(pro()?p.proModel:p.model)
+    if(tool==='agy'&&fork)confirm.disabled=false
+    let original=(match()&&source.model)||row?.model||(pro()?p.proModel:p.model)
     const observed=rows.filter(r=>r.tool===tool&&r.model&&!r.background&&(tool!=='agy'||!!r.pro===pro())).slice(0,250)
     let entries=[...p.models,...extra,...observed.map(r=>({id:r.model}))]
     if(tool==='agy'){
@@ -315,6 +514,7 @@ export function launchDialog({cfg,rows,row,source,messages,api,onStart,onModel,o
       all.set(id,entry.label&&entry.label!==id?entry.label:model(id))
     }
     const first=aliases.get(original)||original
+    if(match()&&source.model&&first&&/^[a-z0-9][a-z0-9.:_+@/()-]{0,150}$/i.test(first))forkModel=first
     const fallback=resume?tr('Modèle du fil'):tr('Modèle de l’outil')
     const current=all.get(first)||(!original?fallback:tool==='agy'?initial.label:model(original))
     all.delete(first)
@@ -324,12 +524,14 @@ export function launchDialog({cfg,rows,row,source,messages,api,onStart,onModel,o
     levelOptions()
   }
   function permissions(){
+    const loading=!!fork&&tool==='agy'&&inputs.model.disabled
+    confirm.disabled=loading
     if(!inputs.rights)return
     const full=inputs.rights.value==='full'
     const savedFull=tool==='dsh'&&row?.full
     $('#permissions').hidden=!full&&!savedFull
     $('#nativeNote').hidden=tool==='dsh'&&full&&!resume
-    confirm.disabled=!!savedFull&&!full
+    confirm.disabled=loading||!!savedFull&&!full
     confirm.classList.toggle('extended',full)
     confirm.innerHTML=full?icon('shield-alert',17)+'<span>'+h(actionText)+'<small>'+tr('Droits étendus')+'</small></span>':h(actionText)
     if(tool==='dsh'){
@@ -341,6 +543,8 @@ export function launchDialog({cfg,rows,row,source,messages,api,onStart,onModel,o
     }
   }
   function switchTool(){
+    forkModel=forkEffort=''
+    showFork()
     $$('[data-choice]').forEach(x=>{x.classList.toggle('picked',x.dataset.choice===tool);x.setAttribute('aria-pressed',x.dataset.choice===tool)})
     if($('#proRow'))$('#proRow').hidden=!(tool==='agy'&&cfg.profiles.agy.pro)
     inputs.model.innerHTML=''
@@ -397,7 +601,7 @@ export function launchDialog({cfg,rows,row,source,messages,api,onStart,onModel,o
     inputs.rights.scrollIntoView({block:'nearest'})
   })
   switchTool()
-  if(!resume&&!matchMedia('(max-width:680px)').matches)form.querySelector('[name=name]')?.focus()
+  if(!resume&&!fork&&!matchMedia('(max-width:680px)').matches)form.querySelector('[name=name]')?.focus()
 }
 const accessOptions={
   dsh:{

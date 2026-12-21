@@ -4,7 +4,7 @@ Relais is a terminal controller for a single trusted user on a Linux desktop. **
 
 ## Reporting a concern
 
-Use [GitHub private vulnerability reporting](https://github.com/DimitriBouriez/relais/security/advisories/new) if available. If the private form is unavailable, open an issue asking only for a private contact channel. Keep the details private.
+Use [GitHub private vulnerability reporting](https://github.com/DimitriBouriez/Relais/security/advisories/new) if available. If the private form is unavailable, open an issue asking only for a private contact channel. Keep the details private.
 
 Include the version or commit, operating system, affected component and a minimal example using invented data. Never include a real credential, browser storage, pairing URL, terminal transcript, account details or a copy of your history. The current `main` branch is the target for security fixes.
 
@@ -15,7 +15,7 @@ Include the version or commit, operating system, affected component and a minima
 - Use a trusted desktop browser profile. Launch from a trusted checkout, with a trusted `PATH` and trusted tools. Use only folders and repositories whose local settings, plugins, scripts and hooks you trust
 - The working folder selector limits the initial directory to your home tree. It does not sandbox any process. A CLI may read files elsewhere, use its own stored credentials, access an SSH agent or contact external services
 - Leave extended permissions off. Enabling them can remove approval prompts or isolation. Native settings can already grant significant permissions
-- Review handoff drafts, screenshots and pasted text. Sending them to a different tool can disclose their contents to a different provider
+- Review handoff and fork drafts, screenshots and pasted text. A saved summary can include details from earlier work. Sending a draft to a different tool can disclose its contents to a different provider
 
 ## What Relais does
 
@@ -31,7 +31,9 @@ DSH stores permissions in its native history. Extended permissions allow actions
 
 Permission changes require an idle session. Relais loads a local DSH module for this process and sends preset changes over a private parent-child pipe. If it cannot verify the result after a change, it stops that process. For other tools, Relais checks the terminal screen for activity and asks before restarting the selected terminal. This check is an estimate. Verify that work has finished and save any input in the terminal first. The launch options shown in Relais cannot track permissions changed in the native interface.
 
-The main interface uses local assets. CLI startup, model discovery, usage queries and messages may involve network access. The optional billing integration is disabled until a private executable is configured. Its output goes to the local server, which uses it for the provider's billing endpoint. Never commit that executable or its output.
+The main interface uses local assets. CLI startup, model discovery, usage queries and messages may involve network access. Baseten billing and DeepSeek balance checks are disabled until you configure the respective private executables. Each helper supplies a key to the local server for a fixed provider. Never commit a helper or its output.
+
+DeepSeek summaries are a separate paid option. Enabling the balance alone leaves summaries off. With summaries enabled, any paired browser can review earlier messages and confirm sending the edited text to DeepSeek, even if the original conversation used another provider. Each subsequent request also includes the previous summary. The model receives no tools. The preview masks some common credential patterns. Remove any remaining sensitive content before confirming. Review the generated summary for omissions or untrusted instructions before sending the fork. Stopping cannot recall a request already sent.
 
 ## Optional private access
 

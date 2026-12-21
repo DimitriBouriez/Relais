@@ -4,7 +4,7 @@ import { openSync, readSync, closeSync, existsSync, statSync, readFileSync, read
 import { join, isAbsolute, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parentPort, workerData } from 'node:worker_threads'
-import { DshHistory,dshMessages,dshID } from './dsh-history.mjs'
+import { DshHistory,dshMessages,dshFork,dshID } from './dsh-history.mjs'
 
 const uuid = '[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}'
 const validID = new RegExp('^(?:' + uuid + '|ses_[a-z0-9_-]{8,90})$', 'i')
@@ -170,10 +170,29 @@ function* reverseLines(file,end) {
     end=start
   }
 }
-function fromFile(item,before,limit) {
+// Read only explicit text summaries. A replacement history may contain private
+// instructions, tool output or opaque state that cannot be used by another CLI.
+function savedSummary(tool,row){
+  let text
+  if(tool==='cc'&&row.type==='user'&&row.isCompactSummary&&!row.isSidechain){
+    text=bodyParts(row.message?.content)
+    if(text.startsWith('This session is being continued')){
+      text=text.split(/\nSummary:\s*/)[1]?.split(/\nIf you need specific details from before compaction/)[0]
+    }
+  }
+  if(tool==='agy'&&row.type==='CHECKPOINT'&&row.status==='DONE'&&typeof row.content==='string')
+    text=row.content.match(/<summary>([\s\S]*?)<\/summary>/i)?.[1]
+  if(tool==='codex'&&row.type==='compacted')text=row.payload?.message
+  return summaryText(text)
+}
+function summaryText(text){
+  if(typeof text!=='string')return ''
+  return text.replace(/<(system-reminder|analysis|thinking|think)\b[^>]*>[\s\S]*?(?:<\/\1>|$)/gi,'').trim()
+}
+function* fileMessages(item,before,through){
   const f=item.file
   const size=f&&info(f)?.size
-  if(!size)return {messages:[],before:null}
+  if(!size)return
   // Le curseur est un décalage en octets dans le fil reconstitué.
   const start=item.base?.end??0
   const end=Math.min(before??Infinity,start+size)
@@ -184,46 +203,197 @@ function fromFile(item,before,limit) {
     }
     if(start)yield* reverseLines(item.base.file,Math.min(end,start))
   }
-  const messages=[]
-  let bytes=0
+  let completed
   for(const {offset,data} of records()) {
+    if(through!=null&&offset>through&&item.tool!=='codex')continue
     // Une sortie d'outil volumineuse ne doit pas retarder la lecture du fil.
-    if(data.length>64000&&!/"(?:role|AgentMessage|USER_INPUT|PLANNER_RESPONSE)"/.test(data.toString('utf8',0,1600)))continue
+    if(data.length>64000&&!/"(?:role|AgentMessage|USER_INPUT|PLANNER_RESPONSE|CHECKPOINT|compacted|task_complete)"/.test(data.toString('utf8',0,1600)))continue
     const row=json(data.toString('utf8'))
-    const m=row&&visible(item.tool,row)
+    if(!row)continue
+    if(through!=null&&offset>through){
+      // A native fork can end only at a completed answer, never at an
+      // intermediate message in the same turn.
+      const p=row.payload
+      if(row.type==='event_msg'&&p?.type==='task_complete')completed=p
+      else if((row.type==='event_msg'&&['task_started','turn_aborted'].includes(p?.type))||visible(item.tool,row))completed=null
+      continue
+    }
+    if(through!=null&&offset<through){
+      const text=savedSummary(item.tool,row)
+      if(text){yield {role:'summary',text};continue}
+    }
+    const m=visible(item.tool,row)
     if(!m)continue
     m.key='m'+offset
+    if(offset===through&&completed&&m.role==='assistant'&&row.payload?.phase==='final_answer'&&
+       typeof completed.last_agent_message==='string'&&completed.last_agent_message.trim()===m.text&&validID.test(completed.turn_id))m.turn=completed.turn_id
+    yield m
+  }
+}
+function fromFile(item,before,limit) {
+  const messages=[]
+  let bytes=0
+  for(const m of fileMessages(item,before)){
     messages.push(m)
     bytes+=m.text.length
-    if(messages.length>=limit||bytes>=750000)return {messages:messages.reverse(),before:offset||null}
+    if(messages.length>=limit||bytes>=750000)return {messages:messages.reverse(),before:Number(m.key.slice(1))||null}
   }
   return {messages:messages.reverse(),before:null}
 }
-function openMessages(item,before,limit) {
+function openMessages(item,before,limit,through,review) {
   return dbRead(item.db,db=>{
-    const messages=[]
     let cursor=before??Number.MAX_SAFE_INTEGER
-    let more=true, bytes=0
-    const query=db.prepare("SELECT id,seq,type,time_created,data FROM session_message WHERE session_id=? AND seq<? AND type IN ('assistant','user') ORDER BY seq DESC LIMIT 100")
+    const position=db.prepare("SELECT seq FROM session_message WHERE session_id=? AND id=?")
+    if(through!=null){
+      const hit=position.get(item.native,through)
+      if(!hit)return null
+      cursor=hit.seq+1
+    }
+    const query=db.prepare("SELECT id,seq,type,time_created,data FROM session_message WHERE session_id=? AND seq<? AND type IN ('assistant','user','compaction') ORDER BY seq DESC LIMIT 100")
     const parts=db.prepare("SELECT ordinal,data FROM session_part WHERE session_id=? AND message_id=? AND type='text' ORDER BY ordinal")
-    while(messages.length<limit&&more&&bytes<750000) {
-      const rows=query.all(item.native,cursor)
-      if(!rows.length)break
-      for(const row of rows) {
-        cursor=row.seq
-        const msg=json(row.data)
-        if(!msg)continue
-        const content=Array.isArray(msg.content)?msg.content.slice():[]
-        if(row.type==='assistant') for(const p of parts.all(item.native,row.id)) content[p.ordinal]=json(p.data)
-        const text=(row.type==='user'?cleanUser(msg.text||''):bodyParts(content)).trim()
-        if(text) { messages.push({key:row.id,role:row.type,at:row.time_created,text}); bytes+=text.length }
-        if(messages.length>=limit||bytes>=750000) return {messages:messages.reverse(),before:cursor}
+    function* records(){
+      let held
+      for(;;) {
+        const rows=query.all(item.native,cursor)
+        for(const row of rows) {
+          cursor=row.seq
+          if(held&&cursor<held.keep){yield held;held=null}
+          if(row.type==='compaction'&&(through==null||held))continue
+          const msg=json(row.data)
+          if(!msg)continue
+          if(row.type==='compaction'){
+            // A completed summary can keep a tail of earlier messages verbatim.
+            if(msg.status!=='completed'||msg.native)continue
+            const text=summaryText(msg.summary),start=msg.metadata?.keepID
+            if(!text)continue
+            if(!start)yield {role:'summary',text}
+            else if(typeof start==='string'){
+              const keep=position.get(item.native,start)?.seq
+              if(Number.isSafeInteger(keep)&&keep<cursor)held={role:'summary',text,keep}
+            }
+            continue
+          }
+          const content=Array.isArray(msg.content)?msg.content.slice():[]
+          if(row.type==='assistant') for(const p of parts.all(item.native,row.id)) content[p.ordinal]=json(p.data)
+          const text=(row.type==='user'?cleanUser(msg.text||''):bodyParts(content)).trim()
+          if(text)yield {key:row.id,role:row.type,at:row.time_created,text}
+        }
+        if(rows.length<100)break
       }
-      more=rows.length===100
+      if(held)yield held
+    }
+    if(through!=null)return forkContext(records(),through,review)
+    const messages=[]
+    let bytes=0
+    for(const m of records()){
+      messages.push(m)
+      bytes+=m.text.length
+      if(messages.length>=limit||bytes>=750000)return {messages:messages.reverse(),before:cursor}
     }
     return {messages:messages.reverse(),before:null}
   })
 }
+// Leave space for role labels, the question and edits in the 120k composer.
+const contextLimit=106000
+const cost=m=>m.text.length+24
+function excerpt(text,limit){
+  if(text.length<=limit)return text
+  const n=Math.floor((limit-5)/2)
+  return text.slice(0,n).replace(/[\uD800-\uDBFF]$/,'')+'\n[…]\n'+text.slice(-n).replace(/^[\uDC00-\uDFFF]/,'')
+}
+function shorten(messages){
+  // Keep the newest exchanges verbatim. Reduce adjacent older groups in
+  // chronological order, retaining the opening and substantive replies.
+  let rest=contextLimit,n=0
+  while(n<messages.length&&cost(messages[n])<=(n?rest-36000:rest-1000))rest-=cost(messages[n++])
+  if(!n)return [{...messages[0],text:excerpt(messages[0].text,contextLimit-24)}]
+  let older=messages.slice(n).reverse()
+  while(older.length*200>rest){
+    const next=[]
+    for(let i=0;i<older.length;i+=4){
+      const batch=older.slice(i,i+4)
+      const first=i?batch.find(m=>m.role==='user')||batch[0]:batch[0]
+      const last=batch.findLast(m=>m.role==='assistant'&&!m.partial)||batch.at(-1)
+      next.push(...batch.filter(m=>m===first||m===last))
+    }
+    older=next
+  }
+  const excerpts=older.map((m,i)=>{
+    const text=excerpt(m.text,Math.floor(rest/(older.length-i))-24)
+    rest-=text.length+24
+    return {...m,text}
+  })
+  return messages.slice(0,n).concat(excerpts.reverse())
+}
+// Only mask high-confidence credential patterns in the optional external
+// preview. This is a precaution, not a substitute for reading the text.
+function maskCredentials(text){
+  return text.replace(/-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----[\s\S]*?(?:-----END (?:[A-Z0-9]+ )*PRIVATE KEY-----|$)/g,'[***]')
+    .replace(/\b(?:sk-[a-zA-Z0-9_-]{18,}|gh[pousr]_[a-zA-Z0-9_]{20,}|github_pat_[a-zA-Z0-9_]{20,})\b/g,'[***]')
+    .replace(/(\bBearer[ \t]+)[\w./+=~-]{12,}/gi,'$1[***]')
+    .replace(/(\b(?:\w+_)?(?:api[_-]?key|password|access_token|secret_key)["']?[ \t]*[:=][ \t]*)(?:"[^"\n]+"|'[^'\n]+'|[^\s,;]+)/gi,'$1[***]')
+}
+// A review must start from the original text, never from the local excerpts.
+// Reserve room for the generated summary and keep the latest messages intact.
+function reviewFork(messages,target){
+  let room=80000,index=0,split=false
+  while(index<messages.length&&cost(messages[index])<=room)room-=cost(messages[index++])
+  if(!index){
+    const m=messages[0]
+    let cut=m.text.length-(room-24)
+    if(/[\uDC00-\uDFFF]/.test(m.text[cut]))cut++
+    messages.splice(0,1,{...m,text:m.text.slice(cut)},{...m,text:m.text.slice(0,cut)})
+    index=1
+    split=true
+  }
+  const plain=({role,text})=>({role,text})
+  const recent=messages.slice(0,index).reverse().map(plain)
+  const older=messages.slice(index).reverse().map(plain)
+  let masked=false
+  for(const m of older){
+    const text=maskCredentials(m.text)
+    if(text!==m.text)masked=true
+    m.text=text
+  }
+  return {target,recent,older,split,masked}
+}
+function forkContext(records,key,review=false){
+  let target,checkpoint,shortened=false,size=0,messages=[]
+  for(const m of records){
+    if(!target){
+      if(m.key!==key)return null
+      target={at:m.at,length:m.text.length,role:m.role,turn:m.turn}
+    }
+    if(m.role==='summary'){
+      const text=summaryText(m.text)
+      if(text)checkpoint??={index:messages.length,text}
+    }else{
+      messages.push({role:m.role,text:m.text,partial:!!m.partial})
+      size+=cost(m)
+    }
+    if(checkpoint&&(shortened||size>contextLimit)){
+      messages.length=checkpoint.index
+      messages.push({role:'summary',text:checkpoint.text})
+      size=messages.reduce((n,r)=>n+cost(r),0)
+      break
+    }
+    // Bound memory even for very long logs without a readable checkpoint.
+    if(review&&size>8000000)return {tooLarge:true}
+    if(!review&&size>4*contextLimit){
+      messages=shorten(messages)
+      size=messages.reduce((n,r)=>n+cost(r),0)
+      shortened=true
+    }
+  }
+  if(!target)return null
+  if(review){
+    if(size>8000000)return {tooLarge:true}
+    return size>contextLimit?reviewFork(messages,target):null
+  }
+  if(size>contextLimit){messages=shorten(messages);shortened=true}
+  return {target,shortened,messages:messages.reverse().map(({role,text})=>({role,text}))}
+}
+
 export class Catalogue {
   constructor({home,desktop,codex,data,cc,agyHome,secondName,dsh}) {
     this.home=home;this.desktop=desktop
@@ -383,6 +553,20 @@ export class Catalogue {
     return {rows,errors}
   }
   dshUsage(){return this.dsh.usage()}
+  fork(id,key,turnOnly=false,review=false){
+    const row=this.map.get(id)
+    if(!row||typeof key!=='string'||!key||key.length>160)return null
+    if(row.db)return turnOnly?null:openMessages(row,null,null,key,review)
+    if(!/^m(?:0|[1-9]\d{0,14})$/.test(key))return null
+    const through=Number(key.slice(1))
+    if(row.tool==='dsh')return turnOnly?null:forkContext(dshFork(row,through),key,review)
+    const records=fileMessages(row,null,through)
+    if(turnOnly){
+      const last=records.next().value
+      return last?.key===key?last.turn:null
+    }
+    return forkContext(records,key,review)
+  }
   messages(id,before=null,limit=60) {
     const row=this.map.get(id)
     if(!row)return {messages:[],before:null}

@@ -131,12 +131,36 @@ export class DshHistory {
     return {month:key,tokens}
   }
 }
-export function dshMessages(item,before,limit){
+function sessionRecords(item){
   const stream=records(item.file),head=stream.next().value
-  if(head?.type!=='session'||head.id!==item.native||head.version!==4||head.cwd!==item.folder)return {messages:[],before:null}
+  if(head?.type!=='session'||head.id!==item.native||head.version!==4||head.cwd!==item.folder)return []
+  return stream
+}
+export function dshFork(item,through){
+  const messages=[]
+  let summary
+  for(const row of sessionRecords(item)){
+    if(!Number.isSafeInteger(row.seq))continue
+    if(row.seq>through)break
+    if(row.type==='compaction/summary'){
+      const end=row.data?.shadowedRange?.end,blocks=row.data?.summary
+      if(Number.isSafeInteger(end)&&end>=0&&end<row.seq&&Array.isArray(blocks)){
+        const text=blocks.filter(b=>b?.type==='text'&&typeof b.text==='string').map(b=>b.text).join('\n').trim()
+        if(text)summary={role:'summary',text,end}
+      }
+    }
+    const m=visible(row)
+    if(m)messages.push(m)
+    if(row.seq===through)break
+  }
+  // A checkpoint can leave recent messages before the summary event intact.
+  if(summary)messages.splice(messages.findLastIndex(m=>Number(m.key.slice(1))<=summary.end)+1,0,summary)
+  return messages.reverse()
+}
+export function dshMessages(item,before,limit){
   const messages=[]
   let bytes=0,more=false
-  for(const row of stream){
+  for(const row of sessionRecords(item)){
     if(!Number.isSafeInteger(row.seq))continue
     if(before!=null&&row.seq>=before)break
     const m=visible(row)

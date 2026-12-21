@@ -3,9 +3,18 @@ import {strict as assert} from 'node:assert'
 import {DatabaseSync} from 'node:sqlite'
 import {join} from 'node:path'
 import {fixture} from './fixture.mjs'
-import {agyUsage,billingUsage,ccUsage,codexUsage,openUsage,readUsage} from '../app/usage.mjs'
+import {agyUsage,billingUsage,ccUsage,codexUsage,deepseekUsage,openUsage,readUsage} from '../app/usage.mjs'
 
 const now=Date.parse('2026-12-20T01:14:00Z')
+test('DeepSeek keeps currencies separate and distinguishes zero credit from an incomplete result',()=>{
+  const data={is_available:false,balance_infos:[{currency:'CNY',total_balance:'0.00',granted_balance:'0.00',topped_up_balance:'0.00'}]}
+  assert.deepEqual(deepseekUsage(data),{available:false,balances:[{currency:'CNY',total:'0.00',granted:'0.00',paid:'0.00'}]})
+  const item=data.balance_infos[0]
+  assert.equal(deepseekUsage({...data,balance_infos:[item,{...item,currency:'USD'}]}).balances.length,2)
+  for(const list of [[],[item,item],[{...item,currency:'other'}],[{...item,total_balance:null}],[{...item,granted_balance:'1.00$'}]]){
+    assert.throws(()=>deepseekUsage({...data,balance_infos:list}))
+  }
+})
 test('Codex conserve les fenêtres réellement fournies et écarte les données du compte',()=>{
   const primary={usedPercent:7,windowDurationMins:10080,resetsAt:1798322742}
   const single={rateLimits:{primary,secondary:null,credits:{balance:1234}},accountId:'secret'}

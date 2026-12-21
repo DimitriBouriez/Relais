@@ -3,7 +3,7 @@ import path from 'node:path'
 import os from 'node:os'
 import http from 'node:http'
 import net from 'node:net'
-import { randomBytes } from 'node:crypto'
+import { createHash,randomBytes } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { WebSocketServer } from 'ws'
 import { Workspace } from './workspace.mjs'
@@ -75,18 +75,19 @@ export function localCfg(settings=process.env){
     secondImages:absolute('RELAIS_AGY_SECOND_IMAGES'),
     tailscale:settings.RELAIS_TAILSCALE==='1',
     allowExtended:settings.RELAIS_ALLOW_EXTENDED==='1',
-    billingHelper:absolute('RELAIS_BILLING_HELPER'),usageDir:absolute('RELAIS_USAGE_DIR'),
+    deepseekSummaries:settings.RELAIS_DEEPSEEK_SUMMARIES==='1',
+    billingHelper:absolute('RELAIS_BILLING_HELPER'),deepseekHelper:absolute('RELAIS_DEEPSEEK_HELPER'),usageDir:absolute('RELAIS_USAGE_DIR'),
     state:absolute('RELAIS_STATE_DIR',path.join(env.XDG_STATE_HOME||path.join(home,'.local/state'),'relais-web')),
     runtime:absolute('RELAIS_RUNTIME_DIR',path.join(env.XDG_RUNTIME_DIR||path.join(home,'.cache'),'relais-web'))}
-  for(const file of [cfg.state,cfg.runtime,cfg.secondImages,cfg.billingHelper,agyHome,second,dsh])outsideSource(file)
+  for(const file of [cfg.state,cfg.runtime,cfg.secondImages,cfg.billingHelper,cfg.deepseekHelper,agyHome,second,dsh])outsideSource(file)
   return cfg
 }
-async function body(req){
+async function body(req,limit=12000){
   let bytes=0
   const chunks=[]
   for await (const chunk of req) {
     bytes+=chunk.length
-    if(bytes>12000)throw Error('Demande trop longue.')
+    if(bytes>limit)throw Error('Demande trop longue.')
     chunks.push(chunk)
   }
   return JSON.parse(Buffer.concat(chunks).toString('utf8'))
@@ -133,6 +134,7 @@ export async function serve(cfg=localCfg()){
     session.closed=true
     devices?.cancel(session)
     clearTimeout(session.timer)
+    for(const job of session.reviews?.values()||[])job.controller?.abort()
     sessions.delete(id)
     for(const ws of wss.clients)if(ws.sid===id)ws.close(4001,'Session fermée')
   }
@@ -147,6 +149,52 @@ export async function serve(cfg=localCfg()){
     sessions.set(sid,{device,proof,until,timer:setTimeout(()=>logout(sid),remoteLife).unref()})
     res.setHeader('Set-Cookie','__Host-relais='+sid+'; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age='+remoteLife/1000)
     return {proof,until}
+  }
+  // A review authorizes no network calls by itself. Each paid part needs the
+  // same paired browser, an explicit confirmation and the next sequence number.
+  const blockSize=120000
+  function offerReview(session,plan){
+    const reviews=session.reviews??=new Map()
+    for(const [id,job] of reviews)if(job.until<Date.now()&&!job.controller)reviews.delete(id)
+    if(reviews.size>=8){
+      const stale=[...reviews].find(([,job])=>!job.controller)
+      if(!stale)throw Error('Un résumé est déjà en cours.')
+      reviews.delete(stale[0])
+    }
+    plan.review=token()
+    plan.blockSize=blockSize
+    const size=plan.older.reduce((n,m)=>n+m.text.length+24,0)
+    reviews.set(plan.review,{next:0,limit:Math.ceil(size/(blockSize*.8)),until:Date.now()+1800000})
+  }
+  async function summarize(req,res,b){
+    const session=sessions.get(cookie(req))
+    const job=session?.reviews?.get(b.review)
+    const digest=s=>createHash('sha256').update(s).digest('hex')
+    if(!job||job.until<Date.now()||b.confirm!==true||b.index!==job.next||
+        !Number.isInteger(b.count)||b.count<1||b.count>job.limit||b.index>=b.count||
+        (job.count&&job.count!==b.count)||typeof b.text!=='string'||!b.text.length||b.text.length>blockSize||
+        typeof b.previous!=='string'||b.previous.length>22000||
+        (job.next?job.previous!==digest(b.previous):b.previous!==''))
+      throw Error('Vérifie le texte et confirme à nouveau le résumé.')
+    if([...session.reviews.values()].some(j=>j.controller))throw Error('Un résumé est déjà en cours.')
+    const controller=job.controller=new AbortController()
+    const abort=()=>controller.abort()
+    res.once('close',abort)
+    try{
+      const {summarizePart}=await import('./usage.mjs')
+      const result=await summarizePart(cfg,b,controller.signal,log)
+      if(controller.signal.aborted)throw Error('Connexion à DeepSeek interrompue.')
+      // Only a digest is kept between requests. The browser holds the draft.
+      job.previous=digest(result.summary)
+      job.until=Date.now()+1800000
+      job.count=b.count
+      if(++job.next===b.count)session.reviews.delete(b.review)
+      workspace.usageCache?.delete('deepseek')
+      return result
+    }finally{
+      res.off('close',abort)
+      delete job.controller
+    }
   }
   function removeTicket(key){
     const t=tickets.get(key)
@@ -192,11 +240,12 @@ export async function serve(cfg=localCfg()){
       return
     }
     const pairing=req.url===(req.device?'/api/device':'/api/pair')
-    if(req.method!=='POST'||!pairing&&req.url!=='/api/rpc')return send(404,{error:'Introuvable.'})
+    if(req.method!=='POST'||!pairing&&!['/api/rpc','/api/summary'].includes(req.url))return send(404,{error:'Introuvable.'})
     if(!source(req)||req.headers['content-type']!=='application/json')return send(403,{error:'Origine non autorisée.'})
     if(!pairing&&!authorized(req,req.headers['x-relais']))return send(401,{error:'Navigateur verrouillé.'})
     let b
-    try { b=await body(req); if(!b||Array.isArray(b)||typeof b!=='object')throw Error() }
+    const summary=req.url==='/api/summary'
+    try { b=await body(req,summary?900000:12000); if(!b||Array.isArray(b)||typeof b!=='object')throw Error() }
     catch{return send(400,{error:'Requête invalide.'})}
     if(req.url==='/api/device'){
       try{
@@ -221,6 +270,7 @@ export async function serve(cfg=localCfg()){
       log('déverrouillage','200',req)
       return send(200,{proof})
     }
+    if(summary)b.op='summary'
     if(typeof b.op!=='string')return send(400,{error:'Action inconnue.'})
     if(!authorized(req,req.headers['x-relais']))return send(401,{error:'Navigateur verrouillé.'})
     if(b.op==='lock'){
@@ -231,11 +281,13 @@ export async function serve(cfg=localCfg()){
       return send(200,true)
     }
     const manage=b.op==='devices'&&!req.device&&devices
-    const request=manage?devices.manage(b,sessionFor(req)):req.device?workspace.remoteRpc(b):workspace.rpc(b)
+    const request=manage?devices.manage(b,sessionFor(req)):summary?summarize(req,res,b):
+      req.device?workspace.remoteRpc(b):workspace.rpc(b)
     pendingRequests.add(request)
     try{
       const data=await request
       if(!authorized(req,req.headers['x-relais']))return send(401,{error:'Navigateur verrouillé.'})
+      if(b.op==='forkReview')offerReview(sessionFor(req),data)
       if(b.op==='config'){
         if(devices&&!req.device)data.manageDevices=true
         if(req.device)data.remoteUntil=sessionFor(req).until

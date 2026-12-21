@@ -1,10 +1,22 @@
 import {strict as assert} from 'node:assert'
+import fs from 'node:fs'
+import {join} from 'node:path'
+import {randomUUID} from 'node:crypto'
 import {chromium} from 'playwright'
 import {fixture,ticket} from './fixture.mjs'
 import {serve} from '../app/server.mjs'
 
-const f=fixture()
+const f=fixture(),originalFetch=globalThis.fetch
 delete f.cfg.desktop
+f.cfg.deepseekSummaries=true
+f.cfg.deepseekHelper=join(f.cfg.home,'credit')
+fs.writeFileSync(f.cfg.deepseekHelper,'#!/bin/sh\nprintf "%s" "'+randomUUID()+'"\n',{mode:0o700})
+const source=f.ids[5],turn=randomUUID(),originalTime=fs.statSync(f.folders[source]).mtime
+const record=(role,text)=>({type:'response_item',payload:{type:'message',role,phase:'final_answer',content:[{type:'text',text}]}})
+fs.appendFileSync(f.folders[source],[record('user','Remove before sharing '+('a😀'.repeat(45000))),record('user','Local request'),
+  record('assistant','Selected reply'),{type:'event_msg',payload:{type:'task_complete',turn_id:turn,last_agent_message:'Selected reply'}},
+  record('user','After the cutoff')].map(r=>JSON.stringify(r)+'\n').join(''))
+fs.utimesSync(f.folders[source],originalTime,originalTime)
 const app=await serve(f.cfg)
 const browser=await chromium.launch()
 try{
@@ -26,6 +38,13 @@ try{
   await page.locator('#messages .prose').first().waitFor()
   assert.match(await page.locator('#messages').textContent(),/Peux-tu vérifier/)
   assert.equal(await page.locator('[data-act=send]').getAttribute('aria-label'),'Resume')
+  await page.getByRole('button',{name:'Fork from this message'}).first().click()
+  await page.locator('#forkInfo').waitFor()
+  assert.equal(await page.locator('.summaryOffer').count(),0)
+  assert.equal(await page.locator('#forkInfo').textContent(),'All visible messages up to this point.')
+  const forkText=await page.locator('textarea[name=context]').inputValue()
+  assert(forkText.includes('Peux-tu vérifier')&&forkText.includes('second opinion')&&!forkText.includes('Points à retenir'))
+  await page.keyboard.press('Escape')
   await page.locator('[data-act=handoff]').first().click()
   assert.equal(await page.locator('dialog').getAttribute('aria-label'),'Hand off')
   assert.equal(await page.locator('[name=rights]').count(),0)
@@ -44,9 +63,78 @@ try{
   assert.match(await page.locator('.accessNote .note').textContent(),/draft stays/)
   assert.match(await page.locator('.accessChoices').textContent(),/Read only/)
   await page.keyboard.press('Escape')
+  const calls=[]
+  let aborted=false,stall=false
+  globalThis.fetch=async(url,{body,signal})=>{
+    assert.equal(url,'https://api.deepseek.com/chat/completions')
+    const request=JSON.parse(body)
+    calls.push(request)
+    if(stall)return new Promise((resolve,reject)=>signal.addEventListener('abort',()=>{aborted=true;reject(signal.reason)},{once:true}))
+    if(calls.length===2)return new Response('unavailable',{status:429})
+    return Response.json({choices:[{finish_reason:'stop',message:{content:calls.length===1?'Earlier decisions':'Reviewed summary'}}]})
+  }
+  await page.setViewportSize({width:360,height:720})
+  await page.goto(app.origin+'/#'+source)
+  const branch=page.locator('.msg').filter({hasText:'Selected reply'}).locator('[data-act=fork]')
+  await branch.click()
+  const offer=page.locator('.summaryOffer'),area=page.locator('.summaryReview textarea')
+  const send=page.locator('.summaryActions .primary'),back=page.locator('.summaryActions .lightBtn')
+  assert(await offer.isHidden())
+  await page.locator('[name=nativeFork]').uncheck()
+  const draftBox=page.locator('[name=context]'),excerpt=await draftBox.inputValue()
+  assert(excerpt.includes('Excerpts'))
+  await offer.click()
+  await area.waitFor()
+  const review=await area.inputValue()
+  assert(review.includes('Remove before sharing')&&!review.includes('Local request')&&!review.includes('After the cutoff'))
+  assert.equal(await page.locator('.formBody').evaluate(el=>el.clientWidth>=el.scrollWidth),true)
+  assert.equal(await send.textContent(),'Send to DeepSeek')
+  assert(await page.locator('#dialog [type=submit]').isHidden())
+  await back.click()
+  assert.equal(await draftBox.inputValue(),excerpt)
+  assert.equal(calls.length,0)
+  await offer.click()
+  await area.fill(review.replace('Remove before sharing','Edited'))
+  await send.click()
+  await page.locator('.formError').filter({hasText:'Too many requests'}).waitFor()
+  assert.equal(calls.length,2)
+  assert.equal(await draftBox.inputValue(),excerpt)
+  assert.equal(await send.textContent(),'Retry this part')
+  await send.click()
+  await draftBox.waitFor()
+  const generated=await draftBox.inputValue()
+  assert.equal(calls.length,3)
+  assert.deepEqual(calls[1],calls[2])
+  assert(calls[1].messages.at(-1).content.includes('Earlier decisions'))
+  assert(calls[0].messages.at(-1).content.includes('Edited'))
+  for(const request of calls){
+    assert.equal(request.reasoning_effort,'low')
+    assert.equal(request.model,'deepseek-flash')
+    const text=request.messages.at(-1).content
+    assert(text.isWellFormed()&&!text.includes('Remove before sharing')&&!text.includes('Selected reply')&&!text.includes('Local request'))
+  }
+  assert(generated.includes('Reviewed summary')&&generated.includes('Local request')&&generated.includes('Selected reply'))
+  assert(!generated.includes('After the cutoff')&&!generated.includes('Excerpts'))
+  assert.equal(app.workspace.terms.size,1)
+  await page.keyboard.press('Escape')
+  await branch.click()
+  await page.locator('[name=nativeFork]').uncheck()
+  await offer.click()
+  stall=true
+  await send.click()
+  await page.locator('.summaryState').filter({hasText:'Summarizing'}).waitFor()
+  for(let i=0;i<80&&calls.length<4;i++)await page.waitForTimeout(25)
+  assert.equal(calls.length,4)
+  await back.click()
+  await draftBox.waitFor()
+  for(let i=0;i<80&&!aborted;i++)await page.waitForTimeout(25)
+  assert(aborted)
+  assert.equal(await draftBox.inputValue(),excerpt)
+  assert.equal(calls.length,4)
   assert.deepEqual(errors,[])
   console.log('English controls, original messages, private defaults and editable handoff verified')
 }finally{
+  globalThis.fetch=originalFetch
   await browser.close()
   await app.close()
   f.remove()

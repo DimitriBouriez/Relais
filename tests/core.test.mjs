@@ -3,6 +3,8 @@ import {strict as assert} from 'node:assert'
 import fs from 'node:fs'
 import path from 'node:path'
 import {once} from 'node:events'
+import {randomUUID} from 'node:crypto'
+import {DatabaseSync} from 'node:sqlite'
 import {setTimeout as delay} from 'node:timers/promises'
 import {fixture,demo,ticket,otherCodex,display} from './fixture.mjs'
 import {Catalogue} from '../app/history.mjs'
@@ -55,6 +57,150 @@ test('Les quatre historiques restent en lecture seule et les rôles internes son
   }
   assert.deepEqual(Object.values(folders).map(f=>fs.statSync(f).mtimeMs),before)
 })
+test('A fork reads through a saved message across pages and rejects stale or unsupported boundaries',async t=>{
+  const {c,ids,folders,cfg,directory}=data(t)
+  const id=ids[0],file=folders[id],turn=randomUUID()
+  const row=(text,phase='final_answer')=>({type:'response_item',payload:{type:'message',role:'assistant',phase,content:[{type:'text',text}]}})
+  const entries=[...Array.from({length:80},(_,i)=>row('Message '+i)),row('Step','commentary'),
+    row('Final'),{type:'event_msg',payload:{type:'task_complete',turn_id:turn,last_agent_message:'Final'}},
+    row('Future'),{type:'compacted',payload:{message:'Future summary'}}]
+  fs.appendFileSync(file,entries.map(e=>JSON.stringify(e)+'\n').join(''))
+  const original=fs.readFileSync(file)
+  c.scan()
+  const [step,answer,future]=c.messages(id,null,3).messages
+  const branch=c.fork(id,answer.key)
+  assert.equal(branch.target.turn,turn)
+  assert.equal(branch.messages.length,84)
+  assert.equal(branch.messages.at(-1).text,'Final')
+  assert.equal(branch.messages[2].text,'Message 0')
+  assert(!JSON.stringify(branch).includes('Future'))
+  assert.equal(c.fork(id,step.key).target.turn,undefined)
+  assert.equal(c.fork(id,future.key).target.turn,undefined)
+  assert.equal(c.fork(id,'m1'),null)
+  assert.equal(c.fork(id,'../log'),null)
+  assert.equal(c.fork('other',step.key),null)
+  const w=new Workspace(cfg,()=>{})
+  t.after(()=>w.close())
+  await w.rpc({op:'state'})
+  await assert.rejects(w.rpc({op:'start',tool:'codex',source:id,folder:directory,fork:{key:step.key,turn}}),/a changé/)
+  await assert.rejects(w.rpc({op:'start',tool:'agy',source:id,fork:{key:answer.key,turn}}),/Codex/)
+  await assert.rejects(w.rpc({op:'fork',id,key:'m12'}),/a changé/)
+  assert.equal(w.terms.size,0)
+  assert.deepEqual(fs.readFileSync(file),original)
+})
+
+test('A long fork uses the last readable checkpoint before its target, excluding internal data',t=>{
+  const {c,ids,folders}=data(t)
+  for(const id of ids.slice(0,3)){
+    const tool=id.split(':')[0]
+    const message=text=>tool==='cc'?{type:'user',message:{role:'user',content:text}}:tool==='agy'?{type:'USER_INPUT',content:text}:
+      {type:'response_item',payload:{type:'message',role:'user',content:[{type:'input_text',text}]}}
+    const summary=text=>tool==='cc'?{type:'user',isCompactSummary:true,message:{content:'This session is being continued.\nSummary:\n'+text+'\nIf you need specific details from before compaction, private'}}:
+      tool==='agy'?{type:'CHECKPOINT',status:'DONE',content:'private<summary>'+text+'</summary>private'}:
+        {type:'compacted',payload:{message:text,replacement_history:[{role:'developer',text:'private'}]}}
+    const entries=[message('old'.repeat(45000)),summary('outdated'),message('first'),summary('Saved'),
+      message('Un café'),message('Chosen'),summary('future'),message('later')]
+    fs.appendFileSync(folders[id],entries.map(r=>JSON.stringify(r)+'\n').join(''))
+  }
+  c.scan()
+  for(const id of ids.slice(0,3)){
+    const anchor=c.messages(id).messages.find(m=>m.text==='Chosen')
+    const branch=c.fork(id,anchor.key)
+    assert.deepEqual(branch.messages.map(m=>m.text),['Saved','Un café','Chosen'])
+    assert.equal(branch.messages[0].role,'summary')
+    assert.equal(branch.shortened,false)
+  }
+})
+
+test('A very long history preserves the start and the last request without exposing opaque compacted state',t=>{
+  const {c,ids,folders}=data(t)
+  const id=ids[0],file=folders[id]
+  const row=text=>JSON.stringify({type:'response_item',payload:{type:'message',role:'user',content:[{type:'input_text',text}]}})+'\n'
+  fs.appendFileSync(file,Array.from({length:1250},(_,i)=>row(i+' '+('ab😀'.repeat(300)))).join('')+
+    JSON.stringify({type:'compacted',payload:{message:'',replacement_history:[{type:'compaction',encrypted_content:'private'}]}})+'\n'+row('Last request'))
+  c.scan()
+  const pack=c.fork(id,c.messages(id,null,1).messages[0].key)
+  assert(pack.shortened)
+  assert(pack.messages[0].text.includes('Peux-tu'))
+  assert.equal(pack.messages.at(-1).text,'Last request')
+  assert(!JSON.stringify(pack).includes('private'))
+  assert(pack.messages.every(m=>m.text.isWellFormed()))
+  assert(pack.messages.reduce((n,m)=>n+m.text.length+24,0)<=106000)
+  const review=c.fork(id,c.messages(id,null,1).messages[0].key,false,true)
+  const original=[...review.older,...review.recent]
+  assert.equal(original.length,1253)
+  assert.equal(original.at(-1).text,'Last request')
+  assert.equal(original[2].text,'0 '+'ab😀'.repeat(300))
+  assert.equal(original[932].text,'930 '+'ab😀'.repeat(300))
+  assert(review.recent.reduce((n,m)=>n+m.text.length+24,0)<=80000)
+  assert(!JSON.stringify(original).includes('private'))
+})
+
+test('Review starts from a usable saved checkpoint, preserves the cutoff and splits a huge selection safely',t=>{
+  const {c,ids,folders}=data(t)
+  const id=ids[0],file=folders[id]
+  const selected='P'+'😀'.repeat(70000)
+  const user=text=>({type:'response_item',payload:{type:'message',role:'user',content:[{type:'input_text',text}]}})
+  const checkpoint=text=>({type:'compacted',payload:{message:text}})
+  fs.appendFileSync(file,[user('Before checkpoint'),checkpoint('Earlier decisions'),user('After checkpoint'),
+    user(selected),checkpoint('Future decisions'),user('Future request')].map(e=>JSON.stringify(e)+'\n').join(''))
+  c.scan()
+  const list=c.messages(id).messages
+  assert.equal(c.fork(id,list[0].key,false,true),null)
+  const plan=c.fork(id,list.at(-2).key,false,true)
+  assert(plan.split)
+  assert.deepEqual(plan.older.slice(0,2),[{role:'summary',text:'Earlier decisions'},{role:'user',text:'After checkpoint'}])
+  assert.equal(plan.older.length,3)
+  assert.equal(plan.recent.length,1)
+  assert.equal(plan.older[2].text+plan.recent[0].text,selected)
+  assert([...plan.older,...plan.recent].every(m=>m.text.isWellFormed()))
+  assert(!JSON.stringify(plan).includes('Future'))
+})
+
+test('Review masks common credential formats before splitting without rewriting local history',t=>{
+  const {c,ids,folders}=data(t)
+  const id=ids[0],file=folders[id],marker=randomUUID()
+  const raw=['DEMO_API_KEY='+marker,'"password": "'+marker+'"','Authorization: Bearer '+marker,'sk-'+marker,
+    '-----BEGIN '+'PRIVATE KEY-----\n'+marker+'\n-----END '+'PRIVATE KEY-----'].join('\n')
+  const user=text=>JSON.stringify({type:'response_item',payload:{type:'message',role:'user',content:[{type:'input_text',text}]}})+'\n'
+  fs.appendFileSync(file,user(raw+'\n'+'x'.repeat(130000))+user('Selected'))
+  c.scan()
+  const key=c.messages(id).messages.at(-1).key
+  const plan=c.fork(id,key,false,true)
+  assert(plan.masked)
+  assert(!JSON.stringify(plan).includes(marker))
+  assert.equal(plan.older.at(-1).text.split('[***]').length,6)
+  assert(c.messages(id).messages.at(-2).text.startsWith(raw))
+})
+
+test('OpenCode forks use the message sequence in the correct session, including sequence zero',t=>{
+  const {c,ids,cfg}=data(t)
+  const id=ids[3],source=id.slice('opencode:'.length)
+  const db=new DatabaseSync(path.join(cfg.home,'.local/share/opencode/opencode.db'))
+  const put=db.prepare('INSERT INTO session_message VALUES (?,?,?,?,?,?)')
+  put.run('start',source,0,'user',123,JSON.stringify({text:'Start'}))
+  put.run('other','other',0,'user',123,JSON.stringify({text:'private'}))
+  for(let i=3;i<140;i++)put.run('msg'+i,source,i,'user',123,JSON.stringify({text:'Part '+i}))
+  put.run('long',source,140,'user',123,JSON.stringify({text:'x'.repeat(115000)}))
+  put.run('kept',source,141,'assistant',123,JSON.stringify({content:[{type:'text',text:'Kept'}]}))
+  put.run('summary',source,142,'compaction',123,JSON.stringify({status:'completed',summary:'Summary',metadata:{keepID:'kept'}}))
+  put.run('running',source,143,'compaction',123,JSON.stringify({status:'running',summary:'incomplete'}))
+  put.run('end',source,144,'user',123,JSON.stringify({text:'End'}))
+  db.close()
+  c.scan()
+  assert.equal(c.fork(id,'other'),null)
+  assert.deepEqual(c.fork(id,'start').messages,[{role:'user',text:'Start'}])
+  const pack=c.fork(id,'msg112')
+  assert.equal(pack.messages.length,113)
+  assert.equal(pack.messages.at(-1).text,'Part 112')
+  assert.deepEqual(c.fork(id,'end').messages.map(m=>m.text),['Summary','Kept','End'])
+  assert.equal(c.fork(id,'end',false,true),null)
+  const review=c.fork(id,'kept',false,true)
+  assert.equal(review.older.at(-1).text,'x'.repeat(115000))
+  assert.deepEqual(review.recent,[{role:'assistant',text:'Kept'}])
+  assert.equal(c.fork(id,'summary'),null)
+})
+
 test('Codex restitue chaque réponse et question asynchrone livrée une fois, dans son ordre et à la bonne page',t=>{
   const {c,ids,folders}=data(t)
   const id=ids[0],file=folders[id]

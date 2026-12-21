@@ -1,5 +1,5 @@
 import {tr,locale,localizePage} from './locale.js'
-import {$, h, icon, btn, badge, label, model, level, status, activityMark, day, stamp, notify, copy, addMessage, progressGroup, pathLabel, fold, fillIcons} from './ui.js'
+import {$, h, icon, btn, badge, label, model, agyModel, level, status, activityMark, day, stamp, notify, copy, addMessage, progressGroup, pathLabel, fold, fillIcons} from './ui.js'
 import {launchDialog, otherName, controlsModal, harnessSettings, accessButton, accessDialog, refreshAccess, ask, pickThread, linkDialog, modal, usageDialog} from './dialogs.js'
 import * as terminal from './terminal.js'
 
@@ -25,7 +25,23 @@ function normalModel(row){
   const profile=cfg.profiles[row.tool]
   const id=row.model||(row.pro?profile.proModel:profile.model)||''
   if(row.tool==='dsh')return model(id.split('/').slice(1).join('/')||id).replace(/^Deepseek-/i,'DeepSeek ')
+  if(row.tool==='agy'){
+    const m=agyModel(id)
+    return cfg.agyCatalog?.get(!!row.pro)?.get(m.id)?.label||m.label
+  }
   return profile.models.find(m=>m.id===id||m.resolved===id)?.label||model(id)
+}
+function launchSettings(row,t){
+  const launch={...row,model:t?.model||row.model,effort:t?.effort||row.effort}
+  if(row.tool==='agy'){
+    const p=cfg.profiles.agy
+    const m=agyModel(launch.model||(row.pro?p.proModel:p.model)||'')
+    const saved=agyModel(row.model||'')
+    launch.effort=t?.effort||m.effort||(saved.id===m.id&&(row.effort||saved.effort))||''
+    launch.fixedEffort=m.fixed
+    launch.modelLabel=normalModel(launch)
+  }
+  return launch
 }
 const expandedSteps=()=>new Set(Array.from(document.querySelectorAll('#messages .progressGroup[open]'),el=>el.dataset.group))
 function capture(){
@@ -213,11 +229,11 @@ function drawSettings(){
   const row=thread()
   if(!row)return
   const t=live(activeID),p=cfg.profiles[row.tool]
-  const launch=t?{...row,model:t.model||row.model,effort:t.effort||row.effort}:row
+  const launch=launchSettings(row,t)
   const effort=level(launch.effort||p.effort)
-  const mod=normalModel(launch)
+  const mod=launch.modelLabel||normalModel(launch)
   $('#settings').innerHTML='<button class="setting modelPick" data-act="settings" title="'+h(mod)+'">'+icon('box',16)+'<span>'+h(mod)+'</span>'+icon('chevron-down',14)+'</button>'+
-    '<button class="setting effortPick" data-act="settings" title="'+tr('Effort de raisonnement')+'">'+icon('gauge',16)+'<span>'+h(effort)+'</span></button>'+
+    (launch.fixedEffort?'':'<button class="setting effortPick" data-act="settings" title="'+tr('Effort de raisonnement')+'">'+icon('gauge',16)+'<span>'+h(effort)+'</span></button>')+
     (t&&!t.dsh?'<button class="setting keysPick '+(terminal.isPanel()?'on':'')+'" data-act="keys" title="'+tr('Écran et clavier du terminal')+'" aria-label="'+tr('Touches du terminal')+'">'+icon('keyboard',18)+'</button>':'')+
     (t&&row.tool==='codex'?'<button class="setting hotkey" data-key="shiftLeft" aria-label="'+tr('Maj + flèche gauche')+'" title="'+tr('Question Codex en attente')+'">'+tr('Maj + ←')+'</button>':'')
   if(t&&row.tool==='codex')$('#settings .hotkey').setAttribute('aria-keyshortcuts',questionShortcut)
@@ -706,7 +722,7 @@ async function settings(){
       notify(tr('Modèle de la session mis à jour.'))
     })
   }
-  const merged={...r,model:t.model||r.model,effort:t.effort||r.effort,full:t.full}
+  const merged={...launchSettings(r,t),full:t.full}
   controlsModal(merged,action=>terminal.nativeMenu(action).catch(showError),stop,()=>launch({row:merged,onlyModel:true}))
 }
 function send(){

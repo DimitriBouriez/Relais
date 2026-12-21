@@ -434,6 +434,7 @@ main{min-width:0;min-height:0;display:flex;flex-direction:column}
 .agentChoices .picked{border-color:var(--accent);background:var(--pale);color:var(--accent);box-shadow:inset 0 0 0 .5px var(--accent)}
 .fields{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:12px}
 .fields label{min-width:0}
+.fields:has(#effort:disabled){grid-template-columns:minmax(0,1fr)}
 .note,.optional{color:var(--sub);font-size:12px;line-height:1.55;font-weight:420}
 .note:empty{display:none}
 .optional{padding-left:4px}

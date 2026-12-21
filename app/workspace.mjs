@@ -299,11 +299,14 @@ export class Workspace {
         return {...await this.state(),profiles:this.cfg.profiles}
       case 'models': {
         if(!tools.includes(b.tool))throw Error('Outil inconnu.')
-        if(!this.modelCache.has(b.tool)){
-          try { this.modelCache.set(b.tool,await listModels(b.tool,this.cfg)) }
+        const pro=b.pro??false
+        if(typeof pro!=='boolean'||pro&&(b.tool!=='agy'||!this.cfg.bin.pro))throw Error('Profil invalide.')
+        const key=pro?'pro':b.tool
+        if(!this.modelCache.has(key)){
+          try { this.modelCache.set(key,await listModels(b.tool,this.cfg,pro)) }
           catch {throw Error('Liste native indisponible. Les modèles déjà connus restent accessibles.')}
         }
-        return this.modelCache.get(b.tool)
+        return this.modelCache.get(key)
       }
       case 'messages':{
         const id=this.resolve(b.id)

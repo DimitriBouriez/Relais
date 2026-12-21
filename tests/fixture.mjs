@@ -137,7 +137,8 @@ export async function demo() {
   return {...app,...f,close:async()=>{await app.close();f.remove()}}
 }
 export function demoUsage(app){
-  app.cfg.bin.pro=app.cfg.bin.agy
+  app.cfg.bin.pro=path.join(app.cfg.home,'bin','agy2.mjs')
+  fs.copyFileSync(app.cfg.bin.agy,app.cfg.bin.pro)
   app.cfg.billingHelper=path.join(app.cfg.home,'unused-demo-helper')
   const at=Date.now(),start=new Date(at).toISOString().slice(0,7)+'-01'
   const row=(label,left,hours)=>({label,left,reset:hours?at+hours*3600000:null})

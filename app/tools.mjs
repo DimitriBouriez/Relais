@@ -116,9 +116,10 @@ export function profiles(cfg) {
   return all
 }
 // Les listes dynamiques ne sont demandées qu'à l'ouverture du sélecteur.
-export async function listModels(tool,config) {
-  if(!['agy','opencode'].includes(tool)||!config.bin[tool])return []
-  const {stdout}=await exec(config.bin[tool],['models'],{cwd:config.home,env:config.env,timeout:10000,maxBuffer:2e6})
+export async function listModels(tool,config,pro=false) {
+  const exe=config.bin[pro?'pro':tool]
+  if(!['agy','opencode'].includes(tool)||!exe||pro&&tool!=='agy')return []
+  const {stdout}=await exec(exe,['models'],{cwd:config.home,env:config.env,timeout:10000,maxBuffer:2e6})
   return stdout.split(/\r?\n/).flatMap(line=>{
     const [id,label]=line.trim().split('\t')
     if(!safeModel.test(id)||tool==='opencode'&&!id.includes('/')) return []

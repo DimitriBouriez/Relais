@@ -50,6 +50,17 @@ export const level=s=>effortNames[s]||s||'Effort'
 export const model=s=>(s||tr('Modèle')).replace(/^claude-([a-z]+)-(\d+)-(\d+)$/i,'$1 $2.$3').replace(/^claude-/i,'')
   .replace(/^baseten\/deepseek-ai\/DeepSeek-V[\d.]+-Flash-(\d+)-Fast$/i,'DeepSeek $1 Fast')
   .replace(/^gpt-/i,'GPT-').replace(/^(.)/,c=>c.toUpperCase())
+// Antigravity stores the effort in both model IDs and display names.
+export function agyModel(value='',name=''){
+  const suffix=/(?:-(none|low|medium|high|xhigh|max)|\s+\((none|low|medium|high|xhigh|max)\))$/i
+  const match=name.match(suffix)||value.match(suffix)
+  const id=match?value.replace(suffix,''):value
+  const effort=(match?.[1]||match?.[2]||'').toLowerCase()
+  let label=name&&name!==value?name.replace(suffix,''):model(id)
+  if(!name&&label.startsWith('Gemini-'))label=label.replace(/-([a-z0-9])/gi,(_,c)=>' '+c.toUpperCase())
+  const fixed=/(?:^|-)orchestrator(?:-|$|\s*\()/i.test(id)||/^Orchestrator\b/i.test(label)
+  return {id,label,effort,fixed}
+}
 export function activityMark(term){
   if(term.state==='waiting')return '<span class="dot waiting" title="'+tr('Réponse attendue')+'" aria-label="'+tr('Réponse attendue')+'"></span>'
   if(term.work)return '<span class="wave" role="img" aria-label="'+tr('Travail en cours')+'" title="'+tr('Travail en cours')+'"><i></i><i></i><i></i><i></i><i></i></span>'

@@ -7,7 +7,13 @@ if(!path.basename(home).startsWith('relais-fixture-'))process.exit(78)
 const args=process.argv.slice(2)
 const tool=path.basename(process.argv[1],'.mjs')
 if(args[0]==='models'){
-  console.log(tool==='agy'?'gemini-demo-high\tGemini Demo (High)\ngemini-pro-orchestrator-demo\tOrchestrator (Demo)':
+  console.log(tool==='agy'?[
+    'gemini-demo-high\tGemini Demo (High)','gemini-demo-xhigh\tGemini Demo (XHigh)',
+    'gemini-demo-medium\tGemini Demo (Medium)','gemini-demo-low\tGemini Demo (Low)',
+    'gemini-lite-medium\tGemini Lite (Medium)','gemini-lite-low\tGemini Lite (Low)',
+    'gemini-lite-high\tGemini Lite (High)','gemini-pro-orchestrator-demo\tOrchestrator (Demo)',
+    'gemini-pro-orchestrator\tOrchestrator (Lite)'
+  ].join('\n'):tool==='agy2'?'gemini-alt-high\tGemini Alt (High)\ngemini-alt-low\tGemini Alt (Low)\ngemini-only-low\tGemini Only (Low)':
     'demo/local\ndemo/second\nbaseten/deepseek-ai/DeepSeek-V1.0-Flash-0101-Fast')
   process.exit()
 }
@@ -16,7 +22,7 @@ if(args[0]==='api'){
   console.log(JSON.stringify({data:{id:'ses_'+randomUUID().replaceAll('-','').slice(0,26)}}))
   process.exit()
 }
-if(args[0]==='usage'&&tool==='agy'){
+if(args[0]==='usage'&&['agy','agy2'].includes(tool)){
   console.log(JSON.stringify({command:{data:{groups:[{name:'Gemini',buckets:[{window:'5h',remaining_fraction:0.65}]}]}}}))
   process.exit()
 }

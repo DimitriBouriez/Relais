@@ -1,5 +1,5 @@
 import {tr,locale} from './locale.js'
-import {$, $$, h, icon, badge, btn, names, engines, label, model, effortNames, transferText, pathLabel, fold, status, stamp} from './ui.js'
+import {$, $$, h, icon, badge, btn, names, engines, label, model, agyModel, effortNames, transferText, pathLabel, fold, status, stamp} from './ui.js'
 
 const dialog=$('#dialog')
 export function modal(title,body,button=tr('Valider'),action=null,danger=false){
@@ -241,9 +241,10 @@ export function launchDialog({cfg,rows,row,source,messages,api,onStart,onModel,o
     (source?'<div class="handoff"><label>'+tr('Contexte à transmettre')+' <span class="optional">'+tr('modifiable')+'</span><textarea rows="7" name="context" maxlength="110000"></textarea></label><p class="note">'+tr('Extrait des derniers échanges. Retire les éléments confidentiels. Tu pourras encore modifier ce brouillon avant l’envoi. Le fil d’origine restera accessible.')+'</p></div>':'')
   let form=modal(heading,body,onlyModel?tr('Appliquer'):resume?tr('Reprendre'):source?tr('Préparer le relais'):tr('Ouvrir'),async data=>{
     const pick=data.get('model')
-    const selected=pick==='__custom'?data.get('customModel').trim():pick||row?.presetModel||(!row&&tool==='opencode'?cfg.profiles.opencode.model:'')
+    let selected=pick==='__custom'?data.get('customModel').trim():pick||row?.presetModel||(!row&&tool==='opencode'?cfg.profiles.opencode.model:'')
     const inheritedEffort=row?.presetEffort||(onlyModel?row?.effort:'')
-    const effort=data.get('effort')||(!pick&&inheritedEffort)||''
+    const effort=inputs.effort.disabled?'':data.get('effort')||(!pick&&inheritedEffort)||''
+    if(tool==='agy'&&effort&&!pick&&families.has(initial?.id))selected=initial.id
     if(pick==='__custom'&&!selected)throw Error(tr('Indique le modèle à utiliser.'))
     if(onlyModel) {
       if(!selected&&!row.model)throw Error(tr('Choisis le modèle à utiliser.'))
@@ -259,7 +260,8 @@ export function launchDialog({cfg,rows,row,source,messages,api,onStart,onModel,o
   })
   const inputs=form.elements
   const pro=()=>tool==='agy'&&(row?!!row.pro:!!inputs.pro?.value)
-  let request=0
+  let request=0,initial
+  const families=new Map()
   const confirm=form.querySelector('button[type=submit]')
   const actionText=confirm.textContent
   if(inputs.rights)form.querySelector('footer').before($('#permissions'))
@@ -267,30 +269,54 @@ export function launchDialog({cfg,rows,row,source,messages,api,onStart,onModel,o
   const levelOptions=()=>{
     const p=cfg.profiles[tool],id=inputs.model.value
     const current=inputs.effort.value
-    const variants=p.models.find(m=>m.id===(id||row?.model||p.model))?.efforts||p.efforts
-    const native=(!id&&row?.effort)||p.effort
+    const family=tool==='agy'?(id?families.get(id):initial):null
+    const fixed=!!family?.fixed
+    inputs.effort.disabled=inputs.effort.parentElement.hidden=fixed
+    if(tool==='agy')$('#nativeNote').textContent=fixed?tr('Avec Orchestrator, règle l’effort dans le menu /model du terminal.'):tr('Le niveau disponible dépend du modèle.')
+    const variants=family?.efforts?.length?p.efforts.filter(k=>family.efforts.includes(k)):
+      p.models.find(m=>m.id===(id||row?.model||p.model))?.efforts||p.efforts
+    const native=(!id&&(row?.effort||family?.effort))||p.effort
     inputs.effort.innerHTML='<option value="">'+(native&&variants.includes(native)?h(effortNames[native]||native)+' '+tr('(par défaut)'):tr('Par défaut'))+'</option>'+
       variants.filter(k=>k!==native&&k!=='default').map(k=>'<option value="'+h(k)+'">'+h(effortNames[k]||k)+'</option>').join('')
     if(current!==native&&variants.includes(current))inputs.effort.value=current
     const active=id||row?.model||(pro()?p.proModel:p.model)||''
-    inputs.model.title=tool==='cc'?inputs.model.selectedOptions[0].textContent:active
+    inputs.model.title=tool==='cc'||tool==='agy'?inputs.model.selectedOptions[0].textContent:active
     $('#ownModel').hidden=id!=='__custom'
     inputs.customModel.required=id==='__custom'
   }
   function choices(extra=[]) {
     const p=cfg.profiles[tool],old=inputs.model.value
-    const original=row?.model||(pro()?p.proModel:p.model)
+    inputs.model.disabled=false
+    let original=row?.model||(pro()?p.proModel:p.model)
     const observed=rows.filter(r=>r.tool===tool&&r.model&&!r.background&&(tool!=='agy'||!!r.pro===pro())).slice(0,250)
+    let entries=[...p.models,...extra,...observed.map(r=>({id:r.model}))]
+    if(tool==='agy'){
+      families.clear()
+      // Only the native catalogue knows which levels this account can use.
+      for(const entry of extra.length?extra:entries){
+        if(typeof entry.id!=='string')continue
+        const m=agyModel(entry.id,entry.label)
+        if(!families.has(m.id))families.set(m.id,{id:m.id,label:m.label,fixed:m.fixed,efforts:[]})
+        if(extra.length&&m.effort)families.get(m.id).efforts.push(m.effort)
+      }
+      initial=agyModel(original||'')
+      const current=families.get(initial.id)||[...families.values()].find(m=>m.label===initial.id)
+      if(current)initial={...current,effort:initial.effort}
+      original=initial.id
+      entries=[...families.values()]
+      if(extra.length)(cfg.agyCatalog??=new Map()).set(pro(),new Map(families))
+    }
     const all=new Map()
     // Un alias du catalogue et sa version observée dans un fil désignent le même choix.
     const aliases=new Map(p.models.filter(m=>m.resolved).map(m=>[m.resolved,m.id]))
-    for(const entry of [...p.models,...extra,...observed.map(r=>({id:r.model}))]){
+    for(const entry of entries){
       const id=aliases.get(entry.id)||entry.id
       if(!id||all.has(id)||!/^[a-z0-9][a-z0-9.:_+@/()-]*$/i.test(id))continue
       all.set(id,entry.label&&entry.label!==id?entry.label:model(id))
     }
     const first=aliases.get(original)||original
-    const current=all.get(first)||(original?model(original):resume?tr('Modèle du fil'):tr('Modèle de l’outil'))
+    const fallback=resume?tr('Modèle du fil'):tr('Modèle de l’outil')
+    const current=all.get(first)||(!original?fallback:tool==='agy'?initial.label:model(original))
     all.delete(first)
     for(const [id,name] of all)if(name===current)all.delete(id)
     inputs.model.innerHTML='<option value="">'+h(current)+' '+tr('(par défaut)')+'</option>'+[...all].map(([id,name])=>'<option value="'+h(id)+'">'+h(name)+'</option>').join('')+'<option value="__custom">'+tr('Autre modèle…')+'</option>'
@@ -335,19 +361,29 @@ export function launchDialog({cfg,rows,row,source,messages,api,onStart,onModel,o
       if(acp&&row?.dshMode==='read-only')field.value='read'
       field.disabled=acp&&resume&&(!row.full||!cfg.allowExtended)
     }
-    if(acp){
+    if(acp||tool==='agy'){
       $('#ownModel').hidden=true
       inputs.customModel.required=false
-      if(inputs.folder)inputs.folder.readOnly=!!row
+      if(acp&&inputs.folder)inputs.folder.readOnly=!!row
+      if(tool==='agy'){
+        initial=null
+        inputs.model.add(new Option(tr('Chargement des modèles…'),''))
+        inputs.model.title=''
+        inputs.model.disabled=inputs.effort.disabled=inputs.effort.parentElement.hidden=true
+      }
     }else choices()
     permissions()
     const tag=++request
     const note=$('#nativeNote')
-    note.textContent=acp?(resume?tr('DSH conserve les droits du fil. Tu peux les modifier sous le message après la reprise.'):tr('DSH garde ces droits pour ce fil. Tu pourras choisir le modèle et l’effort après l’ouverture.')):tool==='opencode'?tr('La variante d’effort dépend du fournisseur.'):tool==='agy'?tr('Le niveau disponible dépend du modèle.'):''
-    if(['opencode','agy'].includes(tool)&&!pro()){
-      api({op:'models',tool}).then(extra=>{
+    note.textContent=acp?(resume?tr('DSH conserve les droits du fil. Tu peux les modifier sous le message après la reprise.'):tr('DSH garde ces droits pour ce fil. Tu pourras choisir le modèle et l’effort après l’ouverture.')):tool==='opencode'?tr('La variante d’effort dépend du fournisseur.'):''
+    if(['opencode','agy'].includes(tool)){
+      api({op:'models',tool,pro:pro()}).then(extra=>{
         if(tag===request&&form.isConnected)choices(extra)
-      }).catch(e=>{if(tag===request&&form.isConnected)note.textContent=e.message})
+      }).catch(e=>{
+        if(tag!==request||!form.isConnected)return
+        if(tool==='agy')choices()
+        note.textContent=e.message
+      })
     }
   }
   for(const button of form.querySelectorAll('[data-choice]'))button.onclick=()=>{
@@ -463,10 +499,11 @@ export function harnessSettings(settings,apply){
 export function controlsModal(row,onControl,onStop,onOpenModel) {
   const title=label(row)+' '+tr('· Réglages')
   const isCodex=row.tool==='codex'
-  const body='<div class="contextLine">'+badge(row.tool)+'<div><b>'+h(model(row.model)||tr('Session active'))+'</b><small>'+h(effortNames[row.effort]||tr('Effort de l’outil'))+'</small></div></div>'+
+  const effort=row.fixedEffort?'':'<small>'+h(effortNames[row.effort]||tr('Effort de l’outil'))+'</small>'
+  const body='<div class="contextLine">'+badge(row.tool)+'<div><b>'+h(row.modelLabel||model(row.model)||tr('Session active'))+'</b>'+effort+'</div></div>'+
     '<p class="explain">'+(row.tool==='opencode'?tr('Change le modèle et la variante de cette discussion.'):tr('Ouvre le sélecteur natif du terminal. Les choix s’appliquent à la session en cours.'))+'</p>'+
     '<button type="button" data-ctrl="model" class="menuBtn">'+icon('box')+(isCodex||row.tool==='opencode'?tr('Modèle et effort'):tr('Changer de modèle'))+icon('chevron-right')+'</button>'+
-    (isCodex||row.tool==='opencode'?'':'<button type="button" data-ctrl="effort" class="menuBtn">'+icon('gauge')+tr('Régler l’effort')+icon('chevron-right')+'</button>')+
+    (isCodex||row.tool==='opencode'||row.fixedEffort?'':'<button type="button" data-ctrl="effort" class="menuBtn">'+icon('gauge')+tr('Régler l’effort')+icon('chevron-right')+'</button>')+
     '<p class="note">'+tr('Tu peux changer les droits sous la zone de saisie du fil HTML.')+'</p>'
   const form=modal(title,body,tr('Fermer'))
   form.querySelector('[data-act=cancel].lightBtn').textContent=tr('Arrêter le terminal')

@@ -285,6 +285,8 @@ const labels={
   "Le bouton de lancement confirme ce choix.": "Starting the terminal confirms this choice.",
   "La variante d’effort dépend du fournisseur.": "Effort options depend on the provider.",
   "Le niveau disponible dépend du modèle.": "Available levels depend on the model.",
+  "Avec Orchestrator, règle l’effort dans le menu /model du terminal.": "For Orchestrator, set the effort in the terminal’s /model menu.",
+  "Chargement des modèles…": "Loading models…",
   "· Réglages": "· Settings",
   "Session active": "Active session",
   "Effort de l’outil": "Tool default",

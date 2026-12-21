@@ -21,6 +21,27 @@ Keep the first process running. Starting again with the same settings opens the 
 - `npm start -- --open` opens an existing server through the local launcher
 - `Ctrl+C` in the server terminal shuts down Relais and its hosted terminals
 
+## Private access with Tailscale
+
+This is optional. Leave the local port on loopback. Keep the Linux computer awake with Relais running. Use the same personal Tailscale account on both devices, without device tags. You need MagicDNS, [HTTPS certificates](https://tailscale.com/docs/how-to/set-up-https-certificates), a Tailscale CLI with Unix socket support and a recent browser with passkeys and screen lock. Certificate records can reveal your computer's DNS name.
+
+1. Check `tailscale serve status`. Reserve the whole HTTPS port 443 for Relais. If it already hosts something, stop here and preserve that configuration. Restrict access to your devices in the [tailnet policy](https://tailscale.com/docs/features/access-control/grants)
+2. Finish any active work before stopping an existing instance. Start Relais with `RELAIS_TAILSCALE=1 npm start`. This adds a private socket. It leaves network settings unchanged
+3. In a second terminal under the same desktop account, use the same runtime directory as Relais. Run the following commands. Use [Serve](https://tailscale.com/docs/reference/tailscale-cli/serve) only. Never enable Funnel or forward the local port
+
+```sh
+runtime="${RELAIS_RUNTIME_DIR:-${XDG_RUNTIME_DIR:-$HOME/.cache}/relais-web}"
+test -S "$runtime/private.sock" && tailscale serve --bg --https=443 "unix:$runtime/private.sock"
+tailscale serve status
+```
+
+4. Open **Remote access** in the local sidebar. Choose the online device and click **Pair**. Scan the QR code on that device or open the private address and enter the eight digits shown on the desktop. Keep the dialog open. The invitation expires after three minutes
+5. Create a passkey, then choose **Unlock** and verify your identity. Bookmark the private address without the pairing code. Each new session needs a passkey and lasts up to one hour. Reopen the private address after a restart
+
+Only pair devices you trust with all your histories and ordinary terminals. Extended and automatic approval modes in Relais stay on the desktop. A standard tool can still act with your account's permissions. See [security](../SECURITY.md#optional-private-access).
+
+Use **Remote access** on the desktop to revoke a device, including a device that is offline. To disable remote access, revoke devices, check that the Serve route still belongs to Relais, run `tailscale serve --https=443 off` and restart Relais without the option after saving your work. The background Serve route persists across reboots until removed.
+
 ## Working with threads
 
 Use `Alt+N` for a new conversation and `Ctrl+K` to switch. Choose a working folder inside your home directory. Models and reasoning options vary by tool, version and provider. The default comes from the thread or the tool. A live session may open a native selector.
@@ -78,6 +99,7 @@ Set these in your own shell or a private user service, outside the checkout. Use
 | Variable | Effect |
 | --- | --- |
 | `RELAIS_PORT` | Local port, default `47891`. The host stays on loopback |
+| `RELAIS_TAILSCALE` | Set to `1` for the private Serve socket. Device registrations are stored in `devices.json` in the private state directory |
 | `RELAIS_STATE_DIR` | Private preferences and logs directory, owned by your account with mode `0700` |
 | `RELAIS_RUNTIME_DIR` | Private socket and temporary directory, also `0700` |
 | `RELAIS_PROJECTS_DIR` | Suggest folders up to two levels below a project root |

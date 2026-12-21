@@ -55,7 +55,9 @@ The interface follows your browser language, French or English. See [setup and t
 
 Relais listens on `127.0.0.1`. Shell-only credentials may require a supported local login. Optional Baseten account billing needs a separate private configuration. [Details](docs/setup.md)
 
-**Treat an unlocked browser like an open terminal.** Use trusted projects and keep Relais off public networks. See the [security model](SECURITY.md).
+**Pick up a thread on your phone.** By default only the local browser can connect. With [private access over Tailscale](docs/setup.md#private-access-with-tailscale), pair a phone or laptop from the Linux desktop and unlock it with a passkey. The computer must stay awake. Revoke a device without stopping your terminals.
+
+**Treat an unlocked browser like an open terminal.** A paired device can read your histories and control standard sessions. Keep Relais off public networks. See the [security model](SECURITY.md).
 
 ## Screenshots
 

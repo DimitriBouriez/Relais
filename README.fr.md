@@ -55,7 +55,9 @@ L’interface suit la langue du navigateur, français ou anglais. Le [guide de c
 
 Relais écoute sur `127.0.0.1`. Si vos clés existent uniquement dans des variables du terminal, une connexion locale compatible peut être nécessaire. La facturation facultative du compte Baseten demande une configuration privée distincte. [Détails](docs/setup.fr.md)
 
-**Un navigateur déverrouillé donne accès aux terminaux.** Travaillez dans des dossiers de confiance et gardez le service en local. Consultez les [précautions de sécurité](SECURITY.md).
+**Reprenez un fil sur votre téléphone.** Par défaut, seul le navigateur local peut se connecter. Avec [l’accès privé via Tailscale](docs/setup.fr.md#accès-privé-via-tailscale), associez un téléphone ou un portable depuis le poste Linux et déverrouillez Relais avec une clé d’accès. Le PC doit rester éveillé. Vous pouvez retirer un appareil sans arrêter vos terminaux.
+
+**Un navigateur déverrouillé donne accès aux terminaux.** Un appareil associé peut lire les historiques et piloter les sessions en droits habituels. Gardez Relais hors du réseau public. Consultez les [précautions de sécurité](SECURITY.md).
 
 ## Captures
 

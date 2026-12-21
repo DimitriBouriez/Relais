@@ -10,7 +10,7 @@ Include the version or commit, operating system, affected component and a minima
 
 ## The trust boundary
 
-- Keep the server on this computer. Do not expose it through port forwarding, a reverse proxy, public tunnel or shared development environment
+- Keep the local listener private. Never forward its port or expose it through a proxy, public tunnel or shared development environment. The optional [Tailscale Serve setup](docs/setup.md#private-access-with-tailscale) uses a separate Unix socket
 - Run it as your regular user. Other programs running as that user, a compromised browser profile, extensions and administrators are outside the protection provided by Relais
 - Use a trusted desktop browser profile. Launch from a trusted checkout, with a trusted `PATH` and trusted tools. Use only folders and repositories whose local settings, plugins, scripts and hooks you trust
 - The working folder selector limits the initial directory to your home tree. It does not sandbox any process. A CLI may read files elsewhere, use its own stored credentials, access an SSH agent or contact external services
@@ -21,7 +21,7 @@ Include the version or commit, operating system, affected component and a minima
 
 The HTTP and WebSocket server binds to IPv4 loopback and checks the host and browser origin. A local launcher requests a one-use file through a private Unix socket. A pairing ticket expires after 45 seconds. The browser uses an HTTP-only cookie and a separate origin-bound proof. Sessions expire after 12 hours or when the server stops. Locking revokes the current browser session and leaves running terminals in place.
 
-Relais reads supported local histories. It does not run desktop shortcut commands to index them. Preferences, daily activity logs and temporary files are stored outside the code directory. The server logs operational events, time, local address and user agent. It does not intentionally log prompts, raw terminal content or credentials. A native CLI has its own logging, history and retention rules.
+Relais reads supported local histories. It does not run desktop shortcut commands to index them. Preferences, daily activity logs and temporary files are stored outside the code directory. The server logs operational events, time, local or Tailscale address and user agent. It does not intentionally log prompts, raw terminal content or credentials. A native CLI has its own logging, history and retention rules.
 
 The browser stores interface preferences, tab identifiers and pairing state. Its history can contain thread identifiers and titles. Terminal image pastes use private temporary files. DSH image prompts go directly to the ACP process. Normal terminal shutdown removes those copies. A crash can leave files behind. The tool or its provider may keep its own copy.
 
@@ -33,7 +33,19 @@ Permission changes require an idle session. Relais loads a local DSH module for 
 
 The main interface uses local assets. CLI startup, model discovery, usage queries and messages may involve network access. The optional billing integration is disabled until a private executable is configured. Its output goes to the local server, which uses it for the provider's billing endpoint. Never commit that executable or its output.
 
+## Optional private access
+
+Remote access is off by default. It requires a trusted Tailscale installation, account, devices and network policy. Relais checks the dedicated Serve route on HTTPS port 443, the Serve identity, source address and device ID against local Tailscale status. It rejects Funnel, tagged devices and other accounts. Status is cached briefly. Restrict access to this port in your tailnet as well. Certificate issuance can [publish the machine’s DNS name](https://tailscale.com/docs/how-to/set-up-https-certificates).
+
+Only a paired local browser can issue an invitation or revoke a device. Each invitation is bound to the selected node, expires in three minutes and is canceled after five wrong codes. Keep both the QR code and manual code private. Creating a passkey is followed by a separate sign-in with user verification. Your credential manager may sync passkeys. Relais stores public key material, identifiers, a counter, device metadata and timestamps outside the checkout.
+
+The remote browser receives a secure HTTP-only cookie and a separate proof. Sessions are bound to the paired node and expire after one hour or on server restart. Locking ends the session. Revoking removes the registration and ends live connections. Neither operation erases data already viewed, downloaded or copied.
+
+Paired devices can read histories, change preferences, consult usage and operate ordinary terminals. Relais disallows remote control of terminals launched with its elevated or automatic approval options. Standard sessions can still execute commands, send data and use local credentials. Native configuration and changes in the terminal can grant significant access. Only pair devices you trust with your account.
+
 ## If you lose control of a session
+
+For a lost device, use **Remote access** on the desktop to revoke it. Remove it from Tailscale and review access to the passkey as well.
 
 Stop the Relais server from a trusted local session. This closes its hosted terminals and invalidates browser sessions. Review active processes and the native tools' account activity. Revoke any affected credentials with their providers. Remove sensitive files from public access before sharing diagnostic information.
 

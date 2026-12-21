@@ -20,7 +20,7 @@ npx playwright install chromium
 npm run test:ui
 ```
 
-`npm run test:all` runs the unit and browser suites together. Browser tests start isolated servers with simulated CLIs and temporary histories. Screenshots are written under the ignored `.artifacts` directory.
+`npm run test:all` runs the unit and browser suites together. Browser tests start isolated servers with simulated CLIs and temporary histories. The private access test needs the OpenSSL command line for a temporary certificate. It uses a simulated Tailscale network and Chromium’s virtual authenticator. Screenshots are written under the ignored `.artifacts` directory.
 
 An optional `npm run test:installed` opens installed CLIs in temporary profiles without submitting prompts. Those executables may contact their providers. Use it only on a trusted Linux desktop.
 

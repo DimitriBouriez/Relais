@@ -9,6 +9,9 @@ const store={
 }
 const nav={all:['Conversations','messages-square'],active:[tr('Terminaux actifs'),'square-terminal'],star:[tr('Épinglées'),'pin'],desk:[tr('Bureau'),'monitor']}
 let proof=store.get('proof',null)
+const remote=location.protocol==='https:'
+let localOnly=[],lockTimer,openingGate=false
+const restricted=id=>remote&&(localOnly.includes(id)||byId.get(id)?.dshMode==='danger-full-access')
 let cfg,pictures,version,rows=[],byId=new Map(),lives=[],tabs=store.get('tabs',[]),state='all',aliases={}
 let activeID='',pageSize=45,order='date',currentMessages=[],before=null,requested=0,reading=0,loads=0
 let selectionScroll=0,remotePending=false,initial=true,pollTimer,offline=false,queryTimer
@@ -62,12 +65,18 @@ function updateTheme(dark) {
 }
 async function rpc(payload,path='rpc'){
   const res=await fetch('/api/'+path,{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json','X-Relais':proof||''},body:JSON.stringify(payload)})
+  if(remote&&(res.status===401||res.status===403)){
+    lockScreen()
+    throw Error(tr('Navigateur verrouillé.'))
+  }
   const data=await res.json()
   if(res.status===401&&path!=='pair'){lockScreen();throw Error(tr('Navigateur verrouillé.'))}
   if(!res.ok)throw Error(tr(data.error)||tr('Demande impossible.'))
   return data
 }
 function lockScreen(reason='') {
+  if(remote&&openingGate)return
+  clearTimeout(lockTimer)
   terminal.detach()
   drawPermission()
   drawActivity(null)
@@ -86,12 +95,21 @@ function lockScreen(reason='') {
   $('#gateText').textContent=reason||tr('Ce navigateur est verrouillé.')
   $('#gateHelp').hidden=false
   document.title='Relais'
+  if(remote){
+    $('#gateHelp').hidden=true
+    $('#gateText').textContent=''
+    openingGate=true
+    import('./remote.js').then(({unlock})=>unlock(value=>{
+      store.set('proof',value)
+      location.reload()
+    })).catch(()=>{$('#gateText').textContent=tr('Accès privé indisponible.')})
+  }
 }
 function connection(isOffline){
   const changed=offline!==isOffline
   offline=isOffline
   if(changed)drawActivity()
-  $('#linkLabel').textContent=isOffline?tr('Hors ligne'):'Local'
+  $('#linkLabel').textContent=isOffline?tr('Hors ligne'):remote?'Tailscale':'Local'
   $('#linkState').classList.toggle('bad',isOffline)
   $('#alert').hidden=!isOffline
   $('#alert').textContent=isOffline?tr('Connexion interrompue. Le navigateur réessaie automatiquement.'):''
@@ -256,6 +274,12 @@ function drawSettings(){
   button.classList.toggle('resumeBtn',!t)
   button.innerHTML=t?icon('arrow-up',19):icon('play',15)+'<span>'+tr('Reprendre')+'</span>'
   button.disabled=!!disabled&&!t
+  const blocked=restricted(activeID)
+  $('#compose').hidden=blocked
+  if(blocked){
+    hint.hidden=false
+    hint.textContent=tr('Ce terminal utilise des droits réservés au PC. Tu peux lire le fil ici.')
+  }
   drawRuntime()
 }
 function drawActivity(t=live(activeID)){
@@ -516,6 +540,7 @@ const callbacks={
     setTimeout(()=>sync(true),130)
   },
   onLock(){lockScreen()},
+  onRestricted(){sync(true).catch(showError)},
   onView(){drawHeader()},
   onChat(){
     if($('.toEnd').hidden)bottom()
@@ -599,10 +624,11 @@ async function route(){
 }
 function ingest(result){
   if(result.profiles)cfg.profiles=result.profiles
-  const signature=()=>JSON.stringify(lives.map(r=>[r.key,r.state,r.work,r.since,r.id,r.title,r.model,r.effort,r.dsh,r.trust,r.access,r.direct]))
+  const signature=()=>JSON.stringify([localOnly,lives.map(r=>[r.key,r.state,r.work,r.since,r.id,r.title,r.model,r.effort,r.dsh,r.trust,r.access,r.direct])])
   const beforeLive=signature()
   const oldRow=thread()
   lives=result.live
+  localOnly=result.localOnly||[]
   const statusChanged=beforeLive!==signature()
   if(result.rows){
     version=result.version
@@ -711,6 +737,7 @@ function permissions(){
 async function settings(){
   const t=live(activeID),r=thread()
   if(!r)return
+  if(restricted(activeID))return notify(tr('Action réservée au poste local.'),true)
   if(!t)return launch({row:r})
   if(t.dsh){
     const key=t.key
@@ -727,7 +754,7 @@ async function settings(){
 }
 function send(){
   const r=thread(),t=live(activeID)
-  if(!r)return
+  if(!r||restricted(activeID))return
   if(!t)return launch({row:r})
   if(t.trust){
     terminal.toggleScreen(true,false)
@@ -801,8 +828,11 @@ async function handle(act,element){
     case 'keys':terminal.toggleScreen();break
     case 'hidePanel':terminal.toggleScreen(false);break
     case 'raw':await terminal.setRaw(!terminal.isRaw());break
+    case 'devices':
+      if(cfg.manageDevices&&!remote)(await import('./remote.js')).manage(rpc)
+      break
     case 'lock':
-      ask(tr('Verrouiller Relais ?'),tr('Les terminaux continueront de travailler. Les brouillons non envoyés seront effacés. Utilise le lanceur local ou npm start pour rouvrir l’interface.'),tr('Verrouiller'),async()=>{
+      ask(tr('Verrouiller Relais ?'),remote?tr('Les terminaux resteront ouverts. Les brouillons seront effacés. Ta clé d’accès permettra de revenir.'):tr('Les terminaux continueront de travailler. Les brouillons non envoyés seront effacés. Utilise le lanceur local ou npm start pour rouvrir l’interface.'),tr('Verrouiller'),async()=>{
         await rpc({op:'lock'});lockScreen()
       });break
   }
@@ -906,7 +936,7 @@ async function boot(){
   fillIcons()
   updateTheme(store.get('dark',false))
   const ticket=location.hash.match(/^#ouvrir=([A-Za-z0-9_-]+)$/)?.[1]
-  if(ticket){
+  if(ticket&&!remote){
     history.replaceState(null,'','/')
     proof=(await rpc({ticket},'pair')).proof
     store.set('proof',proof)
@@ -914,6 +944,14 @@ async function boot(){
   if(!proof)return lockScreen()
   const [config,result]=await Promise.all([rpc({op:'config'}),rpc({op:'state'})])
   cfg=config
+  $('[data-act=devices]').hidden=remote||!cfg.manageDevices
+  if(remote){
+    if(!config.remoteUntil||config.remoteUntil<=Date.now())return lockScreen()
+    lockTimer=setTimeout(()=>lockScreen(),config.remoteUntil-Date.now())
+    $('.identity small').textContent=tr('Accès privé')
+    $('#linkState').title=tr('Accès privé')+' · Tailscale'
+    connection(false)
+  }
   if(cfg.imageLimits){
     const {imageBox}=await import('/images.js')
     pictures=imageBox({limits:cfg.imageLimits,current:()=>activeID,showChat:()=>terminal.setRaw(false),
@@ -929,7 +967,7 @@ async function boot(){
   let tick=0
   pollTimer=setInterval(()=>{
     ++tick
-    if(!document.hidden&&(lives.length||thread()?.external||tick%5===0||offline))sync()
+    if(!document.hidden&&(lives.length||thread()?.external||remote&&activeID||tick%5===0||offline))sync()
   },1750)
 }
 window.addEventListener('storage',e=>{if(e.key==='relais.proof'&&e.newValue!==e.oldValue)location.reload()})

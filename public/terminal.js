@@ -41,7 +41,7 @@ function drawScreen(){
 function attach(){
   clearTimeout(reconnect)
   if(!active)return
-  const ws=new WebSocket('ws://'+location.host+'/api/socket')
+  const ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/api/socket')
   socket=ws
   const context=active
   ws.onopen=()=>{if(ws===socket)push({op:'attach',proof:currentProof,key:active.key})}
@@ -82,6 +82,7 @@ function attach(){
     if(ws!==socket||!active)return
     hideClear()
     if(e.code===4001){listeners.onLock();return}
+    if(e.code===4003){detach();listeners.onRestricted();return}
     if(e.code===4004){listeners.onExit();return}
     listeners.offline()
     reconnect=setTimeout(attach,1300)

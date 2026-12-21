@@ -21,6 +21,27 @@ Laissez la première commande de démarrage tourner. Un second lancement avec le
 - `npm start -- --open` ouvre un serveur déjà lancé
 - `Ctrl+C` dans le terminal du serveur arrête Relais et tous les terminaux qu’il héberge
 
+## Accès privé via Tailscale
+
+Cette option est facultative. Gardez le port local sur la boucle locale et le poste Linux éveillé avec Relais en marche. Connectez les deux appareils au même compte personnel Tailscale, sans étiquette de machine. Prévoyez MagicDNS, les [certificats HTTPS](https://tailscale.com/docs/how-to/set-up-https-certificates), une version de Tailscale compatible avec les sockets Unix et un navigateur récent compatible avec les clés d’accès. Activez le verrouillage de l’écran. Le nom DNS du PC peut apparaître dans les registres publics de certificats.
+
+1. Vérifiez `tailscale serve status`. Réservez le port HTTPS 443 à Relais. Si un autre service l’utilise déjà, arrêtez la procédure pour préserver ce service. Limitez l’accès à vos appareils dans les [règles du réseau](https://tailscale.com/docs/features/access-control/grants)
+2. Terminez les tâches en cours avant d’arrêter une instance existante. Démarrez Relais avec `RELAIS_TAILSCALE=1 npm start`. Cette option ajoute un socket privé et laisse la configuration réseau intacte
+3. Dans un second terminal du même compte, utilisez le même répertoire d’exécution que Relais. Lancez les commandes suivantes. Utilisez uniquement [Serve](https://tailscale.com/docs/reference/tailscale-cli/serve). N’activez jamais Funnel et ne redirigez jamais le port local
+
+```sh
+runtime="${RELAIS_RUNTIME_DIR:-${XDG_RUNTIME_DIR:-$HOME/.cache}/relais-web}"
+test -S "$runtime/private.sock" && tailscale serve --bg --https=443 "unix:$runtime/private.sock"
+tailscale serve status
+```
+
+4. Ouvrez **Accès à distance** dans le volet gauche du PC. Choisissez l’appareil en ligne et cliquez sur **Associer**. Sur celui-ci, scannez le QR code ou ouvrez l’adresse privée et saisissez les huit chiffres affichés sur le PC. Gardez la fenêtre ouverte. L’invitation expire au bout de trois minutes
+5. Créez une clé d’accès puis choisissez **Déverrouiller** et confirmez votre identité. Ajoutez l’adresse privée aux favoris sans le code d’association. Chaque nouvelle session exige une clé et dure une heure au maximum. Après un redémarrage, rouvrez l’adresse privée
+
+N’associez que des appareils auxquels vous confieriez vos historiques et vos terminaux. Les modes étendus et les approbations automatiques de Relais restent sur le PC. Un outil en mode habituel peut agir avec les droits de votre compte. Consultez les [précautions de sécurité](../SECURITY.md#optional-private-access).
+
+Pour retirer un appareil, même hors ligne, ouvrez **Accès à distance** sur le PC. Pour désactiver l’accès privé, retirez les appareils, vérifiez que la route Serve appartient toujours à Relais et lancez `tailscale serve --https=443 off`. Enregistrez votre travail puis relancez Relais sans l’option. La route Serve en arrière-plan persiste après redémarrage jusqu’à sa suppression.
+
 ## Travailler avec les fils
 
 `Alt+N` crée une discussion. `Ctrl+K` permet d’en retrouver une autre. Le dossier de travail doit être dans votre répertoire personnel. Les modèles et niveaux d’effort varient selon l’outil, sa version et le fournisseur. Les valeurs par défaut viennent du fil ou de l’outil. Pour une session en cours, Relais peut ouvrir le sélecteur du terminal.
@@ -78,6 +99,7 @@ Définissez ces variables dans votre environnement ou un service utilisateur pri
 | Variable | Effet |
 | --- | --- |
 | `RELAIS_PORT` | Port local, `47891` par défaut. L’écoute reste sur la boucle locale |
+| `RELAIS_TAILSCALE` | La valeur `1` active le socket privé pour Serve. Les appareils associés sont enregistrés dans `devices.json` dans le dossier privé des préférences |
 | `RELAIS_STATE_DIR` | Dossier privé des préférences et journaux, propriétaire du compte courant et mode `0700` |
 | `RELAIS_RUNTIME_DIR` | Dossier privé du socket et des fichiers temporaires, également en mode `0700` |
 | `RELAIS_PROJECTS_DIR` | Proposer les dossiers jusqu’à deux niveaux sous une racine de projets |

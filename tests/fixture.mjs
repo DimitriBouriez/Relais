@@ -136,6 +136,21 @@ export async function demo() {
   const app=await serve(f.cfg)
   return {...app,...f,close:async()=>{await app.close();f.remove()}}
 }
+export function privateFixture(){
+  const f=fixture()
+  delete f.cfg.desktop
+  const host='desktop.example.ts.net',login='owner@example.org'
+  const socket=path.join(f.cfg.runtime,'private.sock')
+  const phone={ID:'phone',UserID:1,OS:'android',DNSName:'mobile.example.ts.net.',Online:true,TailscaleIPs:['100.64.0.2','fd7a:115c:a1e0::2']}
+  const laptop={ID:'laptop',UserID:1,OS:'linux',DNSName:'laptop.example.ts.net.',Online:true,TailscaleIPs:['100.64.0.3']}
+  const status={Self:{ID:'desktop',DNSName:host+'.',UserID:1,Online:true},BackendState:'Running',
+    User:{1:{LoginName:login}},Peer:{phone,laptop}}
+  const route={TCP:{443:{HTTPS:true}},Web:{[host+':443']:{Handlers:{'/':{Proxy:'unix:'+socket}}}}}
+  const headers={host:'localhost','x-forwarded-host':host,'x-forwarded-proto':'https','x-forwarded-for':phone.TailscaleIPs[0],
+    'tailscale-user-login':login,origin:'https://'+host,'content-type':'application/json'}
+  Object.assign(f.cfg,{tailscale:true,allowExtended:true,readTailscale:async args=>args[0]==='serve'?route:status})
+  return {...f,socket,host,status,route,phone,laptop,headers}
+}
 export function demoUsage(app){
   app.cfg.bin.pro=path.join(app.cfg.home,'bin','agy2.mjs')
   fs.copyFileSync(app.cfg.bin.agy,app.cfg.bin.pro)

@@ -264,6 +264,7 @@ export class Workspace {
   async permissions(b){
     const t=this.terms.get(b.key)
     requireIdle(t)
+    if(t.changingRights)throw Error('Changement de droits en cours.')
     const {tool}=t.options,full=b.mode==='full'
     if(t.info().access!==b.from||b.mode===b.from)throw Error('Les droits ont changé. Rouvre le sélecteur.')
     if(full&&(!this.cfg.allowExtended||b.confirmFull!==true))throw Error('Les droits étendus doivent être activés et confirmés.')
@@ -276,13 +277,57 @@ export class Workspace {
       return live
     }
     const mode=full?'danger-full-access':b.mode==='read'?'read-only':'workspace-write'
-    await t.dsh.setPermissions(t.options.dshMode,mode)
-    t.options.dshMode=mode
-    t.options.full=full
+    // DSH changes the existing process. Detach remote viewers before elevation.
+    t.changingRights=true
+    if(full)for(const client of t.clients)if(client.remote)client.close(4003,'Poste local requis')
+    try{
+      await t.dsh.setPermissions(t.options.dshMode,mode)
+      t.options.dshMode=mode
+      t.options.full=full
+    }finally{t.changingRights=false}
     this.refreshTime=0
     t.status()
     this.log('droits',tool+' '+b.from+' -> '+b.mode)
     return t.info()
+  }
+  remoteAllowed(t){
+    if(!t||t.dead||t.closing||t.changingRights)return false
+    const o=t.options
+    return !o.full&&o.dshMode!=='danger-full-access'&&permissionModes(o.tool,false).includes(o.access||'normal')
+  }
+  async remoteRpc(b){
+    const reject=()=>{throw Error('Action réservée au poste local.')}
+    switch(b.op){
+      case 'config':case 'state':case 'usage':case 'refresh':case 'models':case 'messages':case 'set':break
+      case 'start':{
+        const existing=b.id&&this.term(this.resolve(b.id))
+        if(b.full||b.access||b.confirmFull||existing&&!this.remoteAllowed(existing))reject()
+        break
+      }
+      case 'permissions':case 'candidates':case 'link':case 'stop':
+      case 'dshOptions':case 'dshPermission':case 'dshDecision':case 'model':{
+        const t=this.terms.get(b.key)
+        if(!this.remoteAllowed(t)||b.op==='permissions'&&!permissionModes(t.options.tool,false).includes(b.mode))reject()
+        break
+      }
+      default:reject()
+    }
+    const result=await this.rpc(b)
+    if(b.op==='start'&&!this.remoteAllowed(this.terms.get(result.key)))reject()
+    if(b.op==='config')result.allowExtended=false
+    if(b.op==='config'||b.op==='refresh'){
+      result.profiles=Object.fromEntries(Object.entries(result.profiles).map(([k,p])=>
+        [k,{...p,access:permissionModes(k,false)}]))
+    }
+    if(b.op==='state'||b.op==='refresh'){
+      result.localOnly=[]
+      result.live=result.live.filter(t=>{
+        if(this.remoteAllowed(this.terms.get(t.key)))return true
+        result.localOnly.push(t.id)
+        return false
+      })
+    }
+    return result
   }
   async rpc(b){
     switch(b.op) {

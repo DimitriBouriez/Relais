@@ -23,6 +23,7 @@ const assets={
   '/locale.js':'public/locale.js',
   '/images.js':'public/images.js',
   '/dialogs.js':'public/dialogs.js',
+  '/remote.js':'public/remote.js',
   '/':'public/index.html','/app.js':'public/app.js','/terminal.js':'public/terminal.js','/ui.js':'public/ui.js','/style.css':'public/style.css','/logo.svg':'public/logo.svg',
   '/icons.svg':'node_modules/lucide-static/sprite.svg',
   '/inter.woff2':'node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2',
@@ -37,7 +38,10 @@ export function checkAssets(){
   }
 }
 const expiry=12*3600*1000
-const cookie=req=>req.headers.cookie?.match(/(?:^|; *)relais_web=([a-zA-Z0-9_-]{43})(?:;|$)/)?.[1]
+const remoteLife=3600000
+const cookie=req=>req.headers.cookie?.match(req.device?
+  /(?:^|; *)__Host-relais=([a-zA-Z0-9_-]{43})(?:;|$)/:
+  /(?:^|; *)relais_web=([a-zA-Z0-9_-]{43})(?:;|$)/)?.[1]
 const info=(s)=>String(s||'').replace(/[\x00-\x1f|]/g,' ').slice(0,200)
 export function localCfg(settings=process.env){
   const env=cleanEnv(settings)
@@ -69,6 +73,7 @@ export function localCfg(settings=process.env){
     codex:absolute('CODEX_HOME'),cc:absolute('CLAUDE_CONFIG_DIR'),data:absolute('XDG_DATA_HOME'),dsh,
     projectRoot:absolute('RELAIS_PROJECTS_DIR'),desktop:absolute('RELAIS_DESKTOP_DIR'),
     secondImages:absolute('RELAIS_AGY_SECOND_IMAGES'),
+    tailscale:settings.RELAIS_TAILSCALE==='1',
     allowExtended:settings.RELAIS_ALLOW_EXTENDED==='1',
     billingHelper:absolute('RELAIS_BILLING_HELPER'),usageDir:absolute('RELAIS_USAGE_DIR'),
     state:absolute('RELAIS_STATE_DIR',path.join(env.XDG_STATE_HOME||path.join(home,'.local/state'),'relais-web')),
@@ -103,7 +108,7 @@ export async function serve(cfg=localCfg()){
   // LOG PRODUCTION - ne pas supprimer
   function log(step,detail='',req) {
     const now=new Date(),date=new Date(now-now.getTimezoneOffset()*60000).toISOString()
-    const line=[date.slice(11,19),req?.socket.remoteAddress||'local',req?.headers['user-agent']||'relais',step,detail].map(info).join(' | ')
+    const line=[date.slice(11,19),req?.device?req.headers['x-forwarded-for']:req?.socket.remoteAddress||'local',req?.headers['user-agent']||'relais',step,detail].map(info).join(' | ')
     const write=fs.promises.appendFile(path.join(logs,date.slice(0,10)+'.log'),line+'\n',
       {mode:0o600,flag:fs.constants.O_APPEND|fs.constants.O_WRONLY|fs.constants.O_CREAT|fs.constants.O_NOFOLLOW})
       .catch(err=>console.error('Journal inaccessible',err.code)).finally(()=>pendingWrites.delete(write))
@@ -111,24 +116,51 @@ export async function serve(cfg=localCfg()){
   }
   const workspace=new Workspace(cfg,log)
   const tickets=new Map(), sessions=new Map(), wss=new WebSocketServer({noServer:true,maxPayload:maxText+imageLimits.bytes+1,perMessageDeflate:false})
-  let host,origin
-  const same=req=>req.headers.host===host&&req.socket.remoteAddress==='127.0.0.1'&&
-    !Object.keys(req.headers).some(key=>key==='forwarded'||key.startsWith('x-forwarded-'))
-  const source=req=>same(req)&&req.headers.origin===origin&&(!req.headers['sec-fetch-site']||req.headers['sec-fetch-site']==='same-origin')
-  function authorized(req,proof) {
+  let host,origin,devices,privateServer
+  const same=req=>!!req.device||req.headers.host===host&&req.socket.remoteAddress==='127.0.0.1'&&
+    !Object.keys(req.headers).some(key=>key==='forwarded'||key.startsWith('x-forwarded-')||key.startsWith('tailscale-'))
+  const source=req=>same(req)&&req.headers.origin===(req.device?.origin||origin)&&(!req.headers['sec-fetch-site']||req.headers['sec-fetch-site']==='same-origin')
+  function sessionFor(req){
     const session=sessions.get(cookie(req))
-    if(!session||session.until<Date.now()||session.proof!==proof)return false
-    return true
+    if(!session||session.until<=Date.now()||session.device?.id!==req.device?.id||
+      session.device?.site!==req.device?.site||req.device&&!devices?.enrolled(req.device))return
+    return session
   }
+  const authorized=(req,proof)=>!!proof&&sessionFor(req)?.proof===proof
   function logout(id) {
+    const session=sessions.get(id)
+    if(!session)return
+    session.closed=true
+    devices?.cancel(session)
+    clearTimeout(session.timer)
     sessions.delete(id)
     for(const ws of wss.clients)if(ws.sid===id)ws.close(4001,'Session fermée')
+  }
+  function disconnect(id){
+    for(const [sid,s] of sessions)if(s.device?.id===id)logout(sid)
+  }
+  function openPrivateSession(req,res){
+    const device=req.device
+    if(!devices.enrolled(device))throw Error()
+    disconnect(device.id)
+    const sid=token(),proof=token(),until=Date.now()+remoteLife
+    sessions.set(sid,{device,proof,until,timer:setTimeout(()=>logout(sid),remoteLife).unref()})
+    res.setHeader('Set-Cookie','__Host-relais='+sid+'; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age='+remoteLife/1000)
+    return {proof,until}
   }
   function removeTicket(key){
     const t=tickets.get(key)
     if(t){tickets.delete(key);fs.rmSync(t.file,{force:true})}
   }
   const sweep=setInterval(()=>{
+    devices?.sweep()
+    if(devices&&[...sessions.values()].some(s=>s.device)){
+      devices.network.current().then(net=>{
+        for(const [sid,{device}] of sessions){
+          if(device&&(net.site!==device.site||!net.peers.has(device.id)))logout(sid)
+        }
+      })
+    }
     for(const [k,v] of tickets)if(v.until<Date.now())removeTicket(k)
     for(const [k,v] of sessions)if(v.until<Date.now())logout(k)
     for(const client of wss.clients){
@@ -136,10 +168,12 @@ export async function serve(cfg=localCfg()){
       client.unanswered=true;client.ping()
     }
   },15000).unref()
-  const server=http.createServer({maxHeaderSize:8192,requestTimeout:10000,headersTimeout:8000},async(req,res)=>{
+  const limits={maxHeaderSize:8192,requestTimeout:10000,headersTimeout:8000}
+  async function handle(req,res){
     const send=(code,data)=>{res.writeHead(code,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(data))}
+    const socketURL=req.device?'wss://'+req.device.host:'ws://'+host
     res.setHeader('Cache-Control','no-store')
-    res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' blob:; connect-src 'self' ws://"+host+"; base-uri 'none'; frame-ancestors 'none'; form-action 'none'; object-src 'none'")
+    res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' blob:; connect-src 'self' "+socketURL+"; base-uri 'none'; frame-ancestors 'none'; form-action 'none'; object-src 'none'")
     res.setHeader('Referrer-Policy','no-referrer')
     res.setHeader('X-Content-Type-Options','nosniff')
     res.setHeader('X-Frame-Options','DENY')
@@ -157,12 +191,24 @@ export async function serve(cfg=localCfg()){
       })
       return
     }
-    if(req.method!=='POST'||!['/api/pair','/api/rpc'].includes(req.url))return send(404,{error:'Introuvable.'})
+    const pairing=req.url===(req.device?'/api/device':'/api/pair')
+    if(req.method!=='POST'||!pairing&&req.url!=='/api/rpc')return send(404,{error:'Introuvable.'})
     if(!source(req)||req.headers['content-type']!=='application/json')return send(403,{error:'Origine non autorisée.'})
-    if(req.url!=='/api/pair'&&!authorized(req,req.headers['x-relais']))return send(401,{error:'Navigateur verrouillé.'})
+    if(!pairing&&!authorized(req,req.headers['x-relais']))return send(401,{error:'Navigateur verrouillé.'})
     let b
     try { b=await body(req); if(!b||Array.isArray(b)||typeof b!=='object')throw Error() }
     catch{return send(400,{error:'Requête invalide.'})}
+    if(req.url==='/api/device'){
+      try{
+        const result=b.action==='finish'?await devices.finish(req.device,b.response):await devices.begin(req.device,b)
+        const data=result.login?openPrivateSession(req,res):result
+        log('accès distant',result.login?'connexion 200':result.paired&&b.action==='finish'?'association 200':'vérification 200',req)
+        return send(200,data)
+      }catch{
+        log('accès distant','refus 403',req)
+        return send(403,{error:'Vérification refusée. Réessaie depuis ton appareil.'})
+      }
+    }
     if(req.url==='/api/pair'){
       const ticket=tickets.get(b.ticket)
       if(!ticket||ticket.until<Date.now())return send(401,{error:'Lien de démarrage expiré.'})
@@ -176,29 +222,41 @@ export async function serve(cfg=localCfg()){
       return send(200,{proof})
     }
     if(typeof b.op!=='string')return send(400,{error:'Action inconnue.'})
+    if(!authorized(req,req.headers['x-relais']))return send(401,{error:'Navigateur verrouillé.'})
     if(b.op==='lock'){
       logout(cookie(req))
-      res.setHeader('Set-Cookie','relais_web=; Path=/api; HttpOnly; SameSite=Strict; Max-Age=0')
+      res.setHeader('Set-Cookie',req.device?'__Host-relais=; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=0':
+        'relais_web=; Path=/api; HttpOnly; SameSite=Strict; Max-Age=0')
       log('verrouillage','200',req)
       return send(200,true)
     }
-    const request=workspace.rpc(b)
+    const manage=b.op==='devices'&&!req.device&&devices
+    const request=manage?devices.manage(b,sessionFor(req)):req.device?workspace.remoteRpc(b):workspace.rpc(b)
     pendingRequests.add(request)
     try{
       const data=await request
-      if(!['state','messages'].includes(b.op))log('interface',b.op+' 200',req)
+      if(!authorized(req,req.headers['x-relais']))return send(401,{error:'Navigateur verrouillé.'})
+      if(b.op==='config'){
+        if(devices&&!req.device)data.manageDevices=true
+        if(req.device)data.remoteUntil=sessionFor(req).until
+      }
+      if(manage){
+        if(b.action!=='list')log('appareils',b.action+' 200',req)
+      }else if(!['state','messages'].includes(b.op))log('interface',b.op+' 200',req)
       send(200,data)
     } catch(e) {
       log('erreur','rpc '+(e.code||'400'),req)
       send(400,{error:e.code?'Action impossible. Vérifie le dossier et l’outil.':String(e.message).slice(0,180)})
     } finally {pendingRequests.delete(request)}
-  })
-  server.on('upgrade',(req,socket,head)=>{
-    if(req.url!=='/api/socket'||!source(req)||!(sessions.get(cookie(req))?.until>Date.now())) {
+  }
+  const server=http.createServer(limits,handle)
+  function upgrade(req,socket,head){
+    if(req.url!=='/api/socket'||!source(req)||!sessionFor(req)) {
       socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');return
     }
     wss.handleUpgrade(req,socket,head,ws=>{
       ws.sid=cookie(req)
+      ws.remote=!!req.device
       ws.on('error',()=>ws.terminate())
       ws.on('pong',()=>{ws.unanswered=false})
       const authTimeout=setTimeout(()=>ws.close(4001),4500)
@@ -214,6 +272,7 @@ export async function serve(cfg=localCfg()){
             proof=b.proof
             term=workspace.terms.get(b.key)
             if(!term||term.dead)return ws.close(4004)
+            if(ws.remote&&!workspace.remoteAllowed(term))return ws.close(4003,'Poste local requis')
             clearTimeout(authTimeout)
             term.subscribe(ws)
             log('terminal','connexion '+term.options.tool,req)
@@ -221,6 +280,7 @@ export async function serve(cfg=localCfg()){
           }
           if(!authorized(req,proof))return ws.close(4001)
           if(term.dead)return ws.close(4004)
+          if(ws.remote&&!workspace.remoteAllowed(term))return ws.close(4003,'Poste local requis')
           if(term.inserting&&!['view','resize'].includes(b.op))throw Error('Ajout des images en cours.')
           switch(b.op) {
             case 'view':term.view(ws,b.raw===true,b.cols,b.rows);break
@@ -242,7 +302,8 @@ export async function serve(cfg=localCfg()){
         }
       })
     })
-  })
+  }
+  server.on('upgrade',upgrade)
   await new Promise((ok,fail)=>server.once('error',fail).listen(cfg.port,'127.0.0.1',ok))
   host='127.0.0.1:'+server.address().port
   origin='http://'+host
@@ -265,12 +326,59 @@ export async function serve(cfg=localCfg()){
   })
   await new Promise((ok,fail)=>ipc.once('error',fail).listen(pipe,ok))
   fs.chmodSync(pipe,0o600)
+  // Serve connects here over a separate private Unix socket. Never turn
+  // the existing loopback listener into a proxy-aware or network listener.
+  if(cfg.tailscale){
+    try{
+      const {Devices}=await import('./devices.mjs')
+      devices=new Devices(cfg,disconnect)
+      const socket=devices.network.socket
+      if(Buffer.byteLength(socket)>107)throw Error()
+      const st=fs.lstatSync(socket,{throwIfNoEntry:false})
+      if(st){
+        if(!st.isSocket()||st.uid!==process.getuid())throw Error()
+        fs.unlinkSync(socket)
+      }
+      async function fromServe(req){
+        if(!devices||req.socket.remoteAddress!=null||req.headers.host!=='localhost')return false
+        req.device=await devices.identify(req)
+        return !!req.device
+      }
+      privateServer=http.createServer(limits,async(req,res)=>{
+        try{
+          if(await fromServe(req))return await handle(req,res)
+        }catch{}
+        log('accès distant','appareil refusé 403',req)
+        res.writeHead(403,{'Cache-Control':'no-store','Content-Type':'text/plain; charset=utf-8'})
+        res.end('Relais - '+(req.headers['accept-language']?.startsWith('fr')?
+          'Accès refusé. Associe cet appareil depuis Relais sur le PC.':
+          'Access denied. Pair this device in Relais on your computer.'))
+      })
+      privateServer.on('upgrade',async(req,stream,head)=>{
+        try{
+          if(await fromServe(req)&&!stream.destroyed)return upgrade(req,stream,head)
+        }catch{}
+        stream.destroy()
+      })
+      await new Promise((ok,fail)=>privateServer.once('error',fail).listen(socket,ok))
+      fs.chmodSync(socket,0o600)
+      log('accès distant','socket privé prêt')
+    }catch{
+      privateServer?.close()
+      devices=null
+      log('accès distant','initialisation refusée')
+      console.error('Accès privé indisponible. Relais reste accessible en local.')
+    }
+  }
   log('prêt','boucle locale')
   const refresh=setInterval(()=>{if(workspace.terms.size)workspace.refresh().catch(()=>log('erreur','lecture'))},4000).unref()
   return {origin,pipe,workspace,close:async()=>{
     clearInterval(sweep);clearInterval(refresh)
     for(const key of tickets.keys())removeTicket(key)
+    for(const s of sessions.values())clearTimeout(s.timer)
+    sessions.clear()
     for(const client of wss.clients)client.terminate()
+    privateServer?.close();privateServer?.closeAllConnections()
     ipc.close();wss.close();server.close();server.closeAllConnections()
     await Promise.allSettled([...pendingRequests])
     await workspace.close()

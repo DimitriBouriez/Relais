@@ -26,7 +26,7 @@
 
 - **Find that conversation.** Press `Ctrl+K` and type a project name. The tool icon travels with each thread
 - **Read in chat.** Select text, copy code or paste a screenshot. Open the live terminal for shortcuts like `Shift+Left` in Codex. Answer DSH permission requests directly in chat
-- **Leave work running.** Middle-click a tab to close it. Reopen its terminal from the sidebar or stop it there with a separate confirmation
+- **Close one or both.** Click the tab’s close button or middle-click it. Keep the terminal running or stop it with the tab. Relais can remember your choice
 - **Switch tools mid-task.** Hand off recent messages as an editable draft. Review it before sending. The original conversation stays where it was
 - **Check usage when you need it.** See supported quotas, monthly DSH token counts, OpenCode estimates and optional Baseten account costs
 

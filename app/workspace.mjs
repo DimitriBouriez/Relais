@@ -86,12 +86,15 @@ function outside(terms) {
   }
   return active
 }
+function idle(t){
+  if(t.sampleTimer)t.inspect()
+  return t.state==='idle'&&!t.inserting&&!t.submitting&&!t.trust&&!t.work&&!t.attention&&
+    !t.switchingModel&&Date.now()-(t.lastInput||0)>=2300
+}
 function requireIdle(t){
   if(!t||t.dead||t.closing)throw Error('Le terminal est fermé.')
   if(t.owner)throw Error('Reviens au fil HTML dans les autres onglets avant de changer les droits.')
-  if(t.sampleTimer)t.inspect()
-  if(t.state!=='idle'||t.inserting||t.submitting||t.trust||t.work||t.attention||t.switchingModel||Date.now()-t.lastInput<2300)
-    throw Error('Attends que le terminal soit au repos pour changer les droits.')
+  if(!idle(t))throw Error('Attends que le terminal soit au repos pour changer les droits.')
 }
 
 export class Workspace {
@@ -385,6 +388,8 @@ export class Workspace {
       case 'stop':{
         const t=this.terms.get(b.key)
         if(!t||b.confirm!==true)throw Error('Arrêt non confirmé.')
+        // The terminal can start another turn between the browser's last poll and this request.
+        if(b.onlyIfIdle&&(t.dead||t.closing||t.owner||t.changingRights||!t.ref||!idle(t)))return false
         t.stop()
         return true
       }

@@ -46,7 +46,9 @@ Use **Remote access** on the desktop to revoke a device, including a device that
 
 Use `Alt+N` for a new conversation and `Ctrl+K` to switch. Choose a working folder inside your home directory. Models and reasoning options vary by tool, version and provider. The default comes from the thread or the tool. A live session may open a native selector.
 
-A middle click closes the tab, leaving a running terminal in **Active terminals**. Stop it explicitly when finished. Unsaved drafts belong to this page and can be lost when closing, locking or reloading it. A saved thread can be resumed later if the CLI supports it. Close any other terminal using the same thread before resuming here.
+Click the **×** on a Relais tab or middle-click it. If a terminal is attached, select **Close tab only** to keep it in **Active terminals** or **Close both** to stop it too. Escape cancels. Check **Don’t ask me again** before choosing to save that choice in this browser. To reset it, open **Active terminals** and click **Ask me again**.
+
+Automatic stops require a saved thread and an idle terminal. Relais asks before stopping a terminal it detects as busy or waiting for a reply. This detection is an estimate. Closing a browser window leaves terminals running. Unsaved drafts can be lost when closing, locking or reloading the page. A saved thread can be resumed later if the CLI supports it. Close any other terminal using the same thread before resuming here.
 
 Chat follows the tool's saved messages. A status indicator estimates activity from the terminal screen. Open **Terminal** for the authoritative screen or to answer a prompt. Paste or attach up to four PNG, JPEG or WebP images, up to 16 MiB combined, where supported by the tool. When handing off, Relais prepares up to ten recent messages, limiting their text to 28,000 characters. Review the draft, working folder and destination before sending.
 

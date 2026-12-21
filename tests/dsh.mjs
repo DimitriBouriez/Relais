@@ -95,6 +95,8 @@ try{
   assert.equal(await page.locator('#draft').inputValue(),'Brouillon')
   assert.equal(await page.locator('#permission').isVisible(),true)
   await page.locator('#tabs .selected a').click({button:'middle'})
+  await page.locator('#dialog .explain').filter({hasText:'attend une réponse'}).waitFor()
+  await page.getByRole('button',{name:'Fermer l’onglet seul'}).click()
   await page.locator('#home').waitFor()
   assert.equal(app.workspace.terms.size,1)
   await page.locator('#query').fill('deepseek harness')

@@ -26,7 +26,7 @@
 
 - **Retrouver un échange.** Tapez le nom du projet dans `Ctrl+K`. L’icône du fil indique avec quel outil vous aviez commencé
 - **Lire et répondre.** Sélectionnez une phrase, copiez un bloc de code ou collez une capture. Ouvrez le terminal pour les raccourcis comme `Maj + flèche gauche` dans Codex. Répondez aux demandes d’autorisation de DSH directement dans le fil
-- **Faire de la place.** Un clic sur la molette ferme l’onglet. Le terminal reste accessible dans le volet gauche. Son arrêt demande une confirmation distincte
+- **Faire de la place.** Cliquez sur la croix ou sur la molette pour fermer un onglet. Gardez son terminal ouvert ou fermez les deux. Relais peut mémoriser votre choix
 - **Passer le relais.** Préparez un brouillon à partir des derniers échanges. Relisez-le avant de l’envoyer à un autre outil. Le fil d’origine reste disponible
 - **Suivre les usages.** Consultez à la demande les quotas disponibles, les jetons du mois pour DSH, les estimations d’OpenCode et, si vous avez activé cette option, les coûts du compte Baseten
 

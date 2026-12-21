@@ -10,7 +10,7 @@
   "scripts": {
     "start": "node bin/relais.mjs",
     "test": "node --test tests/*.test.mjs",
-    "test:ui": "node tests/browser.mjs && node tests/workflows.mjs && node tests/paste.mjs && node tests/activity.mjs && node tests/usage.mjs && node tests/english.mjs && node tests/dsh.mjs && node tests/remote.mjs",
+    "test:ui": "node tests/browser.mjs && node tests/workflows.mjs && node tests/paste.mjs && node tests/activity.mjs && node tests/usage.mjs && node tests/english.mjs && node tests/dsh.mjs && node tests/tabs.mjs && node tests/remote.mjs",
     "test:installed": "node tests/installed.mjs",
     "test:all": "npm test && npm run test:ui"
   },

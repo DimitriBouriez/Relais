@@ -46,11 +46,13 @@ Pour retirer un appareil, même hors ligne, ouvrez **Accès à distance** sur le
 
 Ouvrez l’adresse privée dans le navigateur du téléphone. Vous pouvez ajouter l’adresse de base à l’écran d’accueil, sans le code d’association ni le lien d’un fil particulier. Le raccourci ouvre Relais. Votre clé d’accès reste nécessaire à l’expiration de la session.
 
-1. Ouvrez le volet latéral puis **Terminaux actifs**. Choisissez un fil marqué **À répondre**
-2. Lisez la demande. Pour DSH, vérifiez la commande puis touchez **Refuser** ou **Autoriser une fois**. Pour les autres outils, ouvrez le terminal interactif si vous avez besoin de ses commandes
-3. Envoyez votre prochain message depuis le téléphone. Le travail s’exécute sur le PC et les deux navigateurs affichent les messages enregistrés. Les brouillons restent dans le navigateur où vous les avez saisis
+Ouvrez le volet latéral puis **Terminaux actifs**. Choisissez un fil marqué **À répondre**. Pour les sessions en terminal, Relais estime cet état à partir du texte affiché. En cas de doute, ouvrez **Terminal**.
 
-[Voir la démo sur téléphone](demo/phone.fr.gif) · [Comparer les deux écrans](demo/flow-still.fr.png)
+- **Codex.** Si le terminal indique une question en attente avec `Maj + ←`, touchez ce raccourci sur le téléphone. Utilisez les flèches pour sélectionner une réponse, vérifiez votre choix et touchez **Entrée**. [Voir l’exemple Codex](demo/codex-phone.fr.gif)
+- **DeepSeek Harness.** Lisez la commande dans le fil. Choisissez **Refuser** ou **Autoriser une fois** selon les options proposées. Si Relais ne peut pas afficher la demande complète, seul le refus est possible. [Voir l’exemple DSH](demo/phone.fr.gif)
+- **Autres outils.** Suivez les indications du terminal interactif. Touchez l’icône du clavier pour afficher les touches à l’écran
+
+Le travail s’exécute sur le PC et les deux navigateurs affichent les messages enregistrés. Les brouillons restent dans le navigateur où vous les avez saisis. Vous pouvez retirer l’accès à un appareil depuis le PC sans arrêter les terminaux.
 
 ## Travailler avec les fils
 

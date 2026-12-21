@@ -46,11 +46,13 @@ Use **Remote access** on the desktop to revoke a device, including a device that
 
 Open the private address in your phone browser. You can add the root address to your home screen. Leave out the invitation code and any conversation link. The shortcut opens Relais and you still need your passkey when the session expires.
 
-1. Open the sidebar and tap **Active terminals**. Choose a session marked **Needs input**
-2. Read the prompt. For a DSH request, review the command and choose **Deny** or **Allow once**. For other tools, use the interactive terminal when you need its controls
-3. Send your next message from the phone. The computer runs the work and both browsers display the saved messages. Unsent drafts stay in the browser where you typed them
+Open the sidebar and tap **Active terminals**. Choose a session marked **Needs input**. For terminal sessions, Relais estimates this status from the screen. Check **Terminal** if you are unsure.
 
-[Watch the phone demo](demo/phone.gif) · [Compare both screens](demo/flow-still.png)
+- **Codex.** If the terminal shows a pending question with `Shift + ←`, tap that key on your phone. Use the arrows to select an answer, check the selection and tap **Enter**. [Watch the Codex example](demo/codex-phone.gif)
+- **DeepSeek Harness.** Read the command in chat. Choose **Deny** or **Allow once** when offered. If Relais cannot show the full request, only **Deny** is available. [Watch the DSH example](demo/phone.gif)
+- **Other tools.** Follow the prompt in the interactive terminal. Tap the keyboard icon to show the on-screen keys
+
+The computer runs the work and both browsers display the saved messages. Unsent drafts stay in the browser where you typed them. Revoking a device from the PC ends its access without stopping the terminals.
 
 ## Working with threads
 

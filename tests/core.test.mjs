@@ -379,11 +379,81 @@ test('Les épingles et titres locaux survivent à la réouverture sans copier le
     assert.equal(fs.readFileSync(folders[id],'utf8'),original)
   }finally{await second.close()}
 })
+test('Opus et Sonnet 5.6 suivent la mise à jour native sans modifier les choix explicites',t=>{
+  const {cfg}=data(t)
+  const versions=path.join(cfg.home,'versions')
+  fs.mkdirSync(versions)
+  const use=version=>{
+    const file=path.join(versions,version)
+    fs.writeFileSync(file,'')
+    cfg.bin.cc=path.join(cfg.home,'current')
+    fs.rmSync(cfg.bin.cc,{force:true})
+    fs.symlinkSync(file,cfg.bin.cc)
+  }
+  const cache=path.join(cfg.home,'.claude','cache','model-catalog','sample-cc.json')
+  const write=(opus,sonnet,extra={})=>fs.writeFileSync(cache,JSON.stringify({...extra,catalog:{config:{
+    provider_alias_targets:{opus:{default:opus},sonnet:{default:sonnet}}
+  }}}))
+  const models=()=>profiles(cfg).cc.models.slice(0,2).map(m=>m.resolved)
+  const old=['claude-opus-5-5','claude-sonnet-5-5']
+  const next=['claude-opus-5-6','claude-sonnet-5-6']
+  write(...old,{fetchedAt:1,staleAt:2})
+  use('2.1.353')
+  assert.deepEqual(models(),old)
+  use('2.1.354')
+  assert.deepEqual(models(),next)
+  const profile=profiles(cfg).cc
+  assert.equal(profile.model,'opus')
+  assert.deepEqual(profile.models.slice(0,2).map(m=>m.label),['Opus 5.6','Sonnet 5.6'])
+  const settings=path.join(cfg.home,'.claude','settings.json')
+  const defaults=fs.readFileSync(settings)
+  fs.writeFileSync(settings,JSON.stringify({model:old[0]}))
+  assert.equal(profiles(cfg).cc.model,old[0])
+  assert.deepEqual(models(),next)
+  fs.writeFileSync(settings,JSON.stringify({model:'opus',fastMode:true}))
+  assert.deepEqual(models(),[old[0],next[1]])
+  fs.writeFileSync(settings,JSON.stringify({availableModels:old}))
+  assert.deepEqual(models(),old)
+  fs.writeFileSync(settings,defaults)
+  for(const model of next){
+    const opts=validate({tool:'cc',model,effort:'xhigh'},profile,null,cfg)
+    assert.deepEqual(launchArgs(opts,'thread'),['--resume','thread','--model',model,'--effort','xhigh'])
+  }
+  cfg.env.ANTHROPIC_DEFAULT_OPUS_MODEL=old[0]
+  assert.deepEqual(models(),[old[0],next[1]])
+  delete cfg.env.ANTHROPIC_DEFAULT_OPUS_MODEL
+  cfg.env.CLAUDE_CODE_USE_BEDROCK='1'
+  assert.deepEqual(models(),old)
+  delete cfg.env.CLAUDE_CODE_USE_BEDROCK
+  cfg.env.CLAUDE_CODE_USE_MANTLE='1'
+  assert.deepEqual(models(),old)
+  delete cfg.env.CLAUDE_CODE_USE_MANTLE
+  cfg.env.CLAUDE_CODE_USE_POWERSHELL_TOOL='1'
+  assert.deepEqual(models(),next)
+  delete cfg.env.CLAUDE_CODE_USE_POWERSHELL_TOOL
+  cfg.env.ANTHROPIC_BASE_URL='https://gateway.example.org'
+  assert.deepEqual(models(),old)
+  delete cfg.env.ANTHROPIC_BASE_URL
+  write(...old,{fetchedAt:Date.now()+1000,staleAt:Date.now()+60000})
+  assert.deepEqual(models(),old)
+  write('claude-opus-6-0',next[1])
+  assert.deepEqual(models(),['claude-opus-6-0',next[1]])
+  fs.unlinkSync(cache)
+  assert.deepEqual(models(),next)
+  use('wrapper')
+  assert.deepEqual(models(),[undefined,undefined])
+  const dir=path.join(cfg.home,'node_modules','claude-code')
+  fs.mkdirSync(dir,{recursive:true})
+  cfg.bin.cc=path.join(dir,'cli.js')
+  fs.writeFileSync(cfg.bin.cc,'')
+  fs.writeFileSync(path.join(dir,'package.json'),JSON.stringify({version:'2.1.355'}))
+  assert.deepEqual(models(),next)
+})
 test('Les alias suivent le catalogue local et les quotas suivent le compte connecté à chaque profil',async t=>{
   const a=await host(t)
   a.cfg.bin.pro=a.cfg.bin.agy
   const {profiles:p}=await a.workspace.rpc({op:'config'})
-  assert.deepEqual(p.cc.models[0],{id:'opus',resolved:'claude-opus-1-0',label:'Opus 1.0'})
+  assert.deepEqual(p.cc.models[0],{id:'opus',resolved:'claude-opus-5-6',label:'Opus 5.6'})
   assert.deepEqual(p.agy.accounts,{agy:'studio@example.com',pro:'personal@example.org'})
   const previous={checked:Date.now(),at:Date.now(),account:p.agy.accounts.agy,data:{groups:[]}}
   a.workspace.usageCache=new Map([['agy',previous]])

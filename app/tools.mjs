@@ -66,6 +66,21 @@ export function projects(home,root) {
   }
   return list
 }
+// A CLI update can change the bundled aliases before the on-disk catalog refreshes.
+// Read the installation metadata without running a user-supplied executable.
+function use56Aliases(exe,cache) {
+  if(!exe)return false
+  try{
+    const file=fs.realpathSync(exe),dir=path.dirname(file)
+    if(cache?.fetchedAt>=fs.statSync(file).mtimeMs&&cache.staleAt>Date.now())return false
+    const version=path.basename(dir)==='versions'?path.basename(file):
+      path.basename(dir)==='claude-code'?fileJSON(path.join(dir,'package.json')).version:''
+    const parts=/^(\d+)\.(\d+)\.(\d+)$/.exec(version)
+    if(!parts)return false
+    const [,major,minor,patch]=parts.map(Number)
+    return major>2||major===2&&(minor>1||minor===1&&patch>=354)
+  }catch{return false}
+}
 export function profiles(cfg) {
   const {home,bin}=cfg
   const codex=cfg.codex||path.join(home,'.codex')
@@ -76,22 +91,30 @@ export function profiles(cfg) {
   const ccDir=cfg.cc||path.join(home,'.claude')
   const cc=fileJSON(path.join(ccDir,'settings.json'))
   const cache=path.join(ccDir,'cache/model-catalog')
-  let catalog
+  let cached
   try{
     const files=fs.readdirSync(cache).filter(n=>n.endsWith('-cc.json'))
       .map(n=>path.join(cache,n)).sort((a,b)=>fs.statSync(b).mtimeMs-fs.statSync(a).mtimeMs)
-    if(files.length)catalog=fileJSON(files[0]).catalog?.config
+    if(files.length)cached=fileJSON(files[0])
   }catch{}
+  const catalog=cached?.catalog?.config
   const env={...cc.env,...cfg.env}
   const provider=env.CLAUDE_CODE_USE_BEDROCK==='1'?'bedrock':env.CLAUDE_CODE_USE_VERTEX==='1'?'vertex':
     env.CLAUDE_CODE_USE_FOUNDRY==='1'?'foundry':'default'
+  const use56=provider==='default'&&!env.ANTHROPIC_BASE_URL&&!cc.availableModels&&!cc.modelPicker&&
+    !env.CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST&&!env.CLAUDE_CODE_USE_MANTLE&&
+    !env.CLAUDE_CODE_USE_ANTHROPIC_AWS&&!env.CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD&&use56Aliases(bin.cc,cached)
   const aliases=new Set(['opus','sonnet','haiku',...Object.keys(catalog?.provider_alias_targets||{}).filter(id=>/^[a-z][a-z0-9-]{0,40}$/i.test(id))])
   const ccModels=[...aliases].map(id=>{
     const target=catalog?.provider_alias_targets?.[id]
-    const resolved=env['ANTHROPIC_DEFAULT_'+id.toUpperCase()+'_MODEL']||target?.per_provider?.[provider]||target?.default
+    const pinned=env['ANTHROPIC_DEFAULT_'+id.toUpperCase()+'_MODEL']
+    const resolved=pinned||target?.per_provider?.[provider]||target?.default
+    const updated=use56&&!pinned&&(id==='sonnet'||id==='opus'&&!cc.fastMode)
+    if(updated&&(!resolved||resolved==='claude-'+id+'-5-5'))
+      return {id,resolved:'claude-'+id+'-5-6',label:pretty(id)+' 5.6'}
     if(typeof resolved!=='string'||!safeModel.test(resolved))return {id,label:pretty(id)}
     const name=Array.isArray(catalog?.models)&&catalog.models.find(m=>m.id===resolved)?.name
-    return {id,resolved,label:name?String(name).replace(/^Claude\s+/i,''):pretty(resolved)}
+    return {id,resolved,label:name?String(name).replace(/^Claude\s+/i,''):pretty(resolved).replace(/^(Opus|Sonnet)-(\d+)-(\d+)$/,'$1 $2.$3')}
   })
   const oc=fileJSON(path.join(cfg.env.XDG_CONFIG_HOME||path.join(home,'.config'),'opencode/opencode.json'))
   const recent=fileJSON(path.join(cfg.env.XDG_STATE_HOME||path.join(home,'.local/state'),'opencode/model.json'))

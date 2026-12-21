@@ -39,10 +39,10 @@ export function fixture() {
   const directory=dir('Projects/atlas')
   const catalog=dir('.claude/cache/model-catalog')
   fs.writeFileSync(path.join(home,'.claude/settings.json'),JSON.stringify({model:'opus',effortLevel:'low'}))
-  const aliases={opus:'claude-opus-1-0',sonnet:'claude-sonnet-1-0',haiku:'claude-haiku-1-0',example:'claude-example-1-2'}
+  const aliases={opus:'claude-opus-5-6',sonnet:'claude-sonnet-5-6',haiku:'claude-haiku-1-0',example:'claude-example-1-2'}
   fs.writeFileSync(path.join(catalog,'sample-cc.json'),JSON.stringify({catalog:{config:{
     provider_alias_targets:Object.fromEntries(Object.entries(aliases).map(([k,id])=>[k,{default:id}])),
-    models:['Opus 1.0','Sonnet 1.0','Haiku 1.0','Example 1.2'].map((name,i)=>({name,id:Object.values(aliases)[i]}))
+    models:['Opus 5.6','Sonnet 5.6','Haiku 1.0','Example 1.2'].map((name,i)=>({name,id:Object.values(aliases)[i]}))
   }}}))
   fs.writeFileSync(path.join(dir('.config/opencode'),'opencode.json'),JSON.stringify({model:'baseten/deepseek-ai/DeepSeek-V1.0-Flash-0101-Fast'}))
   fs.writeFileSync(path.join(dir('.local/state/opencode'),'model.json'),JSON.stringify({recent:[{providerID:'baseten',modelID:'deepseek-ai/DeepSeek-V1.0-Flash-0101-Fast'}]}))

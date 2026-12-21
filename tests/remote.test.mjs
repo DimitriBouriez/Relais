@@ -3,6 +3,10 @@ import {strict as assert} from 'node:assert'
 import http from 'node:http'
 import fs from 'node:fs'
 import {join} from 'node:path'
+import {randomBytes,randomUUID} from 'node:crypto'
+import {runInNewContext} from 'node:vm'
+import {generateRequestDetails,generateVAPIDKeys} from 'web-push'
+import {Push} from '../app/push.mjs'
 import {localCfg,serve} from '../app/server.mjs'
 import {network,identify} from '../app/tailnet.mjs'
 import {Devices} from '../app/devices.mjs'
@@ -76,6 +80,8 @@ test('Only the dedicated Serve mount, same owner and exact node address match',t
 
 test('Pairing codes are local-only, cancelable, device-bound and rate limited',async t=>{
   const a=await setup(t)
+  assert.equal((await a.local({op:'push',action:'key'})).status,400)
+  assert(!fs.existsSync(join(a.cfg.state,'push-keys.json')))
   assert.equal(fs.statSync(a.socket).mode&0o777,0o600)
   const own=await a.local({op:'config'})
   assert((await own.json()).manageDevices)
@@ -95,6 +101,7 @@ test('Pairing codes are local-only, cancelable, device-bound and rate limited',a
   assert.equal((await a.remote(req,{origin:a.origin})).status,403)
   assert.equal((await a.remote(req,{},'/api/pair')).status,404)
   const stolen={cookie:a.auth.Cookie,'x-relais':a.auth['X-Relais']}
+  assert.equal((await a.remote({op:'push',action:'key'},stolen,'/api/rpc')).status,401)
   assert.equal((await a.remote({op:'state'},stolen,'/api/rpc')).status,401)
   const start=await a.remote(req)
   assert.equal(start.status,200)
@@ -108,6 +115,100 @@ test('Pairing codes are local-only, cancelable, device-bound and rate limited',a
   assert.equal((await a.remote({...req,code:next.code})).status,403)
   assert.equal((await a.admin('list')).active,undefined)
   assert.equal(fs.existsSync(join(a.cfg.state,'devices.json')),false)
+})
+
+test('Push is opt-in per paired device, sends no transcript and expires independently of login',async t=>{
+  const f=privateFixture()
+  t.after(f.remove)
+  const site=network(f.status,f.route,f.socket).site
+  const phone={site,id:'phone',user:'demo',credential:'token',publicKey:'demo',counter:0}
+  const laptop={...phone,id:'laptop'}
+  const devices=new Devices(f.cfg,()=>{})
+  const deliveries=[],logs=[]
+  f.cfg.sendPush=async(sub,data,opts)=>{
+    const request=generateRequestDetails(sub,data,opts)
+    deliveries.push({data:JSON.parse(data),encrypted:!request.body.includes(data),ttl:opts.TTL})
+    return {statusCode:201}
+  }
+  const push=new Push(f.cfg,devices,(...e)=>logs.push(e))
+  const term={title:'Test title',id:'example',question:randomUUID()}
+  const scope={remoteAllowed:()=>true}
+  await assert.rejects(push.manage(phone,{action:'key'}))
+  devices.save([phone,laptop])
+  await push.notify(term,scope)
+  assert(!fs.existsSync(push.file))
+  const keys=await push.manage(phone,{action:'key'})
+  assert.deepEqual(Object.keys(keys),['publicKey'])
+  assert.equal(fs.statSync(push.file).mode&0o777,0o600)
+  const sub={endpoint:'https://fcm.googleapis.com/fcm/send/'+randomUUID(),
+    keys:{p256dh:generateVAPIDKeys().publicKey,auth:randomBytes(16).toString('base64url')}}
+  const enable={...keys,confirm:true,action:'enable',subscription:sub}
+  await assert.rejects(push.manage(phone,{...enable,confirm:false}))
+  await assert.rejects(push.manage(phone,{...enable,publicKey:'stale'}))
+  for(const endpoint of ['https://example.org/'+randomUUID(),sub.endpoint+'/more',sub.endpoint+'?extra=1'])
+    await assert.rejects(push.manage(phone,{...enable,subscription:{...sub,endpoint}}))
+  await assert.rejects(push.manage(phone,{...enable,subscription:{...sub,keys:{}}}))
+  await push.manage(phone,{...enable,subscription:{...sub,extra:'drop'}})
+  assert.deepEqual(new Devices(f.cfg,()=>{}).enrolled(phone).push,sub)
+  await assert.rejects(push.manage(laptop,enable))
+  await assert.rejects(push.manage(laptop,{action:'test',confirm:true}))
+  assert(!JSON.stringify(await devices.manage({action:'list'})).includes(sub.endpoint))
+  await push.notify(term,scope)
+  await push.notify(term,{remoteAllowed:()=>false})
+  assert.deepEqual(deliveries,[
+    {data:{question:term.question},encrypted:true,ttl:180},
+    {data:{pc:true},encrypted:true,ttl:180}
+  ])
+  f.phone.Expired=true
+  await push.notify(term,scope)
+  delete f.phone.Expired
+  const pending=push.notify(term,scope)
+  term.question=randomUUID()
+  await pending
+  assert.equal(deliveries.length,2)
+  push.send=async()=>{throw Object.assign(Error(sub.endpoint),{statusCode:410})}
+  await assert.rejects(push.manage(phone,{action:'test',confirm:true}),/Envoi impossible/)
+  assert(!devices.enrolled(phone).push)
+  assert(!JSON.stringify(logs).includes(sub.endpoint))
+  await push.manage(phone,enable)
+  await push.manage(phone,{action:'disable',confirm:true})
+  assert(!devices.enrolled(phone).push)
+  fs.writeFileSync(push.file,'invalid data')
+  await assert.rejects(push.manage(phone,{action:'key'}),/Clés de notification/)
+})
+
+test('A notification opens only Relais, with a temporary marker for accessible questions',async()=>{
+  const handlers={},opened=[],alerts=[],messages=[]
+  const origin='https://demo.example.org'
+  const tabs=[{url:'https://other.example.org/'}]
+  const self={location:{origin},navigator:{language:'fr-FR'},
+    addEventListener:(name,fn)=>handlers[name]=fn,
+    registration:{showNotification:(title,options)=>alerts.push({title,...options})},
+    clients:{matchAll:async()=>tabs,openWindow:path=>opened.push(path)}}
+  runInNewContext(fs.readFileSync(new URL('../public/push-worker.js',import.meta.url),'utf8'),{self,URL})
+  const click=async payload=>{
+    let task
+    const waitUntil=p=>task=p
+    handlers.push({data:{json:()=>payload},waitUntil})
+    await task
+    const notification=alerts.pop()
+    assert.equal(notification.title,'Relais')
+    notification.close=()=>{}
+    handlers.notificationclick({notification,waitUntil})
+    await task
+    return notification
+  }
+  const question=randomUUID()
+  const restricted=await click({pc:true,question})
+  assert.equal(restricted.body,'Réponse attendue sur le PC')
+  assert(!JSON.stringify(restricted).includes(question))
+  assert.equal((await click({question})).body,'Un terminal attend ta réponse.')
+  await click({question:'https://other.example.org/'})
+  assert.deepEqual(opened,['/','/#question='+question,'/'])
+  tabs.push({url:origin+'/',focus:()=>messages.push('focus'),postMessage:m=>messages.push(m.question)})
+  await click({question})
+  await click({pc:true})
+  assert.deepEqual(messages,['focus',question,'focus'])
 })
 
 test('Locking the issuing browser cancels the invitation and outstanding registration',async t=>{

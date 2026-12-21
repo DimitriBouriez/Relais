@@ -102,6 +102,7 @@ export class Term extends EventEmitter {
     clearTimeout(this.sampleTimer)
     clearTimeout(this.idleTimer)
     clearTimeout(this.stopTimer)
+    clearTimeout(this.questionTimer)
     this.broadcast({event:'exit',exitCode,signal,trust:this.trust})
     for(const client of this.clients)client.close(1000,'Terminé')
     this.buffer?.dispose()
@@ -110,7 +111,7 @@ export class Term extends EventEmitter {
   info(){
     return {key:this.key,id:this.ref||this.id,initial:this.id,...this.options,title:this.title,started:this.started,
       access:this.options.full?'full':this.options.dshMode==='read-only'?'read':this.options.access||'normal',
-      direct:!!this.owner,
+      direct:!!this.owner,question:this.question??null,
       at:this.changed,state:this.state,attention:this.attention,trust:this.trust,source:this.source,linked:!!this.ref,
       work:this.work??null,since:this.since??null,...this.dsh?.info()}
   }
@@ -156,6 +157,16 @@ export class Term extends EventEmitter {
     this.status()
   }
   status(){
+    // DSH can immediately replace one pending approval with the next.
+    const pending=this.state==='waiting'?(this.dsh?.info().dsh.request||true):null
+    if(this.pending!==pending){
+      this.pending=pending
+      this.question=pending?randomUUID():undefined
+      clearTimeout(this.questionTimer)
+      if(pending)this.questionTimer=setTimeout(()=>{
+        if(!this.closing&&!this.dead&&this.state==='waiting')this.emit('question')
+      },1400).unref()
+    }
     this.broadcast({event:'screen',lines:this.screen,live:this.info()})
     this.emit('change')
   }

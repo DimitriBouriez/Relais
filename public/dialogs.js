@@ -1,5 +1,5 @@
 import {tr,locale} from './locale.js'
-import {$, $$, h, icon, badge, btn, names, engines, label, model, agyModel, effortNames, transferText, forkDraft, quotedMessages, pathLabel, fold, status, stamp} from './ui.js'
+import {$, $$, h, icon, badge, btn, names, engines, label, model, agyModel, effortNames, transferText, forkDraft, quotedMessages, pathLabel, fold, status, stamp, copy} from './ui.js'
 
 const dialog=$('#dialog')
 export function modal(title,body,button=tr('Valider'),action=null,danger=false){
@@ -35,6 +35,58 @@ export function ask(title,body,button,action,danger=false){
 }
 
 const money=n=>n>0&&n<0.005?'&lt; 0.01$':n.toFixed(2)+'$'
+function metricsTable({all={},last,calls,window}){
+  const number=n=>n.toLocaleString(locale)
+  const ratio=e=>e.input>0&&e.read<=e.input?e.read/e.input:undefined
+  const percent=n=>n.toLocaleString(locale,{style:'percent',maximumFractionDigits:1})
+  const line=(name,value,format=number,style='')=>{
+    const get=e=>typeof value==='function'?value(e):e[value]
+    if(!Number.isFinite(get(all))&&!(last&&Number.isFinite(get(last))))return ''
+    const cell=e=>'<td>'+(Number.isFinite(get(e))?format(get(e)):tr('n.d.'))+'</td>'
+    return '<tr class="'+style+'"><th scope="row">'+name+'</th>'+cell(all)+(last?cell(last):'')+'</tr>'
+  }
+  const rows=line(tr('En entrée'),'input')+line(tr('dont cache lu'),'read',number,'part')+
+    line(tr('dont cache écrit'),'write',number,'part')+line(tr('En sortie'),'output')+
+    line(tr('dont raisonnement'),'reasoning',number,'part')+line(tr('Total'),'total',number,'sum')+
+    line(tr('Taux de cache'),ratio,percent)+line(tr('Coût estimé'),'cost',money)+
+    (all.searches?line(tr('Recherches web'),'searches'):'')+(all.fetches?line(tr('Pages consultées'),'fetches'):'')
+  if(!rows)return '<p class="note">'+tr('Aucun relevé de jetons pour ce fil.')+'</p>'
+  const extra=[calls?tr('Appels relevés')+' · '+number(calls):'',window?tr('Fenêtre de contexte')+' · '+number(window):''].filter(Boolean)
+  return '<table><thead><tr><th>'+tr('Jetons')+'</th><th>'+tr('Fil entier')+'</th>'+
+    (last?'<th>'+tr('Dernier appel')+'</th>':'')+'</tr></thead><tbody>'+rows+'</tbody></table>'+
+    (extra.length?'<p class="note">'+extra.join(' · ')+'</p>':'')
+}
+
+export function conversationDialog(row,modelName,api){
+  const title=tr('Détails de la conversation')
+  const id=row.id.startsWith(row.tool+':')?row.id.slice(row.tool.length+1):''
+  const info=[label(row),modelName,effortNames[row.effort]||row.effort].filter(Boolean).join(' · ')
+  dialog.setAttribute('aria-label',title)
+  dialog.innerHTML='<header><h2>'+title+'</h2>'+btn('refreshMetrics','refresh-cw',tr('Actualiser'))+btn('cancel','x',tr('Fermer'))+'</header>'+
+    '<div class="formBody threadInfo"><div class="contextLine">'+badge(row.tool)+'<div><b>'+h(row.title)+'</b><small>'+h(info)+'</small></div></div>'+
+    (id?'<div class="nativeId"><span>ID</span><code>'+h(id)+'</code>'+btn('copyId','copy',tr('Copier l’ID'))+'</div>':
+      '<p class="note">'+tr('L’ID apparaîtra dès que l’outil aura enregistré le fil.')+'</p>')+
+    '<div class="metrics" aria-live="polite"></div></div>'
+  const refresh=$('[data-act=refreshMetrics]'),copyId=$('[data-act=copyId]'),box=$('.threadInfo .metrics')
+  if(copyId)copyId.onclick=async()=>{
+    if(await copy(id)){
+      copyId.innerHTML=icon('check')
+      setTimeout(()=>copyId.innerHTML=icon('copy'),1600)
+    }
+  }
+  refresh.onclick=async()=>{
+    refresh.disabled=true
+    refresh.classList.add('spin')
+    if(!box.textContent)box.textContent=tr('Lecture en cours…')
+    try{box.innerHTML=metricsTable(await api({op:'metrics',id:row.id}))}
+    catch{box.textContent=tr('Relevé indisponible.')}
+    finally{refresh.disabled=false;refresh.classList.remove('spin')}
+  }
+  refresh.hidden=!id
+  dialog.showModal()
+  if(id)refresh.onclick()
+}
+
 const usageDate=new Intl.DateTimeFormat(locale,{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})
 const usageMonth=new Intl.DateTimeFormat(locale,{month:'long',year:'numeric',timeZone:'UTC'})
 function usageNotice(result,deepseek=false){
@@ -253,7 +305,7 @@ function summaryParts(text,size){
   return parts
 }
 
-function enableSummary(form,api,source,fork,showFork){
+function enableSummary(form,api,source,fork,showFork,handoff){
   const offer=form.querySelector('.summaryOffer'),body=form.querySelector('.formBody')
   const context=form.elements.context,initial=context.value
   const error=form.querySelector('.formError'),heading=form.querySelector('h2')
@@ -275,10 +327,10 @@ function enableSummary(form,api,source,fork,showFork){
     offer.setAttribute('aria-busy','true')
     request=new AbortController()
     try{
-      const plan=await api({op:'forkReview',id:source.id,key:fork.key},'rpc',request.signal)
+      const plan=await api({op:'forkReview',id:source.id,key:fork.key,handoff:!!handoff},'rpc',request.signal)
       if(!form.isConnected||!dialog.open||request.signal.aborted||offer.hidden||context.value!==initial)return
       if(['at','length','role','turn'].some(k=>plan.target[k]!==fork.target[k]))
-        throw Error(tr('Le message de départ a changé. Rouvre le fork.'))
+        throw Error(handoff?tr('Le fil a changé. Relance le passage de relais.'):tr('Le message de départ a changé. Rouvre le fork.'))
       review(plan)
     }catch(e){
       if(!request.signal.aborted){error.hidden=false;error.textContent=e.message}
@@ -362,7 +414,8 @@ function enableSummary(form,api,source,fork,showFork){
           previous=result.summary
           index++
         }
-        context.value=forkDraft({messages:[{role:'deepseek',text:previous},...plan.recent]})
+        const messages=[{role:'deepseek',text:previous},...plan.recent]
+        context.value=handoff?transferText(source,messages):forkDraft({messages})
         fork.summaryReady=true
         leave()
         showFork()
@@ -385,7 +438,7 @@ function enableSummary(form,api,source,fork,showFork){
   }
 }
 
-export function launchDialog({cfg,rows,row,source,messages,fork,api,onStart,onModel,onlyModel=false,defaultFolder}) {
+export function launchDialog({cfg,rows,row,source,handoff,fork,api,onStart,onModel,onlyModel=false,defaultFolder}) {
   const resume=!!row
   const preferred=fork?source.tool:source?.tool==='codex'?'agy':'codex'
   let tool=row?.tool||(cfg.profiles[preferred]?.installed?preferred:engines.find(k=>cfg.profiles[k]?.installed&&k!==source?.tool)||source?.tool||preferred)
@@ -394,15 +447,20 @@ export function launchDialog({cfg,rows,row,source,messages,fork,api,onStart,onMo
   const heading=fork?tr('Créer un fork'):onlyModel?tr('Modèle et effort'):resume?tr('Reprendre la discussion'):source?tr('Passer le relais'):tr('Nouvelle discussion')
   const title=source?(fork?'Fork - ':tr('Suite de')+' ')+source.title:''
   const accounts=cfg.profiles.agy?.accounts||{}
-  const canSummarize=cfg.deepseekSummaries&&fork?.shortened
+  const canSummarize=cfg.deepseekSummaries&&(fork||handoff)?.shortened
   const forkHead=fork?'<div class="forkPoint">'+icon('git-fork',19)+'<div><b>'+tr('Jusqu’à ce message inclus')+'</b><p>'+h(fork.quote)+'</p>'+
     '<label id="forkChoice" hidden><input type="checkbox" name="nativeFork" checked> '+tr('Copier le fil avec Codex')+'</label>'+
-    '<small id="forkInfo"></small></div></div>'+
-    (canSummarize?'<button type="button" class="summaryOffer" hidden>'+badge('dsh','mini')+'<span><b>'+tr('Résumer le début')+
-      '</b><small>DeepSeek Flash · Low</small></span>'+icon('chevron-right',17)+'</button>':''):''
-  const review=fork?tr('Retire les données sensibles avant l’envoi au modèle choisi. Les pièces jointes restent dans le fil d’origine.'):
-    tr('Extrait des derniers échanges. Retire les éléments confidentiels. Tu pourras encore modifier ce brouillon avant l’envoi. Le fil d’origine restera accessible.')
-  const body=forkHead+(resume?'<div class="contextLine">'+badge(tool)+'<div><b>'+h(row.title)+'</b><small>'+h(label(row))+'</small></div></div>':
+    '<small id="forkInfo"></small></div></div>':''
+  const summary=canSummarize?'<button type="button" class="summaryOffer" hidden>'+badge('dsh','mini')+'<span><b>'+tr('Résumer le début')+
+      '</b><small>DeepSeek Flash · Low</small></span>'+icon('chevron-right',17)+'</button>':''
+  const range=handoff?.recent?'<label>'+tr('Historique')+'<select name="range"><option value="recent">'+
+    (handoff.recentClipped?tr('Extrait du dernier message'):
+      handoff.recent.length===1?tr('Dernier message'):handoff.recent.length+' '+tr('derniers messages'))+
+    '</option><option value="full">'+(handoff.shortened?tr('Extraits du fil entier'):
+      handoff.messages[0]?.role==='summary'?tr('Dernier résumé et suite du fil'):tr('Tout le fil')+' ('+handoff.messages.length+')')+'</option></select></label>':''
+  const review=(handoff?.masked?tr('Certains secrets ont été remplacés par [***].')+' ':'')+
+    tr('Retire les données sensibles avant l’envoi au modèle choisi. Les pièces jointes restent dans le fil d’origine.')
+  const body=forkHead+(fork?summary:'')+(resume?'<div class="contextLine">'+badge(tool)+'<div><b>'+h(row.title)+'</b><small>'+h(label(row))+'</small></div></div>':
     '<fieldset><legend>'+(source?tr('Outil de destination'):tr('Outil'))+'</legend><div class="agentChoices">'+engines.map(id=>
       '<button type="button" data-choice="'+id+'" '+(id==='dsh'?'title="DeepSeek Harness (DSH)" ':'')+(!cfg.profiles[id]?.installed?'disabled':'')+'>'+badge(id)+'<span>'+names[id]+'</span></button>').join('')+'</div></fieldset>'+
     '<label id="proRow" hidden>'+tr('Compte Antigravity')+'<select name="pro"><option value="">'+h(accounts.agy||tr('Profil principal'))+'</option><option value="pro">'+h(accounts.pro||tr('Profil 2'))+'</option></select></label>'+
@@ -414,6 +472,7 @@ export function launchDialog({cfg,rows,row,source,messages,fork,api,onStart,onMo
     '<p class="note" id="nativeNote"></p>'+
     (!onlyModel&&(cfg.allowExtended||cfg.profiles.dsh?.installed)?'<label id="accessRow">'+tr('Droits au lancement')+'<select name="rights" required></select></label>'+
       '<div class="warning" id="permissions" hidden>'+icon('shield-alert',19)+'<div id="rightText"></div></div>':'')+
+    range+(handoff?summary:'')+
     (source?'<div class="handoff"><label>'+tr('Contexte à transmettre')+' <span class="optional">'+tr('modifiable')+'</span><textarea rows="7" name="context" maxlength="110000"></textarea></label><p class="note">'+review+'</p></div>':'')
   let form=modal(heading,body,fork?tr('Créer le fork'):onlyModel?tr('Appliquer'):resume?tr('Reprendre'):source?tr('Préparer le relais'):tr('Ouvrir'),async data=>{
     const pick=data.get('model')
@@ -439,16 +498,23 @@ export function launchDialog({cfg,rows,row,source,messages,fork,api,onStart,onMo
   })
   const inputs=form.elements
   const pro=()=>tool==='agy'&&(row?!!row.pro:!!inputs.pro?.value)
-  let request=0,initial,forkModel='',forkEffort=''
+  let request=0,initial,forkModel='',forkEffort='',dshModels=[]
   const match=()=>fork&&tool===source.tool&&pro()===!!source.pro
   const nativeFork=()=>fork?.target.turn&&tool==='codex'&&inputs.nativeFork.checked
   const families=new Map()
   const confirm=form.querySelector('button[type=submit]')
   const actionText=confirm.textContent
   if(inputs.rights)form.querySelector('footer').before($('#permissions'))
-  if(source)inputs.context.value=fork?forkDraft(fork):transferText(source,messages)
+  if(fork)inputs.context.value=forkDraft(fork)
+  if(handoff)inputs.context.value=transferText(source,handoff.messages,handoff.shortened)
   if(fork&&source.pro&&cfg.profiles.agy?.pro)inputs.pro.value='pro'
   function showFork(){
+    if(handoff?.summaryReady){
+      form.querySelector('.summaryOffer').hidden=true
+      inputs.range.disabled=true
+      inputs.range.selectedOptions[0].textContent=tr('Résumé DeepSeek Flash · Low')+' + '+tr('Messages récents')
+      return
+    }
     if(!fork)return
     const native=!!nativeFork()
     $('#forkChoice').hidden=!(fork.target.turn&&tool==='codex')
@@ -462,8 +528,51 @@ export function launchDialog({cfg,rows,row,source,messages,fork,api,onStart,onMo
       fork.messages[0]?.role==='summary'?tr('Dernier résumé enregistré et messages suivants.'):tr('Tous les messages visibles jusqu’ici.')
   }
   inputs.nativeFork?.addEventListener('change',showFork)
-  if(canSummarize)enableSummary(form,api,source,fork,showFork)
+  if(canSummarize)enableSummary(form,api,source,fork||handoff,showFork,handoff)
+  if(handoff?.recent){
+    const full=inputs.context.value,recent=transferText(source,handoff.recent,handoff.recentClipped)
+    const original=()=>inputs.range.value==='recent'?recent:full
+    inputs.range.onchange=()=>{
+      inputs.context.value=original()
+      if(canSummarize)form.querySelector('.summaryOffer').hidden=inputs.range.value!=='full'
+    }
+    inputs.range.onchange()
+    // A range change must never undo a redaction.
+    inputs.context.addEventListener('input',()=>{
+      inputs.range.disabled=!!handoff.summaryReady||inputs.context.value!==original()
+    })
+  }
+  function dshLevels(preferred){
+    const selected=dshModels.find(m=>m.id===inputs.model.value)
+    const levels=selected?.efforts||[]
+    const value=levels.includes(preferred)?preferred:selected?.effort
+    inputs.effort.replaceChildren()
+    const needsModel=!selected&&dshModels.some(m=>m.efforts?.length)
+    inputs.effort.disabled=!levels.length
+    inputs.effort.parentElement.hidden=!levels.length&&!needsModel
+    if(!value)inputs.effort.add(new Option(needsModel?tr('Choisis un modèle'):tr('Par défaut'),''))
+    for(const id of levels){
+      const suffix=id===selected.effort?' '+tr('(par défaut)'):''
+      inputs.effort.add(new Option((effortNames[id]||id)+suffix,id,false,id===value))
+    }
+    inputs.model.title=inputs.model.selectedOptions[0]?.textContent||''
+  }
+  function dshChoices(models){
+    dshModels=models
+    const saved=match()&&models.find(m=>m.id===source.model)
+    const active=saved||models.find(m=>m.preferred)
+    inputs.model.replaceChildren()
+    if(!models.some(m=>m.preferred))inputs.model.add(new Option(tr('Par défaut'),''))
+    for(const m of models){
+      const suffix=m.preferred?' '+tr('(par défaut)'):''
+      inputs.model.add(new Option(m.label+suffix,m.id,false,m===active))
+    }
+    inputs.model.disabled=false
+    dshLevels(saved?source.effort:'')
+    permissions()
+  }
   const levelOptions=()=>{
+    if(tool==='dsh')return dshLevels(inputs.effort.value)
     const p=cfg.profiles[tool],id=inputs.model.value
     const current=inputs.effort.value
     const family=tool==='agy'?(id?families.get(id):initial):null
@@ -524,7 +633,7 @@ export function launchDialog({cfg,rows,row,source,messages,fork,api,onStart,onMo
     levelOptions()
   }
   function permissions(){
-    const loading=!!fork&&tool==='agy'&&inputs.model.disabled
+    const loading=(!!fork&&tool==='agy'||tool==='dsh'&&!resume)&&inputs.model.disabled
     confirm.disabled=loading
     if(!inputs.rights)return
     const full=inputs.rights.value==='full'
@@ -550,7 +659,8 @@ export function launchDialog({cfg,rows,row,source,messages,fork,api,onStart,onMo
     inputs.model.innerHTML=''
     inputs.effort.innerHTML=''
     const acp=tool==='dsh'
-    form.querySelector('.fields').hidden=acp
+    form.querySelector('.fields').hidden=acp&&resume
+    inputs.model.disabled=inputs.effort.disabled=acp&&resume
     if(inputs.rights){
       const field=inputs.rights
       $('#accessRow').hidden=!acp&&!cfg.allowExtended
@@ -569,18 +679,30 @@ export function launchDialog({cfg,rows,row,source,messages,fork,api,onStart,onMo
       $('#ownModel').hidden=true
       inputs.customModel.required=false
       if(acp&&inputs.folder)inputs.folder.readOnly=!!row
-      if(tool==='agy'){
+      if(tool==='agy'||!resume){
         initial=null
         inputs.model.add(new Option(tr('Chargement des modèles…'),''))
         inputs.model.title=''
-        inputs.model.disabled=inputs.effort.disabled=inputs.effort.parentElement.hidden=true
+        inputs.model.disabled=inputs.effort.disabled=true
+        // Reserve the effort row so a slow catalog cannot move the rights
+        // selector out of view after a choice on a short screen.
+        inputs.effort.parentElement.hidden=!acp
+        if(acp)inputs.effort.add(new Option(tr('Par défaut'),''))
       }
     }else choices()
     permissions()
     const tag=++request
     const note=$('#nativeNote')
-    note.textContent=acp?(resume?tr('DSH conserve les droits du fil. Tu peux les modifier sous le message après la reprise.'):tr('DSH garde ces droits pour ce fil. Tu pourras choisir le modèle et l’effort après l’ouverture.')):tool==='opencode'?tr('La variante d’effort dépend du fournisseur.'):''
-    if(['opencode','agy'].includes(tool)){
+    note.textContent=acp&&resume?tr('DSH conserve les droits du fil. Tu peux les modifier sous le message après la reprise.'):tool==='opencode'?tr('La variante d’effort dépend du fournisseur.'):''
+    if(acp&&!resume){
+      api({op:'models',tool}).then(extra=>{
+        if(tag===request&&form.isConnected)dshChoices(extra)
+      }).catch(()=>{
+        if(tag!==request||!form.isConnected)return
+        dshChoices([])
+        note.textContent=tr('Catalogue indisponible. Tu peux régler DSH après l’ouverture.')
+      })
+    }else if(['opencode','agy'].includes(tool)){
       api({op:'models',tool,pro:pro()}).then(extra=>{
         if(tag===request&&form.isConnected)choices(extra)
       }).catch(e=>{

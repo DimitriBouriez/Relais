@@ -95,6 +95,9 @@ test('DSH v4 history reads compressed frames across UTF-8 boundaries and omits i
   assert.deepEqual(c.messages(row.id).messages.map(m=>[m.role,m.text]),[['user','Un café'],['assistant','Result'],['assistant','Result']])
   assert.equal(c.dshUsage().tokens,19)
   assert.equal(JSON.stringify(row).includes('private'),false)
+  assert.equal(c.metrics(row.id).all.total,38)
+  assert.equal(c.metrics(row.id).last.total,19)
+  assert.equal(c.metrics(row.id).all.input,undefined)
   c.scan()
   assert.equal(c.dshUsage().tokens,19)
   assert.deepEqual(fs.readFileSync(file),before)
@@ -130,6 +133,19 @@ async function state(term,value){
   while(term.state!==value)await once(term,'change',{signal})
 }
 
+test('DSH meters distinct input groups and includes reasoning in output once',t=>{
+  const f=withDsh(fixture())
+  t.after(f.remove)
+  const id=randomUUID(),c=new Catalogue(f.cfg)
+  const usage={inputTokens:7,cacheReadTokens:11,cacheWriteTokens:2,outputTokens:12,reasoningTokens:9,totalTokens:32}
+  const event=u=>entry('assistant/message',{...response.data,usage:u})
+  write(f,[event(usage),entry('request/header',{usage}),event({...usage,inputTokens:9,totalTokens:34})],{id})
+  c.scan()
+  const numbers=c.metrics('dsh:'+id)
+  assert.deepEqual(numbers.all,{input:42,read:22,write:4,output:24,reasoning:18,total:66})
+  assert.equal(numbers.last.total,34)
+  assert.equal(numbers.calls,2)
+})
 test('DSH applies only explicit permissions and checks the effective mode on every launch',async t=>{
   const {f,w}=setup(t)
   const opts={tool:'dsh',folder:f.directory}
@@ -231,6 +247,36 @@ test('DSH changes permissions in place between turns, never through an answer or
   await assert.rejects(change('normal','full',true),/fermé/)
 })
 
+test('DSH discovers routes without a session and applies only advertised settings before the first turn',async t=>{
+  const {f,w}=setup(t)
+  const models={op:'models',tool:'dsh'}
+  const start={tool:'dsh',folder:f.directory,model:'demo/pro',effort:'high'}
+  fs.mkdirSync(f.cfg.dsh,{recursive:true})
+  const offline=join(f.cfg.dsh,'offline')
+  fs.writeFileSync(offline,'')
+  await assert.rejects(w.rpc(models),/indisponible/)
+  fs.unlinkSync(offline)
+  const [a,b]=await Promise.all([w.rpc(models),w.remoteRpc(models)])
+  assert.deepEqual(a,b)
+  assert.deepEqual(a.map(m=>m.id),['demo/flash','demo/pro'])
+  await assert.rejects(w.start({...start,model:'invalid'}),/DSH/)
+  await assert.rejects(w.start({...start,model:'demo/flash',effort:'max'}),/DSH/)
+  await assert.rejects(w.start({...start,effort:'bogus'}),/DSH/)
+  assert.equal(w.terms.size,0)
+  assert(!fs.existsSync(join(f.cfg.dsh,'sessions')))
+  const {id,key,model,effort}=await w.remoteRpc({op:'start',...start})
+  assert.equal(model,start.model)
+  assert.equal(effort,start.effort)
+  assert.deepEqual((await w.rpc({op:'messages',id})).messages,[])
+  const term=w.terms.get(key),closed=once(term,'end')
+  term.stop()
+  await closed
+  await assert.rejects(w.start({...start,id}),/DSH/)
+  const resumed=await w.start({tool:'dsh',id})
+  assert.equal(resumed.model,model)
+  assert.equal(resumed.effort,effort)
+})
+
 test('ACP selections, cancellation, failure redaction and resume use the same DSH session',async t=>{
   const {f,w}=setup(t)
   const opts={tool:'dsh',folder:f.directory}
@@ -288,6 +334,8 @@ test('DSH permissions belong to a single session and cannot be granted by keystr
   term.message('permission')
   await state(term,'waiting')
   const request=term.info().dsh.request
+  const firstQuestion=term.info().question
+  assert(firstQuestion&&firstQuestion!==request)
   assert(!JSON.stringify(await w.state()).includes('catalogue.txt'))
   assert.equal((await w.rpc({op:'dshPermission',key,request})).canAllow,true)
   term.keypress('enter')
@@ -298,9 +346,11 @@ test('DSH permissions belong to a single session and cannot be granted by keystr
   assert.equal(term.state,'waiting')
   await decision(request,false)
   await state(term,'idle')
+  assert.equal(term.info().question,null)
   assert.match(term.screen,/Denied/)
   term.message('permission')
   await state(term,'waiting')
+  assert(term.info().question&&term.info().question!==firstQuestion)
   await assert.rejects(decision(request,true))
   assert.equal(term.info().dsh.replyId,undefined)
   await decision(term.info().dsh.request,true)

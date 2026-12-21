@@ -54,6 +54,14 @@ Ouvrez le volet latéral puis **Terminaux actifs**. Choisissez un fil marqué **
 
 Le travail s’exécute sur le PC et les deux navigateurs affichent les messages enregistrés. Les brouillons restent dans le navigateur où vous les avez saisis. Vous pouvez retirer l’accès à un appareil depuis le PC sans arrêter les terminaux.
 
+### Notifications
+
+La cloche liste les sessions qui attendent votre réponse. Sur le PC, **Activer** permet de recevoir des alertes tant que Relais reste ouvert dans un onglet.
+
+Sur le téléphone associé, ouvrez la cloche, touchez **Activer** et autorisez les notifications du navigateur. Rouvrez la cloche et touchez **Tester**. Les alertes peuvent arriver même si la page est fermée. Laissez Relais tourner sur le PC. La livraison dépend du navigateur et des réglages du téléphone.
+
+Touchez une alerte pour retrouver la question si elle est encore en attente. Tailscale et le déverrouillage habituel restent nécessaires. Pour une session réservée au PC, "Réponse attendue sur le PC" ne donne aucun accès au terminal. Verrouiller Relais laisse les alertes actives. Pour les arrêter, choisissez **Désactiver** dans la cloche ou révoquez l’appareil depuis le PC.
+
 ## Travailler avec les fils
 
 `Alt+N` crée une discussion. `Ctrl+K` permet d’en retrouver une autre. Le dossier de travail doit être dans votre répertoire personnel. Les modèles et niveaux d’effort varient selon l’outil, sa version et le fournisseur. Les valeurs par défaut viennent du fil ou de l’outil. Pour une session en cours, Relais peut ouvrir le sélecteur du terminal.
@@ -62,11 +70,23 @@ Cliquez sur la croix d’un onglet Relais ou appuyez sur la molette. Si un termi
 
 L’arrêt automatique exige un fil enregistré et un terminal au repos. Relais demande confirmation si le terminal semble travailler ou attendre une réponse. Cette détection reste une estimation. Fermer la fenêtre du navigateur laisse les terminaux ouverts. Les brouillons non envoyés peuvent être perdus à la fermeture de la page, au verrouillage ou au rechargement. Un fil enregistré peut être repris si l’outil le permet. Fermez tout autre terminal qui l’utilise avant de le reprendre.
 
-Le fil HTML suit les messages enregistrés. L’indicateur de travail interprète le contenu de l’écran. Ouvrez **Terminal** pour vérifier l’état réel ou répondre à une question. Vous pouvez coller ou joindre jusqu’à quatre images PNG, JPEG ou WebP, dans la limite de 16 Mio au total et selon l’outil. Le passage de relais prépare un extrait des dix derniers messages au maximum, limité à 28 000 caractères. Vérifiez le texte, le dossier et la destination avant l’envoi.
+Le fil HTML suit les messages enregistrés. L’indicateur de travail interprète le contenu de l’écran. Ouvrez **Terminal** pour vérifier l’état réel ou répondre à une question. Vous pouvez coller ou joindre jusqu’à quatre images PNG, JPEG ou WebP, dans la limite de 16 Mio au total et selon l’outil.
+
+### Détails de la conversation
+
+Cliquez sur l’icône d’information du fil ou ouvrez le menu **…** sur mobile. Vous pouvez copier l’ID utilisé par l’outil et actualiser les compteurs. Relais lit les relevés locaux du fil à la demande. Les colonnes comparent le cumul au dernier appel enregistré. Un message peut déclencher plusieurs appels.
+
+Les jetons lus et écrits en cache sont inclus dans l’entrée. Le taux de cache indique la part de l’entrée relue depuis le cache. La sortie inclut le raisonnement. La fenêtre de contexte indique la capacité du modèle, indépendamment du cumul du fil. Les compteurs varient selon l’outil. Le coût affiché par OpenCode est une estimation locale.
+
+### Passer le relais
+
+Choisissez **Passer le relais** et l’outil de destination. Relais prépare localement un brouillon à partir des messages enregistrés jusqu’au dernier échange visible. Par défaut, il conserve jusqu’à dix messages récents dans la limite de 28 000 caractères. Pour remonter plus loin, utilisez **Historique**. Le menu indique ce qui tient dans le brouillon. Selon la longueur du fil, vous obtenez tout le fil, le dernier résumé lisible et sa suite ou des extraits.
+
+Relisez le texte, retirez les données sensibles et vérifiez le dossier de travail. **Préparer le relais** ouvre le nouveau fil sans envoyer le brouillon. Ajoutez votre demande avant de l’envoyer. Les pièces jointes et les autorisations du fil d’origine ne sont pas transférées. Pour les fils très longs, le [résumé facultatif](#résumer-le-début-dun-long-fil) demande une confirmation séparée.
 
 ### Créer un fork à partir d’un message
 
-Cliquez sur **Fork** à côté d’un message enregistré. Vérifiez l’extrait, choisissez le même modèle ou un autre puis cliquez sur **Créer le fork**. Les deux fils partagent par défaut le dossier de travail. Le terminal et le brouillon d’origine restent ouverts. Relais prépare une demande de second avis que vous pouvez modifier avant l’envoi. Avec DSH, choisissez le modèle après l’ouverture du nouveau fil.
+Cliquez sur **Fork** à côté d’un message enregistré. Vérifiez l’extrait, choisissez le même modèle ou un autre puis cliquez sur **Créer le fork**. Les deux fils partagent par défaut le dossier de travail. Le terminal et le brouillon d’origine restent ouverts. Relais prépare une demande de second avis que vous pouvez modifier avant l’envoi.
 
 - Sur une réponse terminée de Codex, **Copier le fil avec Codex** utilise [la copie native de Codex](https://developers.openai.com/codex/app-server/#fork-a-thread) jusqu’à cette réponse. Codex garde aussi le contexte que Relais ne peut pas lire sous forme de texte. Utilisez Codex CLI 0.179.0 ou une version ultérieure. Décochez cette option pour préparer un brouillon texte
 - Pour les autres messages et outils, le brouillon contient le texte visible jusqu’au message choisi, y compris les pages précédentes. Les pièces jointes restent dans le fil d’origine. Pour un long fil, Relais peut reprendre un résumé déjà enregistré avant ce point et les messages suivants. Si le texte reste trop long, Relais sélectionne des extraits sur votre ordinateur et signale les coupures. Relisez le texte pour retirer les données sensibles, surtout si vous changez de fournisseur
@@ -102,7 +122,7 @@ Installez [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) s�
 
 Sélectionnez **DSH** dans **Nouvelle discussion** ou reprenez un fil enregistré dans son dossier d’origine. Relais démarre un [processus ACP](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/acp/acp/README.md) local par fil actif. DSH peut initialiser son profil ACP au premier lancement. Aucun serveur web DSH supplémentaire n’est nécessaire.
 
-- Choisissez le modèle et l’effort une fois le fil ouvert. DSH fournit les choix possibles. Relais corrige au démarrage l’ancien identifiant Flash du profil ACP standard de la version 0.3.0-rc.4
+- Choisissez le modèle et l’effort à la création du fil. Les niveaux dépendent du modèle. Si le catalogue de votre profil est indisponible, réglez-les après l’ouverture. Une reprise conserve les réglages enregistrés par DSH
 - **Activité DSH** affiche les réponses et le nom des outils utilisés pendant la session. **Interrompre** arrête la demande en cours et laisse la conversation ouverte
 - Dans **Droits au lancement**, Relais propose par défaut **Écriture dans le dossier de travail**. Choisissez **Lecture seule** pour une relecture. Quand DSH demande une autorisation, vérifiez l’action puis choisissez **Refuser** ou **Autoriser une fois**
 - Si vous avez activé `RELAIS_ALLOW_EXTENDED=1`, **Autorisations étendues** permet à DSH d’agir hors du dossier de travail avec les droits de votre compte. DSH applique son [mode danger-full-access](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/interaction/permission-presets/README.md) et refuse les actions qui exigent encore une confirmation

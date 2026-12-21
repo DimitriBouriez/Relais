@@ -20,6 +20,8 @@ Vous avez oublié avec quel outil vous aviez travaillé sur les filtres d’une 
 
 Laissez Relais en marche et le PC allumé, sans mise en veille. [L’accès privé](docs/setup.fr.md#accès-privé-via-tailscale) est facultatif. Il nécessite Tailscale Serve sur le port HTTPS 443 et une clé d’accès. Vous pouvez répondre sans activer les validations automatiques.
 
+La cloche liste les questions en attente. Activez les [notifications](docs/setup.fr.md#notifications) sur le téléphone pour être prévenu même après avoir fermé la page.
+
 **DSH** affiche les boutons d’autorisation dans le fil. Avec **Codex et les trois autres outils**, utilisez les touches à l’écran pour répondre dans le terminal interactif.
 
 ### Codex demande où conserver les filtres
@@ -65,6 +67,7 @@ Relais écoute sur `127.0.0.1` par défaut. Seul un navigateur associé sur le P
 | --- | --- |
 | Votre ordinateur | Relais relit les historiques des outils. Les épingles, titres personnalisés, liens entre les fils, journaux de fonctionnement et fichiers temporaires restent en local. Le navigateur conserve ses préférences et son appairage |
 | Vos fournisseurs | Chaque outil transmet les messages et pièces jointes selon ses propres réglages. La consultation des usages peut interroger les fournisseurs. Le résumé facultatif d’un long fil envoie le texte relu à DeepSeek après votre confirmation |
+| Notifications facultatives | Le service du navigateur relaie une alerte chiffrée, sans titre de fil ni message. Il voit la destination et l’heure de l’envoi |
 | L’équipe de Relais | Nous n’hébergeons aucune session. L’application ne nous transmet ni conversation ni identifiant ni donnée de télémétrie |
 
 **Un navigateur déverrouillé donne accès aux terminaux.** Un téléphone associé peut lire les historiques et piloter les sessions en droits habituels. Vous pouvez lui retirer l’accès depuis le PC sans arrêter ces sessions.
@@ -89,6 +92,7 @@ Votre navigateur s’ouvre et s’appaire localement. **Laissez le serveur tourn
 ## Sur le PC
 
 - **Fil et terminal.** Copiez du texte ou du code dans le fil, collez des captures et ouvrez **Terminal** pour retrouver les commandes de l’outil
+- **[Passer le relais](docs/setup.fr.md#passer-le-relais).** Continuez dans un autre outil à partir des derniers échanges ou de l’historique complet s’il tient dans le brouillon
 - **Onglets.** Cliquez sur la croix ou appuyez sur la molette. Gardez le terminal ouvert ou fermez les deux. Relais peut mémoriser votre choix
 - **Usages.** Consultez les quotas et le nombre de jetons utilisés. Le [guide des usages](docs/setup.fr.md#usages-et-coûts) détaille les estimations, le solde DeepSeek et les coûts Baseten
 

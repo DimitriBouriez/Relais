@@ -2,7 +2,9 @@
 // authenticator. The resolver is pinned to loopback, even for the test RP.
 import {strict as assert} from 'node:assert'
 import {execFileSync} from 'node:child_process'
-import {createHash,createPublicKey} from 'node:crypto'
+import {createHash,createPublicKey,randomBytes,randomUUID} from 'node:crypto'
+import {generateVAPIDKeys} from 'web-push'
+import {setTimeout as delay} from 'node:timers/promises'
 import {once} from 'node:events'
 import fs from 'node:fs'
 import {join} from 'node:path'
@@ -10,7 +12,7 @@ import http from 'node:http'
 import https from 'node:https'
 import {chromium} from 'playwright'
 import {serve} from '../app/server.mjs'
-import {ticket,privateFixture} from './fixture.mjs'
+import {ticket,privateFixture,display} from './fixture.mjs'
 
 const f=privateFixture()
 const key=join(f.cfg.home,'test.key'),cert=join(f.cfg.home,'test.pem')
@@ -66,6 +68,13 @@ const devicePanel='[data-act=devices]'
 const act=()=>phone.locator('.unlockBody [type=submit]').click()
 const visible=async(page,selector)=>page.locator(selector).first().waitFor()
 const isPrivate=async()=>assert.equal(await phone.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false)
+const sent=[]
+f.cfg.sendPush=async(_sub,data)=>{sent.push(JSON.parse(data));return {statusCode:201}}
+async function nextNotification(){
+  for(let i=0;i<60&&!sent.length;i++)await delay(60)
+  assert(sent.length,'Expected an alert')
+  return sent.shift()
+}
 let app=await serve(f.cfg)
 async function openPC(){
   await desktop.goto(app.origin+'/#ouvrir='+await ticket(app))
@@ -100,6 +109,32 @@ try{
   },op)
   assert.equal(await check({op:'devices',action:'list'}),400)
   assert.equal(await check({op:'start',tool:'codex',full:true,confirmFull:true}),400)
+  assert(!fs.existsSync(join(f.cfg.state,'push-keys.json')))
+  // Private Chromium profiles can deny the OS prompt. Simulate consent and the
+  // push provider but keep Chromium's actual service worker registration.
+  await phone.addInitScript(()=>Object.defineProperty(Notification,'permission',{value:'granted'}))
+  await phone.evaluate(sub=>{
+    Object.defineProperty(Notification,'permission',{get:()=>window.consent||'default'})
+    Notification.requestPermission=async()=>window.consent='granted'
+    PushManager.prototype.getSubscription=async()=>null
+    PushManager.prototype.subscribe=async options=>{
+      if(options.applicationServerKey?.length!==65||!options.userVisibleOnly)throw Error('Missing push options')
+      return sub
+    }
+  },{endpoint:'https://fcm.googleapis.com/fcm/send/'+randomUUID(),
+    keys:{p256dh:generateVAPIDKeys().publicKey,auth:randomBytes(16).toString('base64url')}})
+  await phone.locator('.bell').click()
+  await isPrivate()
+  assert.equal(await phone.evaluate(()=>Notification.permission),'default')
+  await phone.locator('#dialog [type=submit]').click()
+  await phone.locator('.bell.enabled,.formError:not([hidden])').first().waitFor()
+  assert.equal(await phone.locator('.formError').textContent(),'')
+  assert.equal(await phone.evaluate(()=>Notification.permission),'granted')
+  assert.equal(phone.context().serviceWorkers().length,1)
+  await phone.locator('.bell').click()
+  await phone.locator('#dialog footer .lightBtn').click()
+  assert.deepEqual(await nextNotification(),{test:true})
+  await phone.locator('#dialog header button').click()
   await visible(desktop,'[data-remove]')
   await desktop.locator('[data-act=cancel]').first().click()
   await phone.locator('a.record').first().click()
@@ -115,6 +150,19 @@ try{
   await phone.locator('#dialog [type=submit]').click()
   await visible(phone,'.unlockBody [type=submit]')
   assert.equal(app.workspace.terms.size,1)
+  await phone.goto('about:blank')
+  const {question}=await nextNotification()
+  assert(question&&question===app.workspace.term(f.ids[0]).question)
+  await phone.goto(origin+'/#question='+question)
+  await visible(phone,'.unlockBody [type=submit]')
+  assert(await phone.locator('#shell').isHidden())
+  await act()
+  await visible(phone,'#threadBar .threadTitle')
+  assert.equal(phone.url(),thread)
+  await phone.locator('.reveal').click()
+  await phone.locator('[data-act=lock]').click()
+  await phone.locator('#dialog [type=submit]').click()
+  await visible(phone,'.unlockBody [type=submit]')
   const file=join(f.cfg.state,'devices.json')
   assert.equal(fs.statSync(file).mode&0o777,0o600)
   await app.close()
@@ -123,15 +171,21 @@ try{
   await act()
   await visible(phone,'#threadBar .threadTitle')
   assert.equal(phone.url(),thread)
+  await visible(phone,'.bell.enabled')
   await openPC()
   await visible(desktop,'[data-remove]')
   const t=await app.workspace.rpc({op:'start',tool:'codex',id:f.ids[0],full:true,confirmFull:true})
   await phone.waitForFunction(()=>document.querySelector('#actionHint').textContent.includes('réservés au PC'))
   assert(await phone.locator('#compose').isHidden())
   assert.equal(await check({op:'stop',key:t.key,confirm:true}),400)
+  assert.deepEqual(await nextNotification(),{pc:true})
+  assert(await phone.locator('#questionCount').isHidden())
   await app.workspace.rpc({op:'start',tool:'codex',id:f.ids[5]})
   await phone.goto(origin+'/#'+f.ids[5])
   await phone.waitForFunction(()=>document.querySelector('#plainScreen').textContent.includes('Terminal de test'))
+  const normal=app.workspace.term(f.ids[5])
+  assert.deepEqual(await nextNotification(),{question:normal.question})
+  await display(normal,'Prêt')
   await desktop.locator('[data-remove]').click()
   await desktop.locator('[data-confirm]').click()
   await visible(phone,'#gate')
@@ -140,8 +194,12 @@ try{
   assert.equal((await phone.reload()).status(),403)
   assert.equal(app.workspace.terms.size,2)
   assert.deepEqual(JSON.parse(fs.readFileSync(file,'utf8')),[])
+  await display(normal,'Waiting for input')
+  assert(normal.question)
+  await delay(1600)
+  assert.deepEqual(sent,[])
   assert.deepEqual(errors,[])
-  console.log('Private HTTPS, passkey registration, WSS, lock, restart and device revocation verified.')
+  console.log('Private HTTPS, passkeys, WSS, push opt-in, locked notification links, restart and revocation verified.')
 }finally{
   await browser.close()
   for(const s of clients)s.destroy()

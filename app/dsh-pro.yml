@@ -1,0 +1,5 @@
+# Use the built-in Pro route before ACP checks this session's image support.
+- id: acp
+  config:
+    provider: deepseek-official
+    model: deepseek-v4-pro

@@ -14,6 +14,7 @@
 !/app/*.mjs
 !/app/dsh-privacy.yml
 !/app/dsh-flash.yml
+!/app/dsh-pro.yml
 !/public/
 !/public/*.js
 !/public/index.html

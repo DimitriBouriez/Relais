@@ -16,6 +16,15 @@ const shot=async label=>{
   await page.screenshot({path:'.artifacts/'+label+'.png',style:'#toast{display:none!important}'})
 }
 try{
+  await page.addInitScript(()=>{
+    window.alerts=[]
+    window.Notification=class {
+      static permission='default'
+      static async requestPermission(){return this.permission='granted'}
+      constructor(title,options){this.title=title;this.options=options;window.alerts.push(this)}
+      close(){this.closed=true}
+    }
+  })
   await page.goto(a.origin+'/#ouvrir='+await ticket(a))
   await page.locator('.record').first().click()
   await act('send')
@@ -65,6 +74,11 @@ try{
   await page.emulateMedia({reducedMotion:'reduce'})
   assert.equal(await page.locator('#activity .wave i').first().evaluate(n=>getComputedStyle(n).animationName),'none')
   await page.setViewportSize({width:320,height:590})
+  assert(await page.locator('#tabs').evaluate(el=>el.clientWidth>=el.scrollWidth))
+  assert(await page.locator('.selected [data-act=closeTab]').evaluate(button=>{
+    const box=button.getBoundingClientRect()
+    return button.contains(document.elementFromPoint(box.x+box.width/2,box.y+box.height/2))
+  }))
   await display(term,'Thinking… (1h 02m 04s \u2022 esc to interrupt)\n›')
   await page.waitForFunction(()=>document.querySelector('#elapsed').textContent.startsWith('1 h'))
   assert(await page.locator('#activity').evaluate(el=>el.clientWidth>=el.scrollWidth))
@@ -94,6 +108,34 @@ try{
   await mode('ready')
   assert(await clock.isHidden())
   assert.equal(await page.locator('#activity .wave,.selected .wave,.runLink .wave').count(),0)
+  await act('notifications')
+  assert.equal(await page.evaluate(()=>Notification.permission),'default')
+  await page.locator('#dialog [type=submit]').click()
+  await page.locator('.bell.enabled').waitFor()
+  await display(term,'Question 1 sur 2\nEntrée pour valider')
+  await page.locator('#questionCount').waitFor()
+  await page.waitForTimeout(1500)
+  assert.equal(await page.evaluate(()=>window.alerts.length),0)
+  await display(term,'Prêt')
+  await page.locator('#questionCount').waitFor({state:'hidden'})
+  await act('home')
+  await display(term,'Waiting for input')
+  await page.waitForFunction(()=>window.alerts.length===1)
+  assert.equal(await page.evaluate(()=>window.alerts[0].options.body),'Un terminal attend ta réponse.')
+  await display(term,'Waiting for input\nUpdated')
+  await act('notifications')
+  assert.equal(await page.locator('.questions button').count(),1)
+  await page.locator('#dialog header button').click()
+  await page.evaluate(()=>window.alerts[0].onclick())
+  await page.locator('#interaction').waitFor()
+  assert.equal(new URL(page.url()).hash,'#'+a.ids[0])
+  assert.equal(await page.locator('#draft').inputValue(),'Suite à envoyer')
+  await page.waitForTimeout(1500)
+  assert.equal(await page.evaluate(()=>window.alerts.length),1)
+  await act('notifications')
+  await page.locator('#dialog [type=submit]').click()
+  assert(await page.locator('.bell.enabled').isHidden())
+  assert.equal(await page.evaluate(()=>localStorage.getItem('relais.notifications')),null)
   assert.deepEqual(errors,[])
   console.log('Activité, compteur, silence, onglets, terminal, attente, fin et mouvements réduits validés')
 }finally{

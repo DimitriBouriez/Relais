@@ -24,6 +24,8 @@ const assets={
   '/images.js':'public/images.js',
   '/dialogs.js':'public/dialogs.js',
   '/remote.js':'public/remote.js',
+  '/notifications.js':'public/notifications.js',
+  '/push-worker.js':'public/push-worker.js',
   '/':'public/index.html','/app.js':'public/app.js','/terminal.js':'public/terminal.js','/ui.js':'public/ui.js','/style.css':'public/style.css','/logo.svg':'public/logo.svg',
   '/icons.svg':'node_modules/lucide-static/sprite.svg',
   '/inter.woff2':'node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2',
@@ -117,7 +119,7 @@ export async function serve(cfg=localCfg()){
   }
   const workspace=new Workspace(cfg,log)
   const tickets=new Map(), sessions=new Map(), wss=new WebSocketServer({noServer:true,maxPayload:maxText+imageLimits.bytes+1,perMessageDeflate:false})
-  let host,origin,devices,privateServer
+  let host,origin,devices,privateServer,push
   const same=req=>!!req.device||req.headers.host===host&&req.socket.remoteAddress==='127.0.0.1'&&
     !Object.keys(req.headers).some(key=>key==='forwarded'||key.startsWith('x-forwarded-')||key.startsWith('tailscale-'))
   const source=req=>same(req)&&req.headers.origin===(req.device?.origin||origin)&&(!req.headers['sec-fetch-site']||req.headers['sec-fetch-site']==='same-origin')
@@ -282,6 +284,7 @@ export async function serve(cfg=localCfg()){
     }
     const manage=b.op==='devices'&&!req.device&&devices
     const request=manage?devices.manage(b,sessionFor(req)):summary?summarize(req,res,b):
+      b.op==='push'&&req.device?push.manage(req.device,b):
       req.device?workspace.remoteRpc(b):workspace.rpc(b)
     pendingRequests.add(request)
     try{
@@ -290,7 +293,10 @@ export async function serve(cfg=localCfg()){
       if(b.op==='forkReview')offerReview(sessionFor(req),data)
       if(b.op==='config'){
         if(devices&&!req.device)data.manageDevices=true
-        if(req.device)data.remoteUntil=sessionFor(req).until
+        if(req.device){
+          data.remoteUntil=sessionFor(req).until
+          data.pushEnabled=!!devices.enrolled(req.device)?.push
+        }
       }
       if(manage){
         if(b.action!=='list')log('appareils',b.action+' 200',req)
@@ -383,7 +389,9 @@ export async function serve(cfg=localCfg()){
   if(cfg.tailscale){
     try{
       const {Devices}=await import('./devices.mjs')
+      const {Push}=await import('./push.mjs')
       devices=new Devices(cfg,disconnect)
+      push=new Push(cfg,devices,log)
       const socket=devices.network.socket
       if(Buffer.byteLength(socket)>107)throw Error()
       const st=fs.lstatSync(socket,{throwIfNoEntry:false})
@@ -414,6 +422,11 @@ export async function serve(cfg=localCfg()){
       })
       await new Promise((ok,fail)=>privateServer.once('error',fail).listen(socket,ok))
       fs.chmodSync(socket,0o600)
+      workspace.onQuestion=term=>{
+        const job=push.notify(term,workspace).catch(()=>log('notification','indisponible'))
+        pendingRequests.add(job)
+        job.finally(()=>pendingRequests.delete(job))
+      }
       log('accès distant','socket privé prêt')
     }catch{
       privateServer?.close()
@@ -425,6 +438,7 @@ export async function serve(cfg=localCfg()){
   log('prêt','boucle locale')
   const refresh=setInterval(()=>{if(workspace.terms.size)workspace.refresh().catch(()=>log('erreur','lecture'))},4000).unref()
   return {origin,pipe,workspace,close:async()=>{
+    workspace.onQuestion=null
     clearInterval(sweep);clearInterval(refresh)
     for(const key of tickets.keys())removeTicket(key)
     for(const s of sessions.values())clearTimeout(s.timer)

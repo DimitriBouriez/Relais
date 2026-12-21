@@ -1,7 +1,8 @@
 import {tr,locale,localizePage} from './locale.js'
 import {$, h, icon, btn, badge, label, model, agyModel, level, status, activityMark, day, stamp, notify, copy, addMessage, progressGroup, pathLabel, fold, fillIcons} from './ui.js'
-import {launchDialog, otherName, controlsModal, harnessSettings, accessButton, accessDialog, refreshAccess, ask, pickThread, linkDialog, modal, usageDialog} from './dialogs.js'
+import {launchDialog, otherName, controlsModal, harnessSettings, accessButton, accessDialog, refreshAccess, ask, pickThread, linkDialog, modal, usageDialog, conversationDialog} from './dialogs.js'
 import * as terminal from './terminal.js'
+import {notifications} from './notifications.js'
 
 const store={
   get(key,fallback){try{return JSON.parse(localStorage.getItem('relais.'+key))??fallback}catch{return fallback}},
@@ -10,6 +11,7 @@ const store={
 const nav={all:['Conversations','messages-square'],active:[tr('Terminaux actifs'),'square-terminal'],star:[tr('Épinglées'),'pin'],desk:[tr('Bureau'),'monitor']}
 let proof=store.get('proof',null)
 const remote=location.protocol==='https:'
+const alerts=notifications({remote,rpc,store,open:openQuestion})
 let localOnly=[],lockTimer,openingGate=false
 const restricted=id=>remote&&(localOnly.includes(id)||byId.get(id)?.dshMode==='danger-full-access')
 let cfg,pictures,version,rows=[],byId=new Map(),lives=[],tabs=store.get('tabs',[]),state='all',aliases={}
@@ -77,6 +79,7 @@ async function rpc(payload,path='rpc',signal){
 }
 function lockScreen(reason='') {
   if(remote&&openingGate)return
+  alerts.clear()
   clearTimeout(lockTimer)
   terminal.detach()
   drawPermission()
@@ -135,12 +138,12 @@ function side(){
     '<div class="runEntry"><a class="navBtn runLink '+(activeID===t.id?'chosen':'')+'" '+destination(t.id)+' title="'+h(byId.get(t.id)?.title||label(t))+'">'+badge(t.tool,'tiny')+'<span>'+h(byId.get(t.id)?.title||label(t))+'</span>'+activityMark(t)+'</a>'+stopButton(t)+'</div>').join(''):''
 }
 function drawTabs(){
+  alerts.update(lives,activeID,byId)
   const present=tabs.filter(id=>byId.has(id))
   const choice=tabChoice()
   const count=$('#tabCount')
   count.hidden=!present.length
   count.textContent=String(present.length)
-  count.classList.toggle('needsReply',lives.some(t=>t.id!==activeID&&t.state==='waiting'))
   $('#tabs').innerHTML='<button data-act="home" class="tab homeTab '+(!activeID?'selected':'')+'" title="'+tr('Historique')+'">'+icon('panels-top-left',17)+'<span>'+tr('Historique')+'</span></button>'+
     present.map(id=>{
       const r=byId.get(id),t=live(id)
@@ -235,9 +238,11 @@ function removeTab(id){
   if(activeID===id)go(tabs[pos-1]||tabs[0]||'historique')
   else drawTabs()
 }
-function terminalHeading(t){
+function terminalHeading(t,compact=false){
   const title=byId.get(t.id)?.title||t.title||tr('Nouvelle conversation')
-  return '<div class="contextLine">'+badge(t.tool)+'<div><b>'+h(title)+'</b><small>'+h(label(t)+' / '+pathLabel(t.folder,cfg.home))+'</small></div></div>'
+  const details=h(label(t)+' / '+pathLabel(t.folder,cfg.home))
+  return '<div class="contextLine" title="'+details+'">'+badge(t.tool)+'<div><b>'+h(title)+'</b>'+
+    (compact?'':'<small>'+details+'</small>')+'</div></div>'
 }
 async function closeTab(id){
   if(!tabs.includes(id)||$('#dialog').open)return
@@ -262,12 +267,11 @@ async function closeTab(id){
     if(!proof||!tabs.includes(resolve(id))||$('#dialog').open)return
     busy=true
   }
-  const warning=tr('Le terminal est occupé. Le fermer peut interrompre le travail en cours.')
-  const message=t.state==='waiting'?tr('Le terminal attend une réponse. Le fermer annulera la demande.'):
-    busy?warning:hasDraft?tr('Ce fil contient un brouillon non envoyé.'):tr('Tu peux garder le terminal ouvert dans Terminaux actifs. Les messages enregistrés restent dans l’historique.')
-  const body=terminalHeading(t)+'<p class="explain" role="status">'+message+'</p>'+
-    '<label class="saveTabChoice"><input name="remember" type="checkbox">'+tr('Ne plus me demander')+'</label>'+
-    '<p class="note">'+tr('Ce choix vaut pour ce navigateur. Tu peux le modifier dans Terminaux actifs. Un arrêt en cours de travail restera à confirmer.')+'</p>'
+  const warning=tr('Fermer le terminal peut interrompre le travail.')
+  const message=t.state==='waiting'?tr('Fermer le terminal annulera la demande en attente.'):
+    busy?warning:hasDraft?tr('Ce fil contient un brouillon non envoyé.'):''
+  const body=terminalHeading(t,true)+'<p class="explain" role="status">'+message+'</p>'+
+    '<label class="saveTabChoice"><input name="remember" type="checkbox">'+tr('Ne plus me demander')+'</label>'
   const form=modal(tr('Fermer aussi le terminal ?'),body,tr('Fermer les deux'),async data=>{
     if(!await stopThis()){
       busy=true
@@ -294,11 +298,11 @@ function drawHeader(){
   $('#threadBar').innerHTML='<button class="iBtn back" data-act="home" aria-label="'+tr('Retour')+'">'+icon('chevron-left')+'</button>'+
     badge(row.tool)+'<div class="threadTitle"><b title="'+h(row.title)+'">'+h(row.title)+'</b><small title="'+h(info)+'">'+h(info)+'</small></div>'+
     '<div class="threadActions">'+btn('rename','pencil',tr('Renommer'))+btn('star','pin',row.star?tr('Désépingler'):tr('Épingler'),'aria-pressed="'+!!row.star+'"')+btn('copyLink','link',tr('Copier le lien local'))+
+    btn('metrics','info',tr('Détails de la conversation'),'aria-haspopup="dialog"')+
     '<button data-act="handoff" class="lightBtn" title="'+tr('Passer le relais')+'" aria-label="'+tr('Passer le relais')+'">'+icon('arrow-left-right',16)+'<span>'+tr('Passer le relais')+'</span></button>'+
     (t?.dsh?'<button data-act="keys" class="lightBtn terminalBtn" aria-label="'+tr('Activité DSH')+'" aria-expanded="'+terminal.isPanel()+'">'+icon('activity',17)+'<span>'+tr('Activité DSH')+'</span></button>':
       t?'<button data-act="raw" class="lightBtn terminalBtn" aria-label="'+tr('Basculer entre le terminal et le fil')+'">'+icon(terminal.isRaw()?'messages-square':'square-terminal',17)+'<span>'+(terminal.isRaw()?tr('Fil HTML'):'Terminal')+'</span></button>':'')+
     '<button class="iBtn ellipsis" data-act="details" aria-label="Options">'+icon('ellipsis')+'</button></div>'
-  document.title=row.title+' · Relais'
   drawSettings()
 }
 function drawSettings(){
@@ -583,7 +587,7 @@ const callbacks={
     const reply=t.dsh?.replyId&&t.dsh.replyId!==target?.dsh?.replyId
     if(target&&target.id===t.id) {
       const harness=t.dsh&&(JSON.stringify(target.dsh)!==JSON.stringify(t.dsh)||target.model!==t.model||target.effort!==t.effort)
-      const changed=target.state!==t.state||target.work!==t.work||target.trust!==t.trust||target.access!==t.access||target.direct!==t.direct
+      const changed=target.state!==t.state||target.question!==t.question||target.work!==t.work||target.trust!==t.trust||target.access!==t.access||target.direct!==t.direct
       Object.assign(target,t)
       if(harness){side();drawTabs();drawSettings()}
       else if(changed) {side();drawTabs();drawRuntime()}
@@ -637,11 +641,29 @@ function connectLive(){
   const t=live(activeID)
   if(terminal.terminalKey()!==t?.key)terminal.connect(t,proof,callbacks)
 }
+async function openQuestion(question){
+  if(!proof||!cfg){
+    if(!location.hash.startsWith('#associer='))history.replaceState(null,'','/#question='+question)
+    return
+  }
+  await sync()
+  if(!proof)return
+  if($('#dialog').open)return notify(tr('Ferme la fenêtre en cours pour ouvrir la question.'))
+  const t=lives.find(t=>t.state==='waiting'&&t.question===question)
+  if(!t)return notify(tr('La demande n’est plus en attente.'))
+  jump(t.id)
+  if(t.id===activeID&&!t.dsh&&!terminal.isRaw())terminal.toggleScreen(true)
+}
 async function route(){
   if(!cfg||!proof)return
   capture()
   const route=resolve(location.hash.slice(1))
-  const id=byId.has(route)?route:''
+  const question=route.match(/^question=([0-9a-f-]{36})$/)?.[1]
+  const id=question?lives.find(t=>t.state==='waiting'&&t.question===question)?.id||'':byId.has(route)?route:''
+  if(question&&!id){
+    history.replaceState(null,'','/#historique')
+    notify(tr('La demande n’est plus en attente.'))
+  }
   if(id&&location.hash!=='#'+id)history.replaceState(null,'','#'+id)
   if(activeID===id&&id){setSide(false);return}
   if(!activeID&&id)selectionScroll=$('#home').scrollTop
@@ -682,7 +704,7 @@ async function route(){
 }
 function ingest(result){
   if(result.profiles)cfg.profiles=result.profiles
-  const signature=()=>JSON.stringify([localOnly,lives.map(r=>[r.key,r.state,r.work,r.since,r.id,r.title,r.model,r.effort,r.dsh,r.trust,r.access,r.direct])])
+  const signature=()=>JSON.stringify([localOnly,lives.map(r=>[r.key,r.state,r.question,r.work,r.since,r.id,r.title,r.model,r.effort,r.dsh,r.trust,r.access,r.direct])])
   const beforeLive=signature()
   const oldRow=thread()
   lives=result.live
@@ -766,7 +788,6 @@ function launch(params={}){
         const draftBox=$('#draft')
         draftBox.setSelectionRange(draftBox.value.length,draftBox.value.length)
         draftBox.scrollTop=draftBox.scrollHeight
-        if(t.dsh)await settings(source.tool==='dsh'?source:null).catch(showError)
       }
     },
     onModel:async(model,effort)=>{
@@ -798,7 +819,7 @@ function permissions(){
       notify(t.dsh?tr('Droits du fil mis à jour.'):tr('Terminal relancé. Vérifie le mode dans le terminal.'))
   })
 }
-async function settings(preferred){
+async function settings(){
   const t=live(activeID),r=thread()
   if(!r)return
   if(restricted(activeID))return notify(tr('Action réservée au poste local.'),true)
@@ -807,10 +828,6 @@ async function settings(preferred){
     const key=t.key
     const choices=await rpc({op:'dshOptions',key})
     if(live(activeID)?.key!==key||!proof)return
-    if(preferred){
-      if(choices.models.some(m=>m.id===preferred.model))choices.model=preferred.model
-      if(choices.efforts.some(e=>e.id===preferred.effort))choices.effort=preferred.effort
-    }
     return harnessSettings(choices,async(model,effort)=>{
       await rpc({op:'model',key,model,effort})
       await sync()
@@ -839,7 +856,9 @@ function details(){
   const d=$('#dialog')
   d.setAttribute('aria-label',tr('Options du fil'))
   d.innerHTML='<header><h2>'+tr('Options du fil')+'</h2>'+btn('cancel','x',tr('Fermer'))+'</header><div class="formBody">'+
-    [['rename','pencil',tr('Renommer')],['star','pin',r.star?tr('Désépingler'):tr('Épingler')],['copyLink','link',tr('Copier le lien local')],['settings','sliders-horizontal',tr('Modèle et effort')],['handoff','arrow-left-right',tr('Passer le relais')],...(live(r.id)?[['stop','square',tr('Arrêter le terminal')]]:[])].map(([a,i,l])=>'<button class="menuBtn" data-detail="'+a+'">'+icon(i)+h(l)+'</button>').join('')+'</div>'
+    [['rename','pencil',tr('Renommer')],['star','pin',r.star?tr('Désépingler'):tr('Épingler')],['copyLink','link',tr('Copier le lien local')],
+      ['metrics','info',tr('Détails de la conversation')],['settings','sliders-horizontal',tr('Modèle et effort')],['handoff','arrow-left-right',tr('Passer le relais')],
+      ...(live(r.id)?[['stop','square',tr('Arrêter le terminal')]]:[])].map(([a,i,l])=>'<button class="menuBtn" data-detail="'+a+'">'+icon(i)+h(l)+'</button>').join('')+'</div>'
   d.showModal()
   for(const b of d.querySelectorAll('[data-detail]'))b.onclick=()=>{d.close();handle(b.dataset.detail,b).catch(showError)}
 }
@@ -853,6 +872,12 @@ async function handle(act,element){
     }
     case 'home':go('historique');break
     case 'usage':usageDialog(rpc,cfg);break
+    case 'notifications':alerts.show();break
+    case 'metrics':{
+      const current=launchSettings(r,live(id))
+      conversationDialog(current,current.model?normalModel(current):'',rpc)
+      break
+    }
     case 'switcher':switcher();break
     case 'link':{
       const key=live(activeID)?.key
@@ -876,21 +901,25 @@ async function handle(act,element){
     case 'new':setSide(false);launch({defaultFolder:thread()?.folder});break
     case 'closeTab':await closeTab(id);break
     case 'askClose':store.set('tabClose',null);drawTabs();drawHome();break
+    case 'handoff':
     case 'fork':{
-      const key=element.closest('.msg')?.dataset.mid
-      const m=currentMessages.find(msg=>msg.key===key)
+      const handoff=act==='handoff'
+      const m=handoff?currentMessages.findLast(msg=>!msg.partial):
+        currentMessages.find(msg=>msg.key===element.closest('.msg')?.dataset.mid)
+      if(handoff&&!m)return notify(tr('Aucun échange disponible pour le relais.'),true)
       if(!m||!r||element.disabled)return
+      const key=m.key
       element.disabled=true
       element.setAttribute('aria-busy','true')
       try{
-        const fork=await rpc({op:'fork',id,key})
+        const fork=await rpc({op:'fork',id,key,handoff})
         if(!proof||activeID!==id||$('#dialog').open)return
         const {target}=fork
         if(target.at!==m.at||target.role!==m.role||target.length!==m.text.length)
-          throw Error(tr('Le message de départ a changé. Rouvre le fork.'))
+          throw Error(handoff?tr('Le fil a changé. Relance le passage de relais.'):tr('Le message de départ a changé. Rouvre le fork.'))
         fork.key=key
         fork.quote=m.text.replace(/\s+/g,' ').slice(0,170)
-        launch({source:launchSettings(r,live(id)),fork})
+        launch({source:launchSettings(r,live(id)),...(handoff?{handoff:fork}:{fork})})
       }finally{
         element.disabled=false
         element.removeAttribute('aria-busy')
@@ -906,9 +935,6 @@ async function handle(act,element){
     case 'copyLink':await copy(location.origin+'/#'+id);break
     case 'star':await rpc({op:'set',id,star:!r.star});await sync(true);notify(r.star?tr('Conversation désépinglée.'):tr('Conversation épinglée.'));break
     case 'rename':otherName(r,async title=>{await rpc({op:'set',id,title});await sync(true)});break
-    case 'handoff':
-      if(!currentMessages.some(m=>!m.partial))return notify(tr('Aucun échange disponible pour le relais.'),true)
-      launch({source:r,messages:currentMessages});break
     case 'details':details();break
     case 'settings':await settings();break
     case 'permissions':permissions();break
@@ -967,7 +993,9 @@ function bind(){
   $('#query').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){clearTimeout(queryTimer);drawHome();const r=$('#history [data-id]');if(r)jump(r.dataset.id)}}
   $('#draft').addEventListener('input',rememberDraft)
   $('#draft').addEventListener('focus',()=>{
-    if(mobile())requestAnimationFrame(()=>$('#draft').scrollIntoView({block:'nearest'}))
+    if(mobile())requestAnimationFrame(()=>{
+      if(document.activeElement===$('#draft'))$('#compose .editor').scrollIntoView({block:'nearest'})
+    })
   })
   $('#draft').addEventListener('keydown',e=>{
     if(e.isComposing)return
@@ -1034,6 +1062,7 @@ async function boot(){
   if(!proof)return lockScreen()
   const [config,result]=await Promise.all([rpc({op:'config'}),rpc({op:'state'})])
   cfg=config
+  alerts.init(cfg)
   $('[data-act=devices]').hidden=remote||!cfg.manageDevices
   if(remote){
     if(!config.remoteUntil||config.remoteUntil<=Date.now())return lockScreen()
@@ -1057,7 +1086,7 @@ async function boot(){
   let tick=0
   pollTimer=setInterval(()=>{
     ++tick
-    if(!document.hidden&&(lives.length||thread()?.external||remote&&activeID||tick%5===0||offline))sync()
+    if(document.hidden?alerts.desktop()&&tick%3===0:lives.length||thread()?.external||remote&&activeID||tick%5===0||offline)sync()
   },1750)
 }
 window.addEventListener('storage',e=>{

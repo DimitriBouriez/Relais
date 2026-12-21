@@ -149,9 +149,17 @@ main{min-width:0;min-height:0;display:flex;flex-direction:column}
 .topExtra{display:flex;align-items:center;gap:4px;padding-left:12px;margin-left:auto}
 .usageBtn{width:auto;padding:0 9px;gap:6px;color:var(--text);font-size:12px;font-weight:550}
 .usageBtn .i{color:var(--accent);stroke-width:2.1}
+.bell{position:relative}
+.bell.enabled{color:var(--accent)}
+#questionCount{position:absolute;top:-2px;right:-2px;min-width:16px;padding:0 4px;line-height:16px;background:#ffbc74;color:#402000;border-radius:12px;box-shadow:0 0 0 2px var(--surface);font-size:11px;font-weight:650}
+.questions:empty{display:none}
+.questions button{justify-content:flex-start;width:100%;padding:10px 0;gap:10px;text-align:left;border-bottom:1px solid var(--rule)}
+.questions button span:nth-child(2){min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis}
+.questions button:hover{color:var(--accent)}
+#dialog:has(.questions){width:min(418px,calc(100% - 24px))}
+.questions+.explain{font-size:14px}
 .switcher{width:auto;min-width:34px;padding:0 7px;gap:5px;margin-right:5px}
 #tabCount{padding:1px 5px;background:var(--soft);border:1px solid var(--rule);border-radius:5px;line-height:16px;font-size:11px;font-weight:600}
-#tabCount.needsReply{background:var(--sand);color:var(--warning);border-color:#ed993170}
 .linkState{display:flex;align-items:center;gap:7px;color:var(--sub);font-weight:500;line-height:20px;font-size:12px;margin-right:5px;border-right:1px solid var(--rule);padding-right:15px}
 .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#32b77d;flex:none}
 .linkState .dot{box-shadow:0 0 0 3px #5acd921c}
@@ -390,6 +398,27 @@ main{min-width:0;min-height:0;display:flex;flex-direction:column}
 #dialog:has(.picker){width:min(630px,calc(100% - 24px))}
 #dialog:has(.usageBody){width:min(758px,calc(100% - 26px))}
 #refreshUsage{margin-left:auto}
+[data-act=refreshMetrics]{margin-left:auto}
+.threadInfo .contextLine b{display:-webkit-box;overflow:hidden;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.nativeId{display:flex;align-items:center;gap:12px;padding:5px 8px 5px 13px;border-radius:10px;background:var(--floor);border:1px solid var(--rule)}
+.nativeId span{color:var(--sub);font-size:12px;font-weight:600}
+.nativeId code{flex:1;min-width:0;overflow-wrap:anywhere;user-select:all;font-size:12px}
+.metrics{font-size:13px;font-variant-numeric:tabular-nums;color:var(--text)}
+.metrics:empty{display:none}
+.metrics table{width:100%;border-spacing:0;text-align:right}
+.metrics :is(th,td){padding:8px 6px}
+.metrics td{white-space:nowrap;letter-spacing:-.02em}
+.metrics th{font-weight:550}
+.metrics th:first-child{text-align:left;width:39%}
+.metrics thead th{padding-top:0;border-bottom:1px solid var(--rule);font-size:12px;color:var(--sub)}
+.metrics .part{font-size:12px;color:var(--sub)}
+.metrics .part :is(th,td){padding-top:0;font-weight:430}
+.metrics .part th{padding-left:17px}
+.metrics .sum{background:var(--pale);color:var(--accent)}
+.metrics .sum :is(th,td){font-weight:650}
+.metrics .sum th{border-radius:8px 0 0 8px}
+.metrics .sum td:last-child{border-radius:0 8px 8px 0}
+.metrics table+.note{margin-top:11px;padding-top:12px;border-top:1px solid var(--rule)}
 .usageBody{min-height:0;overflow:auto;overscroll-behavior:contain;padding:20px 23px 24px;font-variant-numeric:tabular-nums;font-size:13px}
 .usageBody h3,.quotaCard h4{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:15px;letter-spacing:-.02em;margin:19px 0 11px;font-weight:630}
 .usageBody h3 small{display:flex;gap:5px;align-items:center;margin-left:auto;color:var(--sub);font-weight:450;font-size:11.5px;letter-spacing:0}
@@ -484,9 +513,12 @@ main{min-width:0;min-height:0;display:flex;flex-direction:column}
 .formBody input:not([type=checkbox]),.formBody select{height:40px}
 .formBody textarea{resize:vertical;line-height:1.5;min-height:120px;max-height:40dvh}
 .formBody [type=checkbox]{accent-color:var(--accent);width:16px;height:16px}
-.formBody .saveTabChoice{display:flex;align-items:center;gap:9px;min-height:34px;border-top:1px solid var(--rule);padding-top:16px;cursor:pointer}
+#dialog:has(.saveTabChoice){width:min(434px,calc(100% - 24px))}
+.formBody:has(.saveTabChoice){gap:10px;padding-block:16px}
+.formBody:has(.saveTabChoice) .explain:empty{display:none}
+.formBody:has(.saveTabChoice) .explain{font-size:13px;color:var(--warning)}
+.formBody .saveTabChoice{display:flex;align-items:center;gap:9px;min-height:32px;cursor:pointer;color:var(--sub);font-weight:450}
 .saveTabChoice input{margin:0}
-.saveTabChoice+.note{margin-top:-10px;padding-left:25px}
 #dialog form:has(.saveTabChoice) footer button{white-space:normal;line-height:1.35;min-height:40px}
 #dialog:has(.agentChoices){width:min(590px,calc(100vw - 24px))}
 .agentChoices{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
@@ -496,7 +528,7 @@ main{min-width:0;min-height:0;display:flex;flex-direction:column}
 .agentChoices .picked{border-color:var(--accent);background:var(--pale);color:var(--accent);box-shadow:inset 0 0 0 .5px var(--accent)}
 .fields{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:12px}
 .fields label{min-width:0}
-.fields:has(#effort:disabled){grid-template-columns:minmax(0,1fr)}
+.fields:has(label[hidden]){grid-template-columns:minmax(0,1fr)}
 .note,.optional{color:var(--sub);font-size:12px;line-height:1.55;font-weight:420}
 .note:empty{display:none}
 .optional{padding-left:4px}
@@ -705,10 +737,29 @@ main{min-width:0;min-height:0;display:flex;flex-direction:column}
 @media(max-width:380px){.agentChoices{grid-template-columns:repeat(2,1fr)}.agentChoices button{flex-direction:row;font-size:12px;min-height:48px}.hotkey{font-size:10px}.setting{padding:5px}.keys button{min-width:30px;padding:3px 7px}.setting.modelPick{max-width:33vw}.send.resumeBtn svg{display:none}.screenTop .textBtn .i{display:none}}
 @media(max-height:730px){#promptDock{overflow:auto;overscroll-behavior:contain}#promptDock:before{display:none}#chat:has(#interaction:not([hidden])) .toEnd{display:none}}
 @media(max-width:445px){
+  #dialog:has(.threadInfo){width:calc(100% - 18px);max-width:calc(100% - 18px)}
+  #dialog:has(.threadInfo) header{padding:10px 12px;gap:3px}
+  #dialog:has(.threadInfo) h2{font-size:15px}
+  .formBody.threadInfo{padding-inline:12px}
+  .threadInfo .metrics{font-size:12px;overflow-x:auto}
+  .threadInfo .metrics :is(th,td){padding-inline:3px}
+  .threadInfo .metrics .part th{padding-left:9px}
+  .threadInfo .metrics .part,.nativeId code{font-size:11px}
+  .nativeId{padding-left:9px;gap:7px}
+  .homeTab:not(.selected){display:none}
+  .tab:not(.homeTab){padding:0 3px 0 8px;gap:2px}
+  .openTab{gap:5px}
   .agentChoices{grid-template-columns:repeat(6,minmax(0,1fr))}
   .agentChoices button{grid-column:span 2;flex-direction:column;min-height:64px;font-size:11px}
   .agentChoices button:nth-last-child(-n+2){grid-column:span 3;flex-direction:row;min-height:46px}
   #permission{width:calc(100% - 18px);padding:10px}
+}
+@media(max-width:359px){
+  #tabCount{display:none}
+}
+@media(max-width:389px){
+  .openTab>span:not(.badge,.wave,.dot){display:none}
+  .tab .iBtn{width:32px;height:34px}
 }
 @media(max-height:650px){.brand{min-height:57px;height:57px}.identity{padding:9px 3px}.editor #draft{min-height:37px}.under{min-height:15px}.formBody{gap:13px}#plainScreen{max-height:24dvh}}
 @media(max-width:680px) and (max-height:650px){
@@ -722,10 +773,8 @@ main{min-width:0;min-height:0;display:flex;flex-direction:column}
   #dialog:has(.saveTabChoice) header,#dialog:has(.saveTabChoice) footer{padding:4px 14px}
   #dialog:has(.saveTabChoice) h2{font-size:16px}
   .formBody:has(.saveTabChoice){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 20px;padding:8px 15px}
-  .saveTabChoice+.note{margin:0;padding:0;line-height:1.35}
   .formBody .saveTabChoice{grid-column:2;grid-row:1;border:0;padding:0}
   .formBody:has(.saveTabChoice) .explain{font-size:12.5px;line-height:1.35}
   .formBody:has(.saveTabChoice) .contextLine b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .formBody:has(.saveTabChoice) .contextLine small{display:none}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important;scroll-behavior:auto!important}}

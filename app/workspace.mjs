@@ -210,10 +210,13 @@ export class Workspace {
       const other=this.external.get(id)
       if(other)throw Error('Ce fil est ouvert dans le terminal '+other.tty+' (PID '+other.pid+').')
     }
-    if(!replacing&&this.terms.size+this.starting.size>=24)throw Error('Arrête un terminal avant d’en ouvrir un autre.')
     const source=body.source?this.resolve(body.source):null
     if(source&&(!this.rows.has(source)||id))throw Error('Fil de départ introuvable.')
-    const opts=validate(body,this.cfg.profiles[body.tool],row,this.cfg)
+    let profile=this.cfg.profiles[body.tool]
+    if(body.tool==='dsh'&&!row&&profile.installed&&(body.model||body.effort))
+      profile={...profile,models:await this.rpc({op:'models',tool:'dsh'})}
+    const opts=validate(body,profile,row,this.cfg)
+    if(!replacing&&this.terms.size+this.starting.size>=24)throw Error('Arrête un terminal avant d’en ouvrir un autre.')
     if(replacing)opts.access=body.access
     const reservation=id||Symbol()
     this.starting.add(reservation)
@@ -262,6 +265,7 @@ export class Workspace {
       const title=clean(body.title).slice(0,100)||this.meta.titles[id]||row?.title||''
       const term=new Term({launch,options:opts,env:this.cfg.env,id,title,source:source||this.meta.sources[id],previous:history})
       this.terms.set(term.key,term)
+      term.on('question',()=>this.onQuestion?.(term))
       if(!id&&title)this.meta.titles[term.id]=title
       if(source)this.meta.sources[term.id]=source
       if(!id&&(title||source))this.save()
@@ -316,7 +320,7 @@ export class Workspace {
     const reject=()=>{throw Error('Action réservée au poste local.')}
     switch(b.op){
       case 'config':case 'state':case 'usage':case 'refresh':case 'models':case 'messages':case 'set':
-      case 'fork':case 'forkReview':break
+      case 'fork':case 'forkReview':case 'metrics':break
       case 'start':{
         const existing=b.id&&this.term(this.resolve(b.id))
         if(b.full||b.access||b.confirmFull||existing&&!this.remoteAllowed(existing))reject()
@@ -357,6 +361,11 @@ export class Workspace {
           deepseekSummaries:!!this.cfg.deepseekHelper&&!!this.cfg.deepseekSummaries}
       case 'state':return this.state(b.version)
       case 'usage':return (await import('./usage.mjs')).readUsage(this,b.source,b.refresh===true)
+      case 'metrics':{
+        const id=this.resolve(b.id)
+        if(!this.rows.has(id))return {}
+        return this.index.query('metrics',id)
+      }
       case 'refresh':
         this.cfg.profiles=profiles(this.cfg)
         this.modelCache.clear()
@@ -367,20 +376,22 @@ export class Workspace {
         const pro=b.pro??false
         if(typeof pro!=='boolean'||pro&&(b.tool!=='agy'||!this.cfg.bin.pro))throw Error('Profil invalide.')
         const key=pro?'pro':b.tool
-        if(!this.modelCache.has(key)){
-          try { this.modelCache.set(key,await listModels(b.tool,this.cfg,pro)) }
-          catch {throw Error('Liste native indisponible. Les modèles déjà connus restent accessibles.')}
+        if(!this.modelCache.has(key))this.modelCache.set(key,listModels(b.tool,this.cfg,pro))
+        const pending=this.modelCache.get(key)
+        try{return await pending}
+        catch{
+          if(this.modelCache.get(key)===pending)this.modelCache.delete(key)
+          throw Error('Liste native indisponible. Les modèles déjà connus restent accessibles.')
         }
-        return this.modelCache.get(key)
       }
       case 'forkReview':
       case 'fork':{
         const id=this.resolve(b.id)
         const review=b.op==='forkReview'
         if(review&&(!this.cfg.deepseekHelper||!this.cfg.deepseekSummaries))throw Error('Résumé DeepSeek indisponible.')
-        const result=this.rows.has(id)&&await this.index.query('fork',id,b.key,false,review)
+        const result=this.rows.has(id)&&await this.index.query('fork',id,b.key,false,review,b.handoff===true)
         if(result?.tooLarge)throw Error('Historique trop volumineux. Choisis un message plus ancien.')
-        if(!result)throw Error('Le message de départ a changé. Rouvre le fork.')
+        if(!result)throw Error(b.handoff===true?'Le fil a changé. Relance le passage de relais.':'Le message de départ a changé. Rouvre le fork.')
         return result
       }
       case 'messages':{

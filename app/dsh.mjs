@@ -9,6 +9,7 @@ import {dshID} from './dsh-history.mjs'
 const unavailable='DSH ne répond pas. Vérifie son installation et son profil ACP.'
 const privacy=fileURLToPath(new URL('./dsh-privacy.yml',import.meta.url))
 const flash=fileURLToPath(new URL('./dsh-flash.yml',import.meta.url))
+const pro=fileURLToPath(new URL('./dsh-pro.yml',import.meta.url))
 const busy='Attends la fin de la demande DSH ou interromps-la.'
 const expired='Cette demande DSH n’est plus en attente.'
 const clean=s=>typeof s==='string'?s.replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/g,''):''
@@ -52,11 +53,14 @@ function options(list,key){
 
 // One stdio connection per session. The browser has no generic JSON-RPC tunnel.
 class Harness extends EventEmitter {
-  constructor(cfg,folder,mode){
+  constructor(cfg,folder,mode,model){
     super()
     const home=cfg.dsh||join(cfg.home,'.dsh')
     const args=['--profile','acp','--patch',privacy]
-    if(stockPreview(cfg.bin.dsh,home))args.push('--patch',flash)
+    if(stockPreview(cfg.bin.dsh,home)){
+      args.push('--patch',model==='deepseek-official/deepseek-v4-pro'?pro:flash)
+      this.defaultModel='deepseek-official/deepseek-flash'
+    }
     this.child=spawn(cfg.bin.dsh,args,{
       cwd:folder,env:{...cfg.env,DSH_HOME:home,DSH_PERMISSION_MODE:mode,PWD:folder},stdio:['pipe','pipe','ignore','ipc']
     })
@@ -70,6 +74,7 @@ class Harness extends EventEmitter {
     const fail=()=>this.child.kill('SIGTERM')
     this.child.on('error',()=>{})
     this.child.on('message',packet=>{
+      if(packet?.op==='relais/models'&&!this.id)this.emit('catalog',packet.models)
       if(packet?.op==='relais/permissions-ready'){
         this.canSwitch=true
         this.emit('change')
@@ -97,6 +102,11 @@ class Harness extends EventEmitter {
       this.tools.clear()
       this.emit('exit',{exitCode:code??1,signal})
     })
+  }
+  async initialize(){
+    const init=await this.call('initialize',{protocolVersion:1,clientCapabilities:{},clientInfo:{name:'relais',version:'0.1.0'}})
+    if(init.protocolVersion!==1||init.agentInfo?.name!=='deepseek-harness-acp')throw Error(unavailable)
+    this.images=init.agentCapabilities?.promptCapabilities?.image===true
   }
   send(packet){
     if(this.dead||!this.child.stdin.writable)return false
@@ -163,12 +173,14 @@ class Harness extends EventEmitter {
   }
   async configure(model,effort){
     if(this.since||this.changing||this.closing)throw Error(busy)
-    const changes=[['model','models',model],['reasoning_effort','efforts',effort]].filter(([,key,value])=>this[key].current!==value)
+    const changes=[['model','models',model],['reasoning_effort','efforts',effort]]
     const invalid='Ce réglage n’est pas proposé par DSH.'
-    if(changes.some(([,key,value])=>!this[key].choices.has(value)))throw Error(invalid)
+    if(!model||model===this.models.current&&effort&&!this.efforts.choices.has(effort))throw Error(invalid)
     this.changing=true
     try{
       for(const [configId,key,value] of changes){
+        // Selecting a model can change both the default effort and the list.
+        if(!value||this[key].current===value)continue
         const option=this[key].choices.get(value)
         if(!option)throw Error(invalid)
         const result=await this.call('session/set_config_option',{sessionId:this.id,configId,value:option.wire})
@@ -287,14 +299,34 @@ class Harness extends EventEmitter {
   }
 }
 
-export async function openDsh(cfg,folder,native,mode='workspace-write'){
+export async function listDshModels(cfg){
+  const probe=new Harness(cfg,cfg.home,'read-only')
+  try{
+    await probe.initialize()
+    if(!probe.child.connected)throw Error(unavailable)
+    const reply=once(probe,'catalog',{signal:AbortSignal.timeout(6000)})
+    probe.child.send({op:'relais/models',preferred:probe.defaultModel},()=>{})
+    const [rows]=await reply
+    const choices=new Map()
+    const grouped=new Set(rows.map(m=>m?.provider)).size>1
+    for(const entry of rows){
+      if(!valid(entry?.provider)||!valid(entry.model)||!Array.isArray(entry.efforts))continue
+      const id=entry.provider+'/'+entry.model
+      const label=((grouped?(clean(entry.group)||entry.provider)+' / ':'')+(clean(entry.name)||entry.model)).slice(0,200)
+      const efforts=[...new Set(entry.efforts.filter(valid))]
+      choices.set(id,{id,label,efforts,effort:efforts.includes(entry.effort)?entry.effort:'',preferred:id===probe.defaultModel})
+    }
+    if(!choices.size)throw Error(unavailable)
+    return [...choices.values()]
+  }finally{probe.stop()}
+}
+
+export async function openDsh(cfg,folder,native,mode='workspace-write',model){
   if(native&&!dshID.test(native))throw Error('Identifiant DSH invalide.')
-  const session=new Harness(cfg,folder,mode)
+  const session=new Harness(cfg,folder,mode,native?undefined:model)
   let resuming=false
   try{
-    const init=await session.call('initialize',{protocolVersion:1,clientCapabilities:{},clientInfo:{name:'relais',version:'0.1.0'}})
-    if(init.protocolVersion!==1||init.agentInfo?.name!=='deepseek-harness-acp')throw Error(unavailable)
-    session.images=init.agentCapabilities?.promptCapabilities?.image===true
+    await session.initialize()
     const params={cwd:folder,mcpServers:[]}
     resuming=!!native
     const result=native?await session.call('session/resume',{...params,sessionId:native}):await session.call('session/new',params)

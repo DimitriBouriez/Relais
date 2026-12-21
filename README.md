@@ -20,6 +20,8 @@ Forgot which tool you used for a shop’s search filters? [Search for `filters`]
 
 Leave Relais running and your PC awake. [Private access](docs/setup.md#private-access-with-tailscale) is optional. It requires Tailscale Serve on HTTPS port 443 and a passkey. You can answer prompts without enabling automatic approvals.
 
+The bell lists pending questions. [Enable notifications](docs/setup.md#notifications) on your phone to get an alert even after you close the page.
+
 **DSH** shows permission buttons in chat. With **Codex and the other three tools**, use the on-screen keys to answer in the live terminal.
 
 ### Codex asks where to save the filters
@@ -65,6 +67,7 @@ Relais listens on `127.0.0.1` by default. Only a paired local browser can connec
 | --- | --- |
 | Your computer | Relais reads the agents' existing histories. It keeps pins, title overrides, thread links, operational logs and temporary files locally. Browser preferences and pairing data stay in your browser |
 | Your providers | Your CLI sends prompts and attachments under its own settings. Usage checks may contact providers. Optional summaries of long conversations send the reviewed text to DeepSeek after you confirm |
+| Optional phone notifications | Your browser’s push service delivers an encrypted alert without a thread title or message. It can see the destination and delivery timing |
 | Relais maintainers | We host no sessions and receive no conversation history, credentials, usage reports or telemetry from the app |
 
 **Treat an unlocked browser like an open terminal.** A paired phone can read histories and control ordinary sessions. You can revoke it from the PC without stopping those sessions.
@@ -89,6 +92,7 @@ Your default browser opens and pairs locally. **Keep the server running.** Stopp
 ## On the desktop
 
 - **Chat and terminal.** Copy text or code in chat, paste screenshots and open **Terminal** for the tool’s own controls
+- **[Hand off](docs/setup.md#hand-off).** Continue in another tool with recent messages or the whole conversation if it fits in the draft
 - **Tabs.** Click the close button or middle-click a tab. Keep the terminal running or stop it too. Relais can remember your choice
 - **Usage.** Check available quotas and token counts. The [usage guide](docs/setup.md#usage-and-costs) covers estimates, DeepSeek balances and Baseten costs
 

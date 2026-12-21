@@ -57,6 +57,69 @@ test('Les quatre historiques restent en lecture seule et les rôles internes son
   }
   assert.deepEqual(Object.values(folders).map(f=>fs.statSync(f).mtimeMs),before)
 })
+test('Thread usage reads only counters from the requested history and avoids double counting',async t=>{
+  const {c,ids,folders,cfg}=data(t)
+  const [codex,cc,agy,open]=ids
+  const append=(id,...items)=>fs.appendFileSync(folders[id],items.map(x=>JSON.stringify(x)+'\n').join(''))
+  const last={input_tokens:70,output_tokens:30,cached_input_tokens:45,reasoning_output_tokens:10,total_tokens:100}
+  const total={...last,input_tokens:135,output_tokens:65,total_tokens:200,cache_write_input_tokens:1}
+  const event=all=>({type:'event_msg',payload:{type:'token_count',info:{
+    total_token_usage:all,last_token_usage:last,model_context_window:5000,private:'private'
+  }}})
+  append(codex,event(last),event(total),event(total),{type:'event_msg',payload:{type:'token_count',info:null}})
+  const message={type:'assistant',message:{id:'one',usage:{
+    input_tokens:12,output_tokens:10,cache_creation_input_tokens:3,cache_read_input_tokens:20,
+    output_tokens_details:{thinking_tokens:7},server_tool_use:{web_search_requests:1},private:'private'
+  }}}
+  append(cc,message,message,{...message,isSidechain:true,message:{...message.message,id:'child'}},
+    {type:'assistant',message:{id:'two',usage:{input_tokens:12,output_tokens:4}}})
+  append(agy,{type:'PLANNER_RESPONSE',step_index:1,input_tokens:6,cache_read_tokens:40,output_tokens:5},
+    {type:'CHECKPOINT',step_index:2,input_tokens:1,cache_read_tokens:5,output_tokens:2})
+  c.scan()
+  const db=new DatabaseSync(c.map.get(open).db)
+  try{
+    db.prepare("INSERT INTO session_message VALUES ('m3',?,3,'assistant',?,?)").run(open.slice(9),Date.now(),
+      JSON.stringify({cost:0.03,tokens:{input:7,output:2,cache:{read:6,write:4},reasoning:5},private:'private'}))
+  }finally{db.close()}
+  const w=new Workspace(cfg,()=>{})
+  t.after(()=>w.close())
+  await w.rpc({op:'state'})
+  const read=id=>w.rpc({op:'metrics',id})
+  const first=await read(codex)
+  assert.deepEqual(first,await w.remoteRpc({op:'metrics',id:codex}))
+  assert.equal(first.window,5000)
+  assert.deepEqual(first.all,{input:135,read:45,write:1,output:65,reasoning:10,total:200})
+  assert.equal(first.last.total,100)
+  const second=await read(cc)
+  assert.equal(second.calls,2)
+  assert.deepEqual(second.all,{input:47,output:14,read:20,write:3,reasoning:7,total:61,searches:1})
+  assert.equal(second.last.total,16)
+  assert.equal(second.last.reasoning,undefined)
+  assert.deepEqual((await read(agy)).all,{input:52,output:7,read:45,total:59})
+  assert.deepEqual((await read(open)).all,{input:17,output:7,read:6,write:4,reasoning:5,total:24,cost:0.03})
+  assert.deepEqual(await read(ids[5]),{})
+  assert.deepEqual(await read(folders[codex]),{})
+  assert(!JSON.stringify([first,second]).includes('private'))
+})
+test('A handoff masks credentials in both ranges and marks an oversized recent message',t=>{
+  const {c,ids,folders}=data(t)
+  const id=ids[0],file=folders[id]
+  const text='password=demo_value\n'+'Paragraph. '.repeat(3500)+'\nLast part'
+  fs.appendFileSync(file,JSON.stringify({type:'response_item',payload:{
+    type:'message',role:'user',content:[{type:'input_text',text}]
+  }})+'\n')
+  c.scan()
+  const last=c.messages(id,null,1).messages[0]
+  const transfer=c.fork(id,last.key,false,false,true)
+  assert(transfer.masked&&transfer.recentClipped)
+  assert.equal(transfer.recent.length,1)
+  for(const list of [transfer.messages,transfer.recent]){
+    assert.match(list.at(-1).text,/password=\[\*\*\*\]/)
+    assert.match(list.at(-1).text,/Last part$/)
+  }
+  assert(!JSON.stringify(transfer).includes('demo_value'))
+  assert.match(c.messages(id,null,1).messages[0].text,/demo_value/)
+})
 test('A fork reads through a saved message across pages and rejects stale or unsupported boundaries',async t=>{
   const {c,ids,folders,cfg,directory}=data(t)
   const id=ids[0],file=folders[id],turn=randomUUID()
@@ -69,6 +132,14 @@ test('A fork reads through a saved message across pages and rejects stale or uns
   c.scan()
   const [step,answer,future]=c.messages(id,null,3).messages
   const branch=c.fork(id,answer.key)
+  const transfer=c.fork(id,answer.key,false,false,true)
+  assert.equal(transfer.messages.length,83)
+  assert.equal(transfer.recent.length,10)
+  assert.equal(transfer.recent.at(-1).text,'Final')
+  assert.equal(transfer.recent[0].text,'Message 71')
+  assert(!JSON.stringify(transfer).includes('Step'))
+  assert(!JSON.stringify(transfer).includes('Future'))
+  assert.equal(c.fork(id,step.key,false,false,true),null)
   assert.equal(branch.target.turn,turn)
   assert.equal(branch.messages.length,84)
   assert.equal(branch.messages.at(-1).text,'Final')
@@ -82,6 +153,7 @@ test('A fork reads through a saved message across pages and rejects stale or uns
   const w=new Workspace(cfg,()=>{})
   t.after(()=>w.close())
   await w.rpc({op:'state'})
+  assert.deepEqual(await w.rpc({op:'fork',id,key:answer.key,handoff:true}),transfer)
   await assert.rejects(w.rpc({op:'start',tool:'codex',source:id,folder:directory,fork:{key:step.key,turn}}),/a changé/)
   await assert.rejects(w.rpc({op:'start',tool:'agy',source:id,fork:{key:answer.key,turn}}),/Codex/)
   await assert.rejects(w.rpc({op:'fork',id,key:'m12'}),/a changé/)

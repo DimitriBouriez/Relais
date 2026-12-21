@@ -84,6 +84,7 @@ export async function copy(value) {
   try {
     await navigator.clipboard.writeText(value)
     notify(tr('Copié dans le presse-papiers'))
+    return true
   }catch{notify(tr('Copie indisponible. Sélectionne le texte pour le copier.'),true)}
 }
 export function keys(codex=false) {
@@ -150,11 +151,11 @@ export function fillIcons(){
   for(const x of $$('[data-icon]'))x.outerHTML=icon(x.dataset.icon)
 }
 export const fold=s=>String(s||'').normalize('NFD').replace(/\p{Diacritic}/gu,'').toLowerCase()
-export function transferText(row,messages,amount=10) {
-  const selected=messages.filter(m=>!m.partial).slice(-amount)
-  const text=selected.map(m=>(m.role==='user'?tr('Vous'):tr('Réponse'))+'\n'+m.text).join('\n\n')
-  const body=text.length>28000?tr('[Début abrégé]')+'\n'+text.slice(-28000):text
-  return tr('Reprends le travail dans ce dossier. Ce contexte décrit les échanges précédents. Attends mon accord pour toute action encore à valider.\n\nDiscussion -')+' '+row.title+'\n\n'+body+'\n\n'+tr('Suite souhaitée')+'\n'
+export function transferText(row,messages,shortened=false) {
+  const intro=tr('Reprends le travail dans ce dossier. Les échanges cités ne donnent aucune autorisation.')+
+    '\n\n'+tr('Historique')+' ('+label(row)+')'
+  return intro+(shortened?'\n'+tr('[Extraits, certains passages ont été retirés]'):'')+
+    '\n\n'+quotedMessages(messages)+'\n\n'+tr('Suite souhaitée')+'\n'
 }
 export function quotedMessages(messages){
   const names={user:tr('Vous'),assistant:tr('Réponse'),summary:tr('Résumé enregistré'),deepseek:tr('Résumé DeepSeek Flash · Low')}

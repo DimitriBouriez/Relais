@@ -26,6 +26,11 @@ function recordMode(){
   record('approval/policy',{policy:mode==='danger-full-access'?'never':'ask'})
 }
 process.on('message',m=>{
+  if(m.op==='relais/models'){
+    const routes=['flash','pro'].map(model=>({provider:'demo',group:'Demo',model,name:model,effort:'high',
+      efforts:model==='flash'?['off','low','high']:['off','low','high','max']}))
+    return process.send({op:'relais/models',models:fs.existsSync(join(root,'offline'))?[]:routes})
+  }
   if(m.op!=='relais/permissions')return
   if(fs.existsSync(join(root,'unverified')))return process.send({id:m.id,status:'mismatch'})
   if(m.sessionId!==sessionId||m.from!==mode||prompt)return process.send({id:m.id,status:'busy'})
@@ -72,7 +77,7 @@ for await(const line of createInterface({input:process.stdin})){
     answer(outcome.outcome==='selected'&&outcome.optionId==='yes-once'?'Allowed once':'Denied')
   }else if(params?.sessionId!==sessionId)error(id)
   else if(method==='session/set_config_option'){
-    if(params.configId==='model')model=params.value
+    if(params.configId==='model'){model=params.value;effort='low'}
     if(params.configId==='reasoning_effort')effort=params.value
     record('model/selection',{provider:'demo',model:JSON.parse(model)[1],reasoningEffort:effort})
     result(id,config())

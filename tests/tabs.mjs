@@ -38,6 +38,7 @@ try{
   await close(first)
   await dialog.getByRole('heading',{name:'Fermer aussi le terminal ?'}).waitFor()
   assert.match(await dialog.locator('.contextLine b').innerText(),/Boutique/)
+  assert.equal(await dialog.locator('.explain:visible,.contextLine small,.note').count(),0)
   await page.setViewportSize({width:700,height:215})
   assert(await dialog.locator('.formBody').evaluate(el=>el.scrollHeight<=el.clientHeight&&el.scrollWidth<=el.clientWidth))
   await page.setViewportSize({width:1250,height:800})

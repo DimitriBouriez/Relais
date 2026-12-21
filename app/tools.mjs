@@ -3,7 +3,7 @@ import path from 'node:path'
 import { execFile,spawn } from 'node:child_process'
 import { promisify } from 'node:util'
 import { randomUUID } from 'node:crypto'
-import { openDsh } from './dsh.mjs'
+import { listDshModels,openDsh } from './dsh.mjs'
 
 const exec=promisify(execFile)
 const aliases={codex:'codex',cc:'claude',agy:'agy',opencode:'opencode',dsh:'dsh'}
@@ -141,6 +141,7 @@ export function profiles(cfg) {
 // Les listes dynamiques ne sont demandées qu'à l'ouverture du sélecteur.
 export async function listModels(tool,config,pro=false) {
   const exe=config.bin[pro?'pro':tool]
+  if(tool==='dsh'&&exe&&!pro)return listDshModels(config)
   if(!['agy','opencode'].includes(tool)||!exe||pro&&tool!=='agy')return []
   const {stdout}=await exec(exe,['models'],{cwd:config.home,env:config.env,timeout:10000,maxBuffer:2e6})
   return stdout.split(/\r?\n/).flatMap(line=>{
@@ -154,17 +155,21 @@ export function validate(options,profile,original,config) {
   if(!tools.includes(tool)||!profile?.installed||original&&original.tool!==tool)throw Error('Outil indisponible.')
   if(pro&&(!profile.pro||tool!=='agy')||original&&!!original.pro!==pro)throw Error('Ce profil ne correspond pas au fil.')
   if(typeof full!=='boolean'||typeof pro!=='boolean')throw Error('Profil invalide.')
-  if(tool==='dsh'&&(model||effort))throw Error('Utilise les réglages de la session DSH ouverte.')
+  if(tool==='dsh'&&(model||effort)){
+    if(original)throw Error('Utilise les réglages de la session DSH ouverte.')
+    const choice=profile.models.find(m=>m.id===model)
+    if(!choice||effort&&!choice.efforts.includes(effort))throw Error('Ce réglage n’est pas proposé par DSH.')
+  }
   if(full&&(!config.allowExtended||options.confirmFull!==true))throw Error('Les droits étendus doivent être activés et confirmés.')
   const readOnly=options.readOnly??false
   if(typeof readOnly!=='boolean'||readOnly&&(tool!=='dsh'||full))throw Error('Profil invalide.')
   const dshMode=full?'danger-full-access':readOnly?'read-only':'workspace-write'
   if(tool==='dsh'&&original?.dshMode&&original.dshMode!==dshMode)throw Error('DSH conserve les droits de ce fil. Actualise la liste avant de le reprendre.')
   if(original?.unavailable)throw Error('Historique introuvable pour ce raccourci.')
-  if(typeof model!=='string'||(model&&!safeModel.test(model)))throw Error('Identifiant de modèle invalide.')
+  if(typeof model!=='string'||(tool!=='dsh'&&model&&!safeModel.test(model)))throw Error('Identifiant de modèle invalide.')
   if(tool==='opencode'&&model&&!/^[^/]+\/[^/].*/.test(model))throw Error('Choisis un modèle avec son fournisseur.')
   const supported=profile.models.find(m=>m.id===model)?.efforts||profile.efforts
-  if(typeof effort!=='string'||effort&&(!levels.includes(effort)||!supported.includes(effort)))throw Error('Effort indisponible pour ce modèle.')
+  if(typeof effort!=='string'||effort&&(tool!=='dsh'&&!levels.includes(effort)||!supported.includes(effort)))throw Error('Effort indisponible pour ce modèle.')
   const folder=options.folder||original?.folder||config.home
   if(typeof folder!=='string'||!path.isAbsolute(folder)||/[\x00-\x1f]/.test(folder))throw Error('Dossier invalide.')
   if(!fs.statSync(folder,{throwIfNoEntry:false})?.isDirectory())throw Error('Dossier introuvable. Choisis un dossier existant.')
@@ -259,7 +264,11 @@ export async function prepare(options,row,config) {
   let native=row?.id.split(':')[1]||null
   const {tool,folder,effort,model}=options
   if(tool==='dsh'){
-    const dsh=await openDsh(config,folder,native,options.dshMode)
+    const dsh=await openDsh(config,folder,native,options.dshMode,model)
+    if(!native&&model){
+      try{await dsh.configure(model,effort)}
+      catch(error){dsh.stop();throw error}
+    }
     return {dsh,native:dsh.id}
   }
   if(tool==='cc'&&!native)native=randomUUID()

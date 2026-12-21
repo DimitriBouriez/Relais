@@ -4,7 +4,8 @@ import { openSync, readSync, closeSync, existsSync, statSync, readFileSync, read
 import { join, isAbsolute, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parentPort, workerData } from 'node:worker_threads'
-import { DshHistory,dshMessages,dshFork,dshID } from './dsh-history.mjs'
+import { DshHistory,dshMessages,dshFork,dshID,sessionRecords } from './dsh-history.mjs'
+import { threadMetrics } from './metrics.mjs'
 
 const uuid = '[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}'
 const validID = new RegExp('^(?:' + uuid + '|ses_[a-z0-9_-]{8,90})$', 'i')
@@ -189,22 +190,22 @@ function summaryText(text){
   if(typeof text!=='string')return ''
   return text.replace(/<(system-reminder|analysis|thinking|think)\b[^>]*>[\s\S]*?(?:<\/\1>|$)/gi,'').trim()
 }
-function* fileMessages(item,before,through){
+function* fileRecords(item,before){
   const f=item.file
   const size=f&&info(f)?.size
   if(!size)return
   // Le curseur est un décalage en octets dans le fil reconstitué.
   const start=item.base?.end??0
   const end=Math.min(before??Infinity,start+size)
-  function* records(){
-    if(end>start)for(const row of reverseLines(f,end-start)){
-      row.offset+=start
-      yield row
-    }
-    if(start)yield* reverseLines(item.base.file,Math.min(end,start))
+  if(end>start)for(const row of reverseLines(f,end-start)){
+    row.offset+=start
+    yield row
   }
+  if(start)yield* reverseLines(item.base.file,Math.min(end,start))
+}
+function* fileMessages(item,before,through){
   let completed
-  for(const {offset,data} of records()) {
+  for(const {offset,data} of fileRecords(item,before)) {
     if(through!=null&&offset>through&&item.tool!=='codex')continue
     // Une sortie d'outil volumineuse ne doit pas retarder la lecture du fil.
     if(data.length>64000&&!/"(?:role|AgentMessage|USER_INPUT|PLANNER_RESPONSE|CHECKPOINT|compacted|task_complete)"/.test(data.toString('utf8',0,1600)))continue
@@ -240,7 +241,7 @@ function fromFile(item,before,limit) {
   }
   return {messages:messages.reverse(),before:null}
 }
-function openMessages(item,before,limit,through,review) {
+function openMessages(item,before,limit,through,review,handoff) {
   return dbRead(item.db,db=>{
     let cursor=before??Number.MAX_SAFE_INTEGER
     const position=db.prepare("SELECT seq FROM session_message WHERE session_id=? AND id=?")
@@ -282,7 +283,7 @@ function openMessages(item,before,limit,through,review) {
       }
       if(held)yield held
     }
-    if(through!=null)return forkContext(records(),through,review)
+    if(through!=null)return forkContext(records(),through,review,handoff)
     const messages=[]
     let bytes=0
     for(const m of records()){
@@ -325,8 +326,8 @@ function shorten(messages){
   })
   return messages.slice(0,n).concat(excerpts.reverse())
 }
-// Only mask high-confidence credential patterns in the optional external
-// preview. This is a precaution, not a substitute for reading the text.
+// Mask high-confidence credential patterns in handoffs and summary previews.
+// The user still reviews the draft before sending it.
 function maskCredentials(text){
   return text.replace(/-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----[\s\S]*?(?:-----END (?:[A-Z0-9]+ )*PRIVATE KEY-----|$)/g,'[***]')
     .replace(/\b(?:sk-[a-zA-Z0-9_-]{18,}|gh[pousr]_[a-zA-Z0-9_]{20,}|github_pat_[a-zA-Z0-9_]{20,})\b/g,'[***]')
@@ -357,19 +358,30 @@ function reviewFork(messages,target){
   }
   return {target,recent,older,split,masked}
 }
-function forkContext(records,key,review=false){
+function forkContext(records,key,review=false,handoff=false){
   let target,checkpoint,shortened=false,size=0,messages=[]
+  const recent=[]
+  let masked=false
+  const protect=value=>{
+    if(!handoff)return value
+    const text=maskCredentials(value)
+    if(text!==value)masked=true
+    return text
+  }
   for(const m of records){
     if(!target){
-      if(m.key!==key)return null
+      if(m.key!==key||handoff&&m.partial)return null
       target={at:m.at,length:m.text.length,role:m.role,turn:m.turn}
     }
+    if(handoff&&m.partial)continue
     if(m.role==='summary'){
       const text=summaryText(m.text)
-      if(text)checkpoint??={index:messages.length,text}
+      if(text)checkpoint??={index:messages.length,text:protect(text)}
     }else{
-      messages.push({role:m.role,text:m.text,partial:!!m.partial})
-      size+=cost(m)
+      const text=protect(m.text)
+      messages.push({role:m.role,text,partial:!!m.partial})
+      if(handoff&&!review&&recent.length<10)recent.push({role:m.role,text})
+      size+=text.length+24
     }
     if(checkpoint&&(shortened||size>contextLimit)){
       messages.length=checkpoint.index
@@ -388,10 +400,33 @@ function forkContext(records,key,review=false){
   if(!target)return null
   if(review){
     if(size>8000000)return {tooLarge:true}
-    return size>contextLimit?reviewFork(messages,target):null
+    if(size<=contextLimit)return null
+    const plan=reviewFork(messages,target)
+    plan.masked||=masked
+    return plan
   }
   if(size>contextLimit){messages=shorten(messages);shortened=true}
-  return {target,shortened,messages:messages.reverse().map(({role,text})=>({role,text}))}
+  const result={target,shortened,messages:messages.reverse().map(({role,text})=>({role,text}))}
+  if(handoff){
+    result.masked=masked
+    // Keep the short option independent of any earlier excerpts or checkpoint.
+    if(shortened||result.messages[0]?.role==='summary'||messages.length>recent.length||size>28000){
+      let room=28000
+      result.recent=[]
+      for(const m of recent){
+        if(cost(m)>room){
+          if(!result.recent.length){
+            result.recentClipped=true
+            result.recent.push({...m,text:excerpt(m.text,room-24)})
+          }
+          break
+        }
+        result.recent.unshift(m)
+        room-=cost(m)
+      }
+    }
+  }
+  return result
 }
 
 export class Catalogue {
@@ -553,19 +588,40 @@ export class Catalogue {
     return {rows,errors}
   }
   dshUsage(){return this.dsh.usage()}
-  fork(id,key,turnOnly=false,review=false){
+  metrics(id){
+    const row=this.map.get(id)
+    if(!row||row.unavailable)return {}
+    if(row.tool==='dsh')return threadMetrics(row.tool,sessionRecords(row))
+    if(row.db)return dbRead(row.db,db=>{
+      const query=db.prepare("SELECT json_extract(data,'$.tokens') AS tokens,json_extract(data,'$.cost') AS cost FROM session_message WHERE session_id=? AND type='assistant' AND json_valid(data) ORDER BY seq DESC")
+      function* records(){
+        for(const m of query.iterate(row.native))yield {tokens:json(m.tokens),cost:m.cost}
+      }
+      return threadMetrics(row.tool,records())
+    })||{}
+    function* records(){
+      const marker=row.tool==='codex'?'"token_count"':row.tool==='cc'?'"usage"':'_tokens"'
+      for(const {data} of fileRecords(row)){
+        if(!data.includes(marker))continue
+        const event=json(data.toString('utf8'))
+        if(event)yield event
+      }
+    }
+    return threadMetrics(row.tool,records())
+  }
+  fork(id,key,turnOnly=false,review=false,handoff=false){
     const row=this.map.get(id)
     if(!row||typeof key!=='string'||!key||key.length>160)return null
-    if(row.db)return turnOnly?null:openMessages(row,null,null,key,review)
+    if(row.db)return turnOnly?null:openMessages(row,null,null,key,review,handoff)
     if(!/^m(?:0|[1-9]\d{0,14})$/.test(key))return null
     const through=Number(key.slice(1))
-    if(row.tool==='dsh')return turnOnly?null:forkContext(dshFork(row,through),key,review)
+    if(row.tool==='dsh')return turnOnly?null:forkContext(dshFork(row,through),key,review,handoff)
     const records=fileMessages(row,null,through)
     if(turnOnly){
       const last=records.next().value
       return last?.key===key?last.turn:null
     }
-    return forkContext(records,key,review)
+    return forkContext(records,key,review,handoff)
   }
   messages(id,before=null,limit=60) {
     const row=this.map.get(id)

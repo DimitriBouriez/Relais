@@ -54,6 +54,14 @@ Open the sidebar and tap **Active terminals**. Choose a session marked **Needs i
 
 The computer runs the work and both browsers display the saved messages. Unsent drafts stay in the browser where you typed them. Revoking a device from the PC ends its access without stopping the terminals.
 
+### Notifications
+
+The bell lists sessions that need your input. On the PC, choose **Enable** to get alerts while a Relais tab stays open.
+
+On a paired phone, tap the bell, choose **Enable** and allow notifications in your browser. Open the bell again and tap **Test**. Alerts can arrive even when the page is closed. Keep Relais running on the PC. Delivery depends on your browser and phone settings.
+
+Tap an alert to return to a pending question. You still need Tailscale and the usual sign-in. For a PC-only terminal, "Reply needed on your PC" gives no access to the terminal. Locking Relais keeps alerts on. Choose **Disable** under the bell or revoke the device from the PC to stop them.
+
 ## Working with threads
 
 Use `Alt+N` for a new conversation and `Ctrl+K` to switch. Choose a working folder inside your home directory. Models and reasoning options vary by tool, version and provider. The default comes from the thread or the tool. A live session may open a native selector.
@@ -62,11 +70,23 @@ Click the **×** on a Relais tab or middle-click it. If a terminal is attached, 
 
 Automatic stops require a saved thread and an idle terminal. Relais asks before stopping a terminal it detects as busy or waiting for a reply. This detection is an estimate. Closing a browser window leaves terminals running. Unsaved drafts can be lost when closing, locking or reloading the page. A saved thread can be resumed later if the CLI supports it. Close any other terminal using the same thread before resuming here.
 
-Chat follows the tool's saved messages. A status indicator estimates activity from the terminal screen. Open **Terminal** for the authoritative screen or to answer a prompt. Paste or attach up to four PNG, JPEG or WebP images, up to 16 MiB combined, where supported by the tool. When handing off, Relais prepares up to ten recent messages, limiting their text to 28,000 characters. Review the draft, working folder and destination before sending.
+Chat follows the tool's saved messages. A status indicator estimates activity from the terminal screen. Open **Terminal** for the authoritative screen or to answer a prompt. Paste or attach up to four PNG, JPEG or WebP images, up to 16 MiB combined, where supported by the tool.
+
+### Conversation details
+
+Click the information icon in the thread or open the **…** menu on mobile. Copy the tool’s own conversation ID or refresh the counters. Relais reads the local records for this thread on demand. The columns compare cumulative usage with the latest recorded call. One message can trigger several calls.
+
+Input includes cache reads and writes. The hit rate is the share of input read from cache. Output includes reasoning. The context window is the model’s capacity, independent of cumulative usage. Available counters vary by tool. OpenCode costs are local estimates.
+
+### Hand off
+
+Choose **Hand off** and pick the next tool. Relais builds a draft locally from saved messages through the last visible exchange. By default it includes up to ten recent messages within 28,000 characters. For more context, use **History**. The menu shows what fits in the draft, either the whole conversation, the latest readable summary and later messages or excerpts.
+
+Review the text, remove sensitive details and check the folder. **Prepare handoff** opens a new thread with an unsent draft. Add your request before sending. Attachments and permissions from the original session stay behind. The [optional summary](#summarize-earlier-messages) for long threads needs separate confirmation.
 
 ### Fork from a message
 
-Click **Fork** beside a saved message. Check the quoted starting point, choose the same model or another one and select **Create fork**. Both conversations share the working folder by default. The original terminal and its draft stay open. Relais prepares a request for a second opinion. Edit it before sending. With DSH, choose the model after the new conversation opens.
+Click **Fork** beside a saved message. Check the quoted starting point, choose the same model or another one and select **Create fork**. Both conversations share the working folder by default. The original terminal and its draft stay open. Relais prepares a request for a second opinion. Edit it before sending.
 
 - For a completed Codex answer, **Copy this conversation with Codex** uses [Codex’s native fork](https://developers.openai.com/codex/app-server/#fork-a-thread) through that turn. This also preserves native context that Relais cannot read as text. Use Codex CLI 0.179.0 or later. Clear the checkbox to use a text draft
 - For other messages and tools, the draft includes the visible text through the selected message, including earlier pages. It excludes attachment files. A long draft can use a saved summary from before that point plus subsequent messages. If the context still exceeds the draft budget, Relais selects excerpts locally and marks the omission. Review the text for private details, especially when switching providers
@@ -102,7 +122,7 @@ Install [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) sepa
 
 Choose **DSH** in **New conversation** or open a saved thread in its original folder. Relais starts one local [ACP process](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/acp/acp/README.md) per active thread. DSH may initialize its ACP profile the first time. No separate DSH web server is required.
 
-- Pick a model and reasoning effort after opening the thread. DSH supplies the choices. Relais corrects the legacy Flash identifier at startup for the stock 0.3.0-rc.4 ACP profile
+- Select the model and reasoning effort when starting a thread. Levels depend on the model. If the profile catalog is unavailable, choose them after opening the thread. Resuming keeps the settings saved by DSH
 - **DSH activity** shows the current session's output and tool names. **Interrupt** cancels a turn and leaves the conversation open
 - **Startup permissions** defaults to **Write in the working folder**. Choose **Read only** for a review. When DSH asks for permission, check the action and choose **Deny** or **Allow once**
 - If you have enabled `RELAIS_ALLOW_EXTENDED=1`, **Extended permissions** lets DSH act outside the working folder with your account's privileges. DSH uses its [danger-full-access preset](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/interaction/permission-presets/README.md) and denies actions that still require approval

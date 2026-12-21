@@ -131,7 +131,7 @@ export class DshHistory {
     return {month:key,tokens}
   }
 }
-function sessionRecords(item){
+export function sessionRecords(item){
   const stream=records(item.file),head=stream.next().value
   if(head?.type!=='session'||head.id!==item.native||head.version!==4||head.cwd!==item.folder)return []
   return stream

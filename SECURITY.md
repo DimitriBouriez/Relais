@@ -33,7 +33,7 @@ Permission changes require an idle session. Relais loads a local DSH module for 
 
 The main interface uses local assets. CLI startup, model discovery, usage queries and messages may involve network access. Baseten billing and DeepSeek balance checks are disabled until you configure the respective private executables. Each helper supplies a key to the local server for a fixed provider. Never commit a helper or its output.
 
-DeepSeek summaries are a separate paid option. Enabling the balance alone leaves summaries off. With summaries enabled, any paired browser can review earlier messages and confirm sending the edited text to DeepSeek, even if the original conversation used another provider. Each subsequent request also includes the previous summary. The model receives no tools. The preview masks some common credential patterns. Remove any remaining sensitive content before confirming. Review the generated summary for omissions or untrusted instructions before sending the fork. Stopping cannot recall a request already sent.
+DeepSeek summaries are a separate paid option. Enabling the balance alone leaves summaries off. With summaries enabled, any paired browser can review earlier messages and confirm sending the edited text to DeepSeek, even if the original conversation used another provider. Each subsequent request also includes the previous summary. The model receives no tools. The preview masks some common credential patterns. Remove any remaining sensitive content before confirming. Review the generated summary for omissions or untrusted instructions before sending a fork or handoff. Stopping cannot recall a request already sent.
 
 ## Optional private access
 
@@ -44,6 +44,14 @@ Only a paired local browser can issue an invitation or revoke a device. Each inv
 The remote browser receives a secure HTTP-only cookie and a separate proof. Sessions are bound to the paired node and expire after one hour or on server restart. Locking ends the session. Revoking removes the registration and ends live connections. Neither operation erases data already viewed, downloaded or copied.
 
 Paired devices can read histories, change preferences, consult usage and operate ordinary terminals. Relais disallows remote control of terminals launched with its elevated or automatic approval options. Standard sessions can still execute commands, send data and use local credentials. Native configuration and changes in the terminal can grant significant access. Only pair devices you trust with your account.
+
+### Optional notifications
+
+The bell works without browser permission. Desktop alerts require an open local tab. Push alerts on a paired HTTPS device are off until you opt in. Relais stores the subscription and its signing keys in the private state directory. Treat both as secrets. The browser worker has no fetch handler and caches no conversations.
+
+Relais sends encrypted alerts to supported browser push services from Google, Mozilla and Apple. The service can observe delivery metadata including timing and IP addresses. Alerts omit titles, paths, prompts, tool names and thread IDs. A temporary random marker lets the signed-in browser find a pending question. A PC-only alert carries no marker. Your lock screen may still show the site address and the fact that a reply is needed.
+
+Alerts continue after you close the page, lock Relais or let the session expire. Disabling alerts or revoking the device removes the subscription on the PC. An alert already sent may still arrive. The terminal screen detector can miss prompts or report a false match.
 
 ## If you lose control of a session
 

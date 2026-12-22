@@ -175,7 +175,8 @@ export function addMessage(m,row){
   const actions=btn('copyMessage','copy',tr('Copier le message'))+
     '<button type="button" class="iBtn" data-act="fork" title="'+tr('Créer un fork à partir de ce message')+'" aria-label="'+
     tr('Créer un fork à partir de ce message')+'">'+icon('git-fork',15)+'<span>Fork</span></button>'
-  const by=badge(row.tool,'mini')+'<strong>'+label(row)+'</strong>'
+  const by=badge(row.tool,'mini')+'<strong>'+label(row)+'</strong>'+
+    (row.tool==='cc'&&m.partial?'<small>'+tr('Résumé')+'</small>':'')
   el.innerHTML=(user?'':'<div class="by">'+by+meta+actions+'</div>')+
     '<div class="prose">'+(user?'<div class="verbatim">'+h(m.text)+'</div>':formatted(m.text,m.media))+'</div>'+
     (user?'<div class="by">'+actions+meta+'</div>':'')

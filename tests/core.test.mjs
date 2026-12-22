@@ -318,6 +318,61 @@ test('Codex restitue chaque réponse et question asynchrone livrée une fois, da
   }while(before!==null)
   assert.deepEqual(pages,all)
 })
+test('CC garde les messages livrés en cours de réponse et les résumés publics dans leur ordre',t=>{
+  const {c,ids,folders}=data(t)
+  const id=ids[1],file=folders[id]
+  const at='2026-01-01T10:00:00Z'
+  const prompt='Garde le titre bleu.'
+  const delivered=(value,extra={})=>({type:'attachment',timestamp:at,
+    attachment:{type:'queued_command',origin:{kind:'human'},commandMode:'prompt',humanTurn:true,prompt:value,...extra},
+    rendered:[{content:'Contexte interne'}]})
+  const update={type:'assistant',timestamp:'2026-01-01T10:00:02Z',thinkingDisplay:'updates',staysIfReplyIsCut:true,
+    message:{content:[{type:'thinking',thinking:'\nLa mise en page est prête.\n',signature:'privé'}]}}
+  const rows=[
+    {type:'assistant',message:{content:'Je vérifie la page.'}},
+    {type:'queue-operation',operation:'enqueue',content:prompt},
+    {type:'queue-operation',operation:'remove',reason:'absorbed_mid_turn',content:prompt},
+    update,delivered(prompt),
+    {type:'api-request-blob',message:{content:[{type:'text',text:prompt}]}},
+    {type:'assistant',message:{content:'Le titre reste bleu.'}},
+    delivered([{type:'text',text:'<pasted_content id="b3">Suite</pasted_content id="b3">'},{type:'image'}]),
+    delivered(prompt)
+  ]
+  const source=rows.map(r=>JSON.stringify(r)+'\n').join('')
+  fs.writeFileSync(file,source)
+  c.scan()
+  const {messages}=c.messages(id)
+  assert.deepEqual(messages.map(m=>[m.role,m.text]),[
+    ['assistant','Je vérifie la page.'],['assistant','La mise en page est prête.'],['user',prompt],
+    ['assistant','Le titre reste bleu.'],['user','Suite\n[Image jointe]'],['user',prompt]
+  ])
+  assert(messages[1].partial)
+  assert.equal(messages[2].at,Date.parse(at))
+  const last=c.messages(id,null,4)
+  assert.deepEqual([...c.messages(id,last.before).messages,...last.messages],messages)
+  assert.deepEqual(c.fork(id,messages[2].key).messages,messages.slice(0,3).map(({role,text})=>({role,text})))
+  assert.equal(fs.readFileSync(file,'utf8'),source)
+})
+test('CC exclut les brouillons, les pièces internes et les raisonnements non publiés',t=>{
+  const {c,ids,folders}=data(t)
+  const id=ids[1]
+  const item={type:'queued_command',origin:{kind:'human'},commandMode:'prompt',humanTurn:true,prompt:'privé'}
+  const msg={type:'attachment',attachment:item}
+  const hidden={type:'thinking',thinking:'privé'}
+  const update={type:'assistant',thinkingDisplay:'updates',staysIfReplyIsCut:true,message:{content:[hidden]}}
+  const rows=[
+    {type:'queue-operation',operation:'enqueue',content:'privé'},
+    ...[{type:'instructions'},{origin:{kind:'peer'}},{origin:null},{commandMode:'task-notification'},
+      {humanTurn:false},{isMeta:true},{prompt:'<system-reminder>privé</system-reminder>'}].map(extra=>({...msg,attachment:{...item,...extra}})),
+    ...[msg,update].flatMap(m=>[{...m,isSidechain:true},{...m,isMeta:true},{...m,isCompactSummary:true}]),
+    {...update,thinkingDisplay:'hidden'},{...update,thinkingDisplay:undefined},{...update,staysIfReplyIsCut:false},
+    {...update,message:{content:[hidden,{type:'text',text:'Réponse'}]}},
+    {...update,message:{content:[{type:'redacted_thinking',data:'privé'}]}}
+  ]
+  fs.writeFileSync(folders[id],rows.map(r=>JSON.stringify(r)+'\n').join(''))
+  c.scan()
+  assert.deepEqual(c.messages(id).messages.map(m=>m.text),['Réponse'])
+})
 test('Un fil Codex réparti sur deux journaux respecte la coupure, les comptes et les pages',t=>{
   const {c,ids,folders,directory}=data(t)
   const id=ids[0],native=id.split(':')[1],file=folders[id]
@@ -377,6 +432,15 @@ test('Une grosse capture conserve le texte du message et une seule indication de
   const result=c.messages(id,null,1)
   assert.equal(result.messages[0].text.replace(/\s+/g,' '),'[Image jointe] Lis cette capture.')
   assert.equal(c.messages(id,result.before).messages.length,2)
+})
+test('Une image volumineuse dans une livraison CC conserve le texte du message',t=>{
+  const {c,ids,folders}=data(t)
+  const id=ids[1]
+  const prompt=[{type:'image',source:{data:'A'.repeat(2400000)}},{type:'text',text:'Vérifie cette image.'}]
+  const attachment={type:'queued_command',prompt,commandMode:'prompt',origin:{kind:'human'},humanTurn:true}
+  fs.appendFileSync(folders[id],JSON.stringify({type:'attachment',attachment})+'\n')
+  c.scan()
+  assert.equal(c.messages(id,null,1).messages[0].text,'[Image jointe]\nVérifie cette image.')
 })
 test('Les collages gardent leur texte sans les balises simples ou numérotées',t=>{
   const {c,ids,folders}=data(t)

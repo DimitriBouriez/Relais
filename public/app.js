@@ -608,7 +608,7 @@ function showMessages(keep='end',expanded=expandedSteps(),start=0){
       let end=i+1
       while(currentMessages[end]?.partial)end++
       // Garder visible le dernier point d'étape tant que la réponse n'est pas terminée.
-      if(end===currentMessages.length)end--
+      if(end===currentMessages.length||r.tool==='cc'&&currentMessages[end]?.role==='user')end--
       if(end-i>=2) {
         fragment.append(progressGroup(currentMessages.slice(i,end),r,expanded))
         i=end-1
@@ -628,14 +628,30 @@ function showMessages(keep='end',expanded=expandedSteps(),start=0){
 }
 function drawPosted(){
   drawActivity()
-  const msg=posted.get(activeID)
-  $('#messages .sending')?.remove()
-  if(!msg||!thread())return
-  const el=addMessage(msg,thread())
-  el.classList.add('sending')
-  el.querySelector('.by').innerHTML=icon('check',14)+' '+tr('Transmis au terminal')
+  const pending=posted.get(activeID)
+  document.querySelectorAll('#messages .sending').forEach(el=>el.remove())
+  if(!pending||!thread())return
   $('#messages .intro')?.remove()
-  $('#messages').append(el)
+  for(const msg of pending.items){
+    const el=addMessage(msg,thread())
+    el.classList.add('sending')
+    el.querySelector('.by').innerHTML=icon('check',14)+' '+tr('Transmis au terminal')
+    $('#messages').append(el)
+  }
+}
+function confirmPost(id,messages){
+  const pending=posted.get(id),last=messages.at(-1)?.key
+  if(!pending||pending.after===last)return
+  if(!pending.queued)return posted.delete(id)
+  // CC can publish updates between two deliveries. Match each new user entry only once.
+  const after=messages.findIndex(m=>m.key===pending.after)
+  for(const m of messages.slice(after+1)){
+    if(m.role!=='user')continue
+    const i=pending.items.findIndex(msg=>msg.prompt===m.text||msg.image&&m.text.includes(msg.prompt||'[Image jointe]'))
+    if(i>=0)pending.items.splice(i,1)
+  }
+  pending.after=last
+  if(!pending.items.length)posted.delete(id)
 }
 async function loadMessages(mode='initial') {
   if(!thread()||mode==='sync'&&terminal.isRaw())return
@@ -673,7 +689,7 @@ async function loadMessages(mode='initial') {
       deferredMessages=id
       return
     }
-    if(posted.get(id)?.after!==p.messages.at(-1).key)posted.delete(id)
+    confirmPost(id,p.messages)
     if(pos>0)currentMessages=[...currentMessages.slice(0,pos),...p.messages]
     else {currentMessages=p.messages;before=p.before}
     showMessages(!selected&&atEnd()?'end':'keep',undefined,start)
@@ -681,7 +697,7 @@ async function loadMessages(mode='initial') {
   }
   before=p.before
   currentMessages=p.messages
-  if(posted.get(id)?.after!==p.messages.at(-1)?.key)posted.delete(id)
+  confirmPost(id,p.messages)
   showMessages('return')
 }
 function resizeDraft(){
@@ -730,16 +746,21 @@ const callbacks={
     if($('#draft').value===text)$('#draft').value=''
     if(target.state!=='waiting'&&!text.startsWith('/')){
       const prefix=images.length?images.length===1?tr('[Image jointe]')+'\n':'['+images.length+' '+tr('images jointes]')+'\n':''
-      const msg={key:'sending',text:prefix+text,at:Date.now(),role:'user',after:currentMessages.at(-1)?.key}
-      posted.set(id,msg)
+      const msg={key:'sending',text:prefix+text,at:Date.now(),role:'user',prompt:text.trim(),image:!!images.length}
+      const queued=target.tool==='cc'
+      const pending=queued&&posted.get(id)||{items:[],queued,after:currentMessages.at(-1)?.key}
+      pending.items.push(msg)
+      posted.set(id,pending)
       drawPosted()
-      setTimeout(()=>{
+      setTimeout(function checkDelivery(){
         const key=resolve(id)
-        if(posted.get(key)!==msg)return
-        posted.delete(key)
+        const index=pending.items.indexOf(msg)
+        if(posted.get(key)!==pending||index<0)return
+        if(queued&&live(key)?.work)return setTimeout(checkDelivery,20000)
+        pending.items.splice(index,1)
+        if(!pending.items.length)posted.delete(key)
         if(activeID===key&&proof){
-          $('#messages .sending')?.remove()
-          drawActivity()
+          drawPosted()
           notify(tr('Aucun nouvel échange enregistré. Vérifie le terminal.'))
         }
       },20000)

@@ -124,9 +124,25 @@ function visible(tool,row) {
       partial=p.phase==='commentary'
     }
   } else if(tool==='cc') {
-    if(row.isMeta||row.isSidechain||row.isCompactSummary||!['user','assistant'].includes(row.type)) return
-    role=row.type
-    text=bodyParts(row.message?.content)
+    if(row.isMeta||row.isSidechain||row.isCompactSummary)return
+    if(row.type==='attachment'){
+      // Only a delivered human prompt belongs in the conversation. Queue events can be cancelled.
+      const a=row.attachment
+      if(a?.type!=='queued_command'||a.commandMode!=='prompt'||a.origin?.kind!=='human'||a.humanTurn!==true||a.isMeta)return
+      role='user'
+      text=bodyParts(a.prompt)
+    }else{
+      if(!['user','assistant'].includes(row.type))return
+      role=row.type
+      const content=row.message?.content
+      text=bodyParts(content)
+      // CC marks its visible terminal summaries separately from private thinking.
+      if(role==='assistant'&&row.thinkingDisplay==='updates'&&row.staysIfReplyIsCut===true&&
+        Array.isArray(content)&&content.length===1&&content[0]?.type==='thinking'&&typeof content[0].thinking==='string'){
+        text=content[0].thinking
+        partial=true
+      }
+    }
   } else if(tool==='agy') {
     if(!['USER_INPUT','PLANNER_RESPONSE'].includes(row.type)||typeof row.content!=='string') return
     role=row.type==='USER_INPUT'?'user':'assistant'
@@ -159,7 +175,7 @@ function* reverseLines(file,end) {
       }
       if(tail!==null&&length){
         const head=length>2200000?Buffer.concat([part,tail.at(-1)],1600).toString('utf8'):''
-        if(!head||/"(?:role|type)"\s*:\s*"(?:user|USER_INPUT)"/.test(head)){
+        if(!head||/"(?:role|type)"\s*:\s*"(?:user|USER_INPUT|queued_command)"/.test(head)){
           const data=tail.length?Buffer.concat([part,...tail.reverse()],length):part
           yield {offset:start+delim+1,data}
         }
@@ -208,7 +224,7 @@ function* fileMessages(item,before,through){
   for(const {offset,data} of fileRecords(item,before)) {
     if(through!=null&&offset>through&&item.tool!=='codex')continue
     // Une sortie d'outil volumineuse ne doit pas retarder la lecture du fil.
-    if(data.length>64000&&!/"(?:role|AgentMessage|USER_INPUT|PLANNER_RESPONSE|CHECKPOINT|compacted|task_complete)"/.test(data.toString('utf8',0,1600)))continue
+    if(data.length>64000&&!/"(?:role|queued_command|AgentMessage|USER_INPUT|PLANNER_RESPONSE|CHECKPOINT|compacted|task_complete)"/.test(data.toString('utf8',0,1600)))continue
     const row=json(data.toString('utf8'))
     if(!row)continue
     if(through!=null&&offset>through){

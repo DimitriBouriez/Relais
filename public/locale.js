@@ -350,6 +350,7 @@ const labels={
   "Ton message sera envoyé dans le terminal de ce PC.": "Your message will go to the terminal on this computer.",
   "Le terminal natif peut encore contenir des échanges.": "The terminal may still show messages.",
   "Transmis au terminal": "Sent to terminal",
+  "Résumé": "Summary",
   "[Image jointe]": "[Image attached]",
   "images jointes]": "images attached]",
   "Aucun nouvel échange enregistré. Vérifie le terminal.": "No new messages saved. Check the terminal.",

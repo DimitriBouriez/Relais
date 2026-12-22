@@ -272,7 +272,7 @@ main{min-width:0;min-height:0;display:flex;flex-direction:column}
 .dateMarker:before,.dateMarker:after{content:"";height:1px;background:var(--rule);flex:1}
 .msg{margin:0 0 24px;min-width:0;overflow-wrap:anywhere;letter-spacing:-.008em}
 .msg.assistant+.msg.assistant{margin-top:-6px}
-.msg.partial+.msg.partial .by{height:19px}
+.msg.partial+.msg.partial .by:not(:has(small)){height:19px}
 .progressGroup{margin:3px 0 20px;font-size:14px}
 .progressGroup summary{display:flex;align-items:center;width:fit-content;gap:8px;font-size:12.5px;font-weight:540;list-style:none;padding:7px 10px;border-radius:8px;cursor:pointer;background:var(--soft);color:var(--sub)}
 .progressGroup summary:hover,.progressGroup[open] summary{background:var(--pale);color:var(--accent)}
@@ -281,7 +281,7 @@ main{min-width:0;min-height:0;display:flex;flex-direction:column}
 .progressGroup>div{border-left:2px solid var(--rule);margin:14px 0 20px 17px;padding-left:17px}
 .progressGroup .msg:last-child{margin-bottom:0}
 .by{display:flex;gap:8px;align-items:center;font-size:13px;letter-spacing:-.015em;font-weight:580;margin-bottom:8px}
-.by time{font-size:11.5px;color:var(--muted);font-weight:425;letter-spacing:0}
+.by time,.by small{font-size:11.5px;color:var(--muted);font-weight:425;letter-spacing:0}
 .by .iBtn{height:25px;width:25px;opacity:.65}
 .by .iBtn:hover{opacity:1}
 .by .iBtn svg{height:15px}
@@ -783,6 +783,8 @@ main{min-width:0;min-height:0;display:flex;flex-direction:column}
 }
 @media(max-height:730px){#promptDock{overflow:auto;overscroll-behavior:contain}#promptDock:before{display:none}#chat:has(#interaction:not([hidden])) .toEnd{display:none}}
 @media(max-width:445px){
+  .by:has(small) strong{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .by small{font-size:13px;font-weight:580;color:inherit}
   #dialog:has(.threadInfo){width:calc(100% - 18px);max-width:calc(100% - 18px)}
   #dialog:has(.threadInfo) header{padding:10px 12px;gap:3px}
   #dialog:has(.threadInfo) h2{font-size:15px}

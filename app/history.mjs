@@ -90,8 +90,8 @@ function bodyParts(content) {
 }
 function unwrapPastes(text) {
   if(typeof text!=='string'||!text.includes('</pasted_content'))return text
-  // La fermeture peut répéter le numéro du collage. Garder les paires incohérentes telles quelles.
-  return text.replace(/<pasted_content\b([^>]*)>([\s\S]*?)<\/pasted_content(?:\s+(id="\d+"))?\s*>/g,
+  // La fermeture peut répéter un identifiant non numérique. Conserver les paires incohérentes.
+  return text.replace(/<pasted_content\b([^>]*)>([\s\S]*?)<\/pasted_content(?:\s+(id="[^"\s<>]+"))?\s*>/g,
     (block,attrs,body,id)=>id&&attrs.trim()!==id?block:body)
 }
 function cleanUser(text) {

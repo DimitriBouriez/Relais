@@ -397,6 +397,19 @@ test('Les collages gardent leur texte sans les balises simples ou numérotées',
   ])
   assert.equal(fs.readFileSync(file,'utf8'),source)
 })
+test('Les identifiants de collage avec des lettres doivent correspondre exactement',t=>{
+  const {c,ids,folders}=data(t)
+  const id=ids[1],file=folders[id]
+  const paste='<pasted_content id="a7B2">\nPremière ligne\nSuite\n</pasted_content id="a7B2">'
+  const mismatch='<pasted_content id="a7B2">exemple</pasted_content id="a7b2">'
+  const user=content=>JSON.stringify({type:'user',message:{content}})
+  fs.writeFileSync(file,[user(paste),user('Avant '+paste+' après '+mismatch)].join('\n')+'\n')
+  fs.writeFileSync(path.join(c.cc,'history.jsonl'),JSON.stringify({sessionId:id.slice(3),display:paste})+'\n')
+  assert.equal(c.scan().rows.find(r=>r.id===id).preview,'Première ligne Suite')
+  const {messages}=c.messages(id)
+  assert.deepEqual(messages.map(m=>m.text),['Première ligne\nSuite','Avant \nPremière ligne\nSuite\n après '+mismatch])
+  assert.equal(c.fork(id,messages[0].key).messages[0].text,messages[0].text)
+})
 test('La trame binaire borne le nombre et la taille des images et vérifie leur format',()=>{
   const image=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=','base64')
   const pack=(sizes,bytes)=>Buffer.concat([Buffer.from(JSON.stringify({op:'message',text:'é',sizes})+'\n'),bytes])

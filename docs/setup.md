@@ -80,6 +80,8 @@ Tap an alert to return to a pending question. You still need Tailscale and the u
 
 Use `Alt+N` for a new conversation and `Ctrl+K` to switch. Choose a working folder inside your home directory. Models and reasoning options vary by tool, version and provider. The default comes from the thread or the tool. A live session may open a native selector.
 
+Drag a conversation tab left or right, or focus it and press `Alt+Shift+←` or `Alt+Shift+→`. **History** stays first. This browser remembers the order. The sidebar and **Active terminals** follow it, with terminals that have no tab listed last.
+
 Click the **×** on a Relais tab or middle-click it. If a terminal is attached, select **Close tab only** to keep it in **Active terminals** or **Close both** to stop it too. Escape cancels. Check **Don’t ask me again** before choosing to save that choice in this browser. To reset it, open **Active terminals** and click **Ask me again**.
 
 Automatic stops require a saved thread and an idle terminal. Relais asks before stopping a terminal it detects as busy or waiting for a reply. This detection is an estimate. Closing a browser window leaves terminals running. Unsaved drafts can be lost when closing, locking or reloading the page. A saved thread can be resumed later if the CLI supports it. Close any other terminal using the same thread before resuming here.

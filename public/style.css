@@ -144,12 +144,17 @@ main{min-width:0;min-height:0;display:flex;flex-direction:column}
 .collapsed #side,.reveal,#veil{display:none}
 .collapsed .reveal{display:inline-flex;margin:0 4px 0 10px}
 .top{display:flex;height:var(--top);align-items:center;flex:none;border-bottom:1px solid var(--rule);background:var(--surface);padding-right:21px}
-#tabs{display:flex;min-width:0;align-items:stretch;height:100%;overflow-x:auto;scrollbar-width:none;overscroll-behavior-x:contain;scroll-behavior:smooth}
+#tabs{display:flex;position:relative;min-width:0;align-items:stretch;height:100%;overflow-x:auto;scrollbar-width:none;overscroll-behavior-x:contain;scroll-behavior:smooth;user-select:none}
+#tabs.reordering{scroll-behavior:auto;cursor:grabbing}
+#tabs.reordering .tab{pointer-events:none;transition:transform .14s ease-out}
+#tabs.reordering .moving{z-index:1;transition:none;background:var(--pale);color:var(--accent);box-shadow:inset 0 0 0 1px var(--ring),0 0 14px #0002}
+@media(min-width:681px){.tab:not(.homeTab){touch-action:pan-y pinch-zoom}}
 .tab{display:flex;align-items:center;position:relative;flex-shrink:0;background:var(--surface);color:var(--sub);font-size:13px;max-width:227px;border-right:1px solid var(--rule);padding:0 8px 0 16px;font-weight:520;gap:6px}
 .tab:hover{background:var(--soft);color:var(--text)}
 .tab.selected{color:var(--ink);background:var(--floor);font-weight:600}
 .tab.selected:after{content:"";position:absolute;left:0;right:0;bottom:0;background:var(--accent);height:2px}
 .openTab{flex:1;min-width:0;height:100%;justify-content:flex-start}
+.openTab:focus-visible{outline-offset:-3px}
 .tab .iBtn{width:22px;height:22px}
 .tab .iBtn svg{width:15px}
 .homeTab{padding:0 21px}
@@ -794,8 +799,11 @@ main{min-width:0;min-height:0;display:flex;flex-direction:column}
 }
 @media(max-width:359px){
   #tabCount{display:none}
+  #listHeader .textBtn .i{display:none}
 }
 @media(max-width:389px){
+  #listHeader .sectionHead{gap:6px}
+  #listHeader .textBtn{font-size:12px;padding-inline:2px}
   .openTab>span:not(.badge,.wave,.dot){display:none}
   .tab .iBtn{width:32px;height:34px}
 }

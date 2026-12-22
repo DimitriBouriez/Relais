@@ -299,6 +299,7 @@ const labels={
   "Terminaux ouverts": "Open terminals",
   "Discussions": "Conversations",
   "Plus récentes": "Newest first",
+  "Ordre des onglets": "Tab order",
   "Par titre": "By title",
   "Aucun résultat": "No results",
   "Aucun terminal ouvert": "No open terminals",

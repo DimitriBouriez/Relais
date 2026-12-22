@@ -80,6 +80,8 @@ Touchez une alerte pour retrouver la question si elle est encore en attente. Tai
 
 `Alt+N` crée une discussion. `Ctrl+K` permet d’en retrouver une autre. Le dossier de travail doit être dans votre répertoire personnel. Les modèles et niveaux d’effort varient selon l’outil, sa version et le fournisseur. Les valeurs par défaut viennent du fil ou de l’outil. Pour une session en cours, Relais peut ouvrir le sélecteur du terminal.
 
+Faites glisser un onglet de conversation vers la gauche ou la droite. Au clavier, rejoignez l’onglet avec `Tab` puis appuyez sur `Alt+Maj+←` ou `Alt+Maj+→`. **Historique** reste en tête. Le navigateur mémorise cet ordre. Le volet et **Terminaux actifs** le reprennent, avec les terminaux sans onglet en fin de liste.
+
 Cliquez sur la croix d’un onglet Relais ou appuyez sur la molette. Si un terminal est ouvert, choisissez **Fermer l’onglet seul** pour le garder dans **Terminaux actifs** ou **Fermer les deux** pour l’arrêter aussi. Échap annule. Cochez **Ne plus me demander** avant de choisir pour mémoriser la réponse sur ce navigateur. Pour rétablir la question, ouvrez **Terminaux actifs** et cliquez sur **Me redemander**.
 
 L’arrêt automatique exige un fil enregistré et un terminal au repos. Relais demande confirmation si le terminal semble travailler ou attendre une réponse. Cette détection reste une estimation. Fermer la fenêtre du navigateur laisse les terminaux ouverts. Les brouillons non envoyés peuvent être perdus à la fermeture de la page, au verrouillage ou au rechargement. Un fil enregistré peut être repris si l’outil le permet. Fermez tout autre terminal qui l’utilise avant de le reprendre.

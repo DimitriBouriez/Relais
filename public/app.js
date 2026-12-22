@@ -15,7 +15,7 @@ const alerts=notifications({remote,rpc,store,open:openQuestion})
 let localOnly=[],lockTimer,openingGate=false
 const restricted=id=>remote&&(localOnly.includes(id)||!cfg?.allowExtended&&byId.get(id)?.dshMode==='danger-full-access')
 let cfg,pictures,version,rows=[],byId=new Map(),lives=[],tabs=store.get('tabs',[]),state='all',aliases={}
-let activeID='',pageSize=45,order='date',currentMessages=[],before=null,requested=0,reading=0,loads=0
+let activeID='',pageSize=45,order='date',terminalOrder='tabs',currentMessages=[],before=null,requested=0,reading=0,loads=0
 let selectionScroll=0,remotePending=false,initial=true,pollTimer,offline=false,queryTimer
 let deferredMessages='',deferredHome=false,activityTimer
 const drafts=new Map(),gone=new Map(),scrolls=new Map(),posted=new Map()
@@ -62,6 +62,8 @@ function capture(){
 }
 const mobile=()=>window.matchMedia('(max-width:880px)').matches
 const questionShortcut='Shift+ArrowLeft'
+const tabSteps={ArrowLeft:-1,ArrowRight:1}
+const tabShortcuts=Object.keys(tabSteps).map(key=>'Alt+Shift+'+key).join(' ')
 function updateTheme(dark) {
   document.documentElement.dataset.theme=dark?'dark':'light'
   $('[data-act=theme]').innerHTML=icon(dark?'sun':'moon')
@@ -126,8 +128,14 @@ function connection(isOffline){
 function badgeButton(act,symbol,text,count,cls=''){
   return '<button class="navBtn '+(state===act?'chosen ':'')+cls+'" data-nav="'+act+'">'+symbol+'<span>'+h(text)+'</span><small>'+count+'</small></button>'
 }
+function orderedTerminals(){
+  const positions=new Map(tabs.map((id,i)=>[id,i]))
+  const rank=t=>positions.get(t.id)??positions.get(t.initial)??tabs.length
+  // Keep terminals without tabs in their original order, after the visible tabs.
+  return lives.slice().sort((a,b)=>rank(a)-rank(b))
+}
 function listing(kind) {
-  if(kind==='active')return lives.map(t=>byId.get(t.id)).filter(Boolean)
+  if(kind==='active')return orderedTerminals().map(t=>byId.get(t.id)).filter(Boolean)
   if(kind==='star')return rows.filter(r=>r.star)
   if(kind==='desk')return rows.filter(r=>r.shortcut)
   return rows.filter(visibleRow)
@@ -139,11 +147,12 @@ function stopButton(t){
 function side(){
   const item=k=>badgeButton(k,icon(nav[k][1]),nav[k][0],listing(k).length,k==='active'&&lives.some(t=>t.state==='waiting')?'waitingNav':'')
   $('#lists').innerHTML=Object.keys(nav).filter(k=>k!=='desk'||cfg.desktop).map(item).join('')
-  $('#currentRuns').innerHTML=lives.length?'<h3>'+tr('Terminaux ouverts')+'</h3>'+lives.map(t=>
+  $('#currentRuns').innerHTML=lives.length?'<h3>'+tr('Terminaux ouverts')+'</h3>'+orderedTerminals().map(t=>
     '<div class="runEntry"><a class="navBtn runLink '+(activeID===t.id?'chosen':'')+'" '+destination(t.id)+' title="'+h(byId.get(t.id)?.title||label(t))+'">'+badge(t.tool,'tiny')+'<span>'+h(byId.get(t.id)?.title||label(t))+'</span>'+activityMark(t)+'</a>'+stopButton(t)+'</div>').join(''):''
 }
-function drawTabs(){
+function drawTabs(follow=activeID){
   alerts.update(lives,activeID,byId)
+  if($('#tabs').classList.contains('reordering'))return
   const present=tabs.filter(id=>byId.has(id))
   const choice=tabChoice()
   const count=$('#tabCount')
@@ -155,9 +164,9 @@ function drawTabs(){
       const close=!t?tr('Fermer l’onglet'):choice==='keep'?tr('Fermer l’onglet sans arrêter le terminal'):
         choice==='stop'?tr('Fermer l’onglet et arrêter le terminal'):tr('Fermer l’onglet')
       const draft=id!==activeID&&(drafts.get(id)?.trim()||pictures?.get(id).length)
-      return '<div class="tab '+(id===activeID?'selected':'')+'"><a class="openTab" title="'+h(r.title)+(draft?' '+tr('(brouillon)'):'')+'" '+destination(id)+'>'+badge(r.tool,'tiny')+'<span>'+h(r.title)+'</span>'+(draft?icon('pencil',12):'')+(t?activityMark(t):'')+'</a>'+btn('closeTab','x',close,'data-target="'+h(id)+'"')+'</div>'
+      return '<div class="tab '+(id===activeID?'selected':'')+'"><a class="openTab" draggable="false" aria-keyshortcuts="'+tabShortcuts+'" title="'+h(r.title)+(draft?' '+tr('(brouillon)'):'')+'" '+destination(id)+'>'+badge(r.tool,'tiny')+'<span>'+h(r.title)+'</span>'+(draft?icon('pencil',12):'')+(t?activityMark(t):'')+'</a>'+btn('closeTab','x',close,'data-target="'+h(id)+'"')+'</div>'
     }).join('')
-  if(activeID)$('#tabs .selected')?.scrollIntoView({block:'nearest',inline:'nearest'})
+  if(follow)$('#tabs').querySelectorAll('.openTab')[present.indexOf(follow)]?.parentElement.scrollIntoView({block:'nearest',inline:'nearest'})
 }
 function homeRow(r) {
   const t=live(r.id)
@@ -184,13 +193,15 @@ function drawHome(){
   const source=q&&state==='all'?rows:listing(state)
   const terms=q.split(/\s+/)
   const shown=source.filter(r=>!q||terms.every(t=>r.search.includes(t)))
-  shown.sort(order==='date'?(a,b)=>(live(b.id)?.at||b.at)-(live(a.id)?.at||a.at):(a,b)=>a.title.localeCompare(b.title,locale,{numeric:true}))
+  const sort=state==='active'?terminalOrder:order
+  if(sort!=='tabs')shown.sort(sort==='date'?(a,b)=>(live(b.id)?.at||b.at)-(live(a.id)?.at||a.at):(a,b)=>a.title.localeCompare(b.title,locale,{numeric:true}))
   const header=q?tr('Résultats'):state==='all'?tr('Historique récent'):state==='active'?tr('Terminaux ouverts'):tr('Discussions')
-  $('#listHeader').innerHTML='<div class="sectionHead"><h2>'+header+' <small>'+shown.length.toLocaleString(locale)+'</small></h2><button class="textBtn" data-act="sort">'+icon(order==='date'?'arrow-down-wide-narrow':'arrow-down-a-z',16)+(order==='date'?tr('Plus récentes'):tr('Par titre'))+'</button></div>'
+  const sortButton=sort==='tabs'?icon('panels-top-left',16)+tr('Ordre des onglets'):sort==='date'?icon('arrow-down-wide-narrow',16)+tr('Plus récentes'):icon('arrow-down-a-z',16)+tr('Par titre')
+  $('#listHeader').innerHTML='<div class="sectionHead"><h2>'+header+' <small>'+shown.length.toLocaleString(locale)+'</small></h2><button class="textBtn" data-act="sort">'+sortButton+'</button></div>'
   let html='',group=''
   for(const row of shown.slice(0,pageSize)){
     const d=day(live(row.id)?.at||row.at)
-    if(order==='date'&&group!==d){html+='<h3 class="day">'+d+'</h3>';group=d}
+    if(sort==='date'&&group!==d){html+='<h3 class="day">'+d+'</h3>';group=d}
     html+=homeRow(row)
   }
   if(!html) {
@@ -226,6 +237,103 @@ function remember(){
   tabs=[...new Set(tabs.map(resolve))].filter(id=>byId.has(id))
   store.set('tabs',tabs)
 }
+function moveTab(id,to){
+  const from=tabs.indexOf(id)
+  if(from<0||to<0||to>=tabs.length||to===from)return
+  tabs.splice(from,1)
+  tabs.splice(to,0,id)
+  remember()
+  terminalOrder='tabs'
+  side()
+  if(!activeID&&state==='active')drawHome()
+}
+function bindTabOrder(){
+  const bar=$('#tabs')
+  let drag,frame,suppressClick=false
+  function preview(){
+    const {items,x,grip,from,width}=drag
+    const rect=bar.getBoundingClientRect()
+    const edge=x-rect.left<32?-1:rect.right-x<32?1:0
+    const scroll=bar.scrollLeft
+    if(edge)bar.scrollLeft+=edge*9
+    const left=Math.max(items[0].left,Math.min(items.at(-1).right-width,x-rect.left+bar.scrollLeft-grip))
+    drag.to=from
+    for(const [i,slot] of items.entries()){
+      let shift=0
+      if(i===from)shift=left-slot.left
+      else if(i<from&&left<slot.middle){shift=width;drag.to--}
+      else if(i>from&&left+width>slot.middle){shift=-width;drag.to++}
+      slot.node.style.transform='translateX('+shift+'px)'
+    }
+    if(bar.scrollLeft!==scroll)frame=requestAnimationFrame(preview)
+  }
+  function finish(commit){
+    if(!drag)return
+    const {link,items,from,to,scroll}=drag
+    drag=null
+    cancelAnimationFrame(frame)
+    if(!bar.classList.contains('reordering'))return
+    bar.classList.remove('reordering')
+    if(!proof)return
+    const id=resolve(link.dataset.id)
+    if(commit&&items.length===tabs.length&&tabs[from]===id){
+      moveTab(id,to)
+      drawTabs(id)
+    }else{
+      drawTabs('')
+      bar.scrollTo({left:scroll,behavior:'instant'})
+    }
+  }
+  bar.addEventListener('pointerdown',e=>{
+    if(!e.isPrimary||e.button!==0)return
+    suppressClick=false
+    if(e.ctrlKey||e.altKey||e.shiftKey||e.metaKey)return
+    const item=e.target.closest('.tab:not(.homeTab)')
+    if(!item||e.target.closest('button'))return
+    // Measure once, before the other tabs slide out of the way.
+    const nodes=[...bar.querySelectorAll('.tab:not(.homeTab)')]
+    if(nodes.length<2||!nodes.every(el=>el.offsetWidth))return
+    const items=nodes.map(node=>{
+      const left=node.offsetLeft,width=node.offsetWidth
+      return {node,left,middle:left+width/2,right:left+width}
+    })
+    const link=item.querySelector('.openTab')
+    const grip=e.clientX-item.getBoundingClientRect().left
+    drag={item,link,items,from:nodes.indexOf(item),width:item.offsetWidth,grip,start:e.clientX,scroll:bar.scrollLeft,pointer:e.pointerId}
+    link.setPointerCapture(e.pointerId)
+  })
+  bar.addEventListener('pointermove',e=>{
+    if(drag?.pointer!==e.pointerId)return
+    if(!suppressClick){
+      if(Math.abs(e.clientX-drag.start)<6)return
+      suppressClick=true
+      bar.classList.add('reordering')
+      drag.item.classList.add('moving')
+    }
+    drag.x=e.clientX
+    cancelAnimationFrame(frame)
+    preview()
+  })
+  bar.addEventListener('click',e=>{
+    if(suppressClick&&e.detail){e.preventDefault();e.stopPropagation()}
+  },true)
+  bar.addEventListener('pointerup',e=>{
+    if(drag?.pointer===e.pointerId)finish(e.clientY<=bar.getBoundingClientRect().bottom+24)
+  })
+  for(const name of ['pointercancel','lostpointercapture'])document.addEventListener(name,e=>{
+    if(drag?.pointer===e.pointerId)finish(false)
+  })
+  for(const name of ['blur','resize','hashchange'])window.addEventListener(name,()=>finish(false))
+  document.addEventListener('keydown',e=>{
+    if(drag&&e.key==='Escape'){e.preventDefault();finish(false);return}
+    if(drag||!e.altKey||!e.shiftKey||!e.target.matches('.openTab')||!Object.hasOwn(tabSteps,e.key))return
+    e.preventDefault()
+    const id=e.target.dataset.id
+    moveTab(id,tabs.indexOf(id)+tabSteps[e.key])
+    drawTabs(id)
+    bar.querySelectorAll('.openTab')[tabs.indexOf(id)]?.focus({preventScroll:true})
+  })
+}
 function jump(id) {
   setSide(false);go(resolve(id))
 }
@@ -241,7 +349,7 @@ function removeTab(id){
   tabs=tabs.filter(k=>k!==id)
   remember()
   if(activeID===id)go(tabs[pos-1]||tabs[0]||'historique')
-  else drawTabs()
+  else {side();drawTabs()}
 }
 function terminalHeading(t,compact=false){
   const title=byId.get(t.id)?.title||t.title||tr('Nouvelle conversation')
@@ -900,7 +1008,10 @@ async function handle(act,element){
       try{await sync(true);if(!offline)notify(tr('Historiques actualisés'))}finally{element.classList.remove('spin')}
       break
     case 'more':pageSize+=60;drawHome();break
-    case 'sort':order=order==='date'?'name':'date';drawHome();break
+    case 'sort':
+      if(state==='active')terminalOrder=({tabs:'date',date:'name',name:'tabs'})[terminalOrder]
+      else order=order==='date'?'name':'date'
+      drawHome();break
     case 'clear':$('#query').value='';drawHome();$('#query').focus();break
     case 'earlier':await loadMessages('earlier');break
     case 'media':{
@@ -970,6 +1081,7 @@ async function handle(act,element){
 
 function bind(){
   $('#veil').onclick=()=>setSide(false)
+  bindTabOrder()
   // La molette et la croix utilisent le même choix, y compris sur un onglet en arrière-plan.
   for(const name of ['mousedown','auxclick'])$('#tabs').addEventListener(name,e=>{
     if(e.button!==1)return

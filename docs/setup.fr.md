@@ -62,6 +62,8 @@ Après déverrouillage, l’appareil peut piloter les terminaux déjà ouverts e
 
 ### Images et vidéos
 
+Utilisez **Copier le chemin** à droite du nom du fichier pour copier son chemin complet sans l'ouvrir. Sur téléphone, le presse-papiers reçoit le chemin du fichier sur le PC.
+
 Touchez un média dans un message enregistré. Touchez l’image pour l’agrandir, utilisez les commandes vidéo pour avancer ou passez d’un fichier à l’autre avec les flèches du même message. Le navigateur demande le fichier à votre PC à l’ouverture. La lecture dépend des codecs du navigateur.
 
 Relais reconnaît les chemins absolus, ceux qui commencent par `~/` et les liens locaux `file:///` vers les fichiers PNG, JPEG, GIF, WebP, AVIF, MP4, M4V, MOV et WebM. Par défaut, le fichier doit se trouver dans le dossier de travail du fil, sous votre dossier personnel. Le dossier personnel lui-même est exclu. Si vous définissez `RELAIS_PROJECTS_DIR`, seuls les fichiers de cette arborescence sont accessibles, y compris depuis un fil démarré dans votre dossier personnel. Les chemins cachés et les liens symboliques sont exclus.

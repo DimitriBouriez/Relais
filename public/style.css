@@ -298,9 +298,11 @@ main{min-width:0;min-height:0;display:flex;flex-direction:column}
 .prose p,.prose pre,.prose .tableBox,.prose ol,.prose ul,.prose blockquote{margin:0 0 .95em}
 .prose>:last-child,.prose li>p:last-child{margin-bottom:0}
 .prose a{color:var(--accent);text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--ring);cursor:pointer}
-.prose .mediaLink{max-width:100%;min-height:36px;font:550 14px/1.35 Inter,system-ui,sans-serif;vertical-align:middle;white-space:normal;text-align:left;color:var(--accent);background:var(--pale);border:1px solid color-mix(in srgb,var(--accent) 18%,transparent);border-radius:11px;padding:7px 11px;margin:3px 0}
-.prose .mediaLink:hover{border-color:var(--accent)}
-.mediaLink+.mediaLink{margin-left:5px}
+.mediaActions{display:inline-flex;vertical-align:middle;max-width:100%;margin:3px 0;color:var(--accent);background:var(--pale);border:1px solid color-mix(in srgb,var(--accent) 20%,transparent);border-radius:11px}
+.mediaActions+.mediaActions{margin-left:5px;max-width:calc(100% - 5px)}
+.mediaActions button:hover{background:color-mix(in srgb,var(--accent) 10%,transparent)}
+.mediaActions .iBtn{height:auto;width:36px;border-left:1px solid color-mix(in srgb,var(--accent) 20%,transparent);border-radius:0 10px 10px 0;color:inherit}
+.mediaLink{min-width:0;min-height:34px;font:550 14px/1.35 Inter,system-ui,sans-serif;white-space:normal;text-align:left;border-radius:10px 0 0 10px;padding:7px 11px}
 .mediaLink span{overflow-wrap:anywhere;min-width:0}
 .prose a:hover{color:var(--accentHover)}
 .prose :is(h1,h2,h3,h4,h5,h6){color:var(--ink);font-weight:650;font-size:17px;line-height:1.45;margin:1.15em 0 .55em}
@@ -392,7 +394,8 @@ main{min-width:0;min-height:0;display:flex;flex-direction:column}
   #dialog:has(.mediaFrame){width:100vw;height:100dvh;max-height:100dvh;border:0;border-radius:0}
   .mediaFrame{height:100%;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
   .mediaStage{height:auto;flex:1}
-  .prose .mediaLink{min-height:42px}
+  .mediaLink{min-height:44px}
+  .mediaActions .iBtn{width:44px}
 }
 .send.resumeBtn{font-size:13px;width:auto;font-weight:550;padding:0 13px;border-radius:10px}
 .under{justify-content:space-between;margin:9px 7px 0;min-height:23px;gap:6px}

@@ -1,7 +1,7 @@
 import {tr} from './locale.js'
-import {$,btn,icon,copy} from './ui.js'
+import {$,btn,icon,copyMediaPath} from './ui.js'
 
-export function viewer(items,index){
+export function viewer(items,index,home){
   const dialog=$('#dialog')
   if(dialog.open)return
   const frame=document.createElement('div')
@@ -79,14 +79,7 @@ export function viewer(items,index){
     content.src='/api/media/'+ref
     if(video&&play)content.play().catch(()=>{})
   }
-  control('copyPath').onclick=async()=>{
-    const {raw}=items[index]
-    const ok=await copy(/^file:/i.test(raw)?decodeURIComponent(raw.slice(7)):raw)
-    if(ok){
-      control('copyPath').innerHTML=icon('check')
-      setTimeout(()=>control('copyPath').innerHTML=icon('copy'),1300)
-    }
-  }
+  control('copyPath').onclick=()=>copyMediaPath(control('copyPath'),items[index],home)
   control('previous').onclick=()=>show(index-1)
   control('next').onclick=()=>show(index+1)
   zoom.onclick=()=>magnify()

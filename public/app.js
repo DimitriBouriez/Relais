@@ -1,5 +1,5 @@
 import {tr,locale,localizePage} from './locale.js'
-import {$, h, icon, btn, badge, label, model, agyModel, level, status, activityMark, day, stamp, notify, copy, addMessage, progressGroup, pathLabel, fold, fillIcons} from './ui.js'
+import {$, h, icon, btn, badge, label, model, agyModel, level, status, activityMark, day, stamp, notify, copy, copyMediaPath, addMessage, progressGroup, pathLabel, fold, fillIcons} from './ui.js'
 import {launchDialog, otherName, controlsModal, harnessSettings, accessButton, accessDialog, refreshAccess, ask, pickThread, linkDialog, modal, usageDialog, conversationDialog} from './dialogs.js'
 import * as terminal from './terminal.js'
 import {notifications} from './notifications.js'
@@ -1014,12 +1014,14 @@ async function handle(act,element){
       drawHome();break
     case 'clear':$('#query').value='';drawHome();$('#query').focus();break
     case 'earlier':await loadMessages('earlier');break
+    case 'copyMediaPath':
     case 'media':{
       const m=currentMessages.find(msg=>msg.key===element.closest('.msg')?.dataset.mid)
       const i=Number(element.dataset.index)
       if(!m?.media?.[i])break
+      if(act==='copyMediaPath')return copyMediaPath(element,m.media[i],cfg.home)
       const {viewer}=await import('./media.js')
-      if(proof&&element.isConnected)viewer(m.media,i)
+      if(proof&&element.isConnected)viewer(m.media,i,cfg.home)
       break
     }
     case 'latest':bottom();break

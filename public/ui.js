@@ -87,6 +87,13 @@ export async function copy(value) {
     return true
   }catch{notify(tr('Copie indisponible. Sélectionne le texte pour le copier.'),true)}
 }
+export async function copyMediaPath(button,{raw},home){
+  const path=/^file:/i.test(raw)?decodeURIComponent(raw.slice(7)):raw.startsWith('~/')?home+raw.slice(1):raw
+  if(await copy(path)){
+    button.innerHTML=icon('check')
+    setTimeout(()=>button.innerHTML=icon('copy'),1300)
+  }
+}
 export function keys(codex=false) {
   const all=[...(codex?[['shiftLeft',tr('Maj + ←'),tr('Question précédente ou en attente')],['shiftRight',tr('Maj + →'),tr('Question suivante')]]:[]),
     ['escape',tr('Échap'),tr('Échap')],['tab','Tab',tr('Tabulation')],['shiftTab',tr('Maj + Tab'),tr('Tabulation arrière')],
@@ -130,8 +137,13 @@ function mediaLinks(prose,items){
     b.title=title||item.raw
     const text=title&&!/^(?:file:|~?\/)/i.test(title)&&title!==tr('Image jointe')?title:item.name
     b.innerHTML=icon(video?'circle-play':'image',17)+'<span>'+h(text)+'</span>'
+    const group=document.createElement('span')
+    group.className='mediaActions'
+    group.append(b)
+    group.insertAdjacentHTML('beforeend',btn('copyMediaPath','copy',tr('Copier le chemin'),'data-index="'+i+'"'))
+    group.lastElementChild.setAttribute('aria-description',item.name)
     used.add(i)
-    return b
+    return group
   }
   for(const label of prose.querySelectorAll('span[data-local]')){
     const i=Number(label.dataset.local)

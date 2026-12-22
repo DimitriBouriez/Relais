@@ -62,6 +62,8 @@ Once unlocked, that device can send input to running terminals with extended per
 
 ### Images and videos
 
+Select **Copy path** next to a file name to copy its full path on the PC to your clipboard without opening the image or video.
+
 Tap a media link in a saved message. Tap the image to zoom, use the video controls to seek or use the arrows to move between files in the same message. The browser requests the file from your PC when you open it. Playback depends on your browser’s codecs.
 
 Relais recognizes absolute paths, `~/` paths and local `file:///` links to PNG, JPEG, GIF, WebP, AVIF, MP4, M4V, MOV and WebM files. By default the file must be inside the conversation’s working folder under your home directory. The home directory itself is excluded. If you set `RELAIS_PROJECTS_DIR`, only files under that root are eligible, including links in conversations started from home. Hidden paths and symlinks are excluded.

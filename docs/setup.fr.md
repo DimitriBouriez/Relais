@@ -38,7 +38,7 @@ tailscale serve status
 4. Ouvrez **Accès à distance** dans le volet gauche du PC. Choisissez l’appareil en ligne et cliquez sur **Associer**. Sur celui-ci, scannez le QR code ou ouvrez l’adresse privée et saisissez les huit chiffres affichés sur le PC. Gardez la fenêtre ouverte. L’invitation expire au bout de trois minutes
 5. Créez une clé d’accès puis choisissez **Déverrouiller** et confirmez votre identité. Ajoutez l’adresse privée aux favoris sans le code d’association. Chaque nouvelle session exige une clé et dure une heure au maximum. Après un redémarrage, rouvrez l’adresse privée
 
-N’associez que des appareils auxquels vous confieriez vos historiques et vos terminaux. Les modes étendus et les approbations automatiques de Relais restent sur le PC. Un outil en mode habituel peut agir avec les droits de votre compte. Consultez les [précautions de sécurité](../SECURITY.md#optional-private-access).
+N’associez que des appareils auxquels vous confieriez vos historiques, les médias cités dans les fils et vos terminaux. Un outil en mode habituel peut agir avec les droits de votre compte. Consultez les [précautions de sécurité](../SECURITY.md#optional-private-access).
 
 Pour retirer un appareil, même hors ligne, ouvrez **Accès à distance** sur le PC. Pour désactiver l’accès privé, retirez les appareils, vérifiez que la route Serve appartient toujours à Relais et lancez `tailscale serve --https=443 off`. Enregistrez votre travail puis relancez Relais sans l’option. La route Serve en arrière-plan persiste après redémarrage jusqu’à sa suppression.
 
@@ -54,11 +54,25 @@ Ouvrez le volet latéral puis **Terminaux actifs**. Choisissez un fil marqué **
 
 Le travail s’exécute sur le PC et les deux navigateurs affichent les messages enregistrés. Les brouillons restent dans le navigateur où vous les avez saisis. Vous pouvez retirer l’accès à un appareil depuis le PC sans arrêter les terminaux.
 
+### Droits par appareil
+
+Chaque nouvel appareil commence en droits habituels. Si vous avez activé `RELAIS_ALLOW_EXTENDED=1` sur le PC, ouvrez **Accès à distance** sur ce dernier. À côté de l’appareil, choisissez **Droits habituels** puis **Autoriser les droits étendus**. Enregistrez les brouillons avant de modifier ce réglage. Le changement déconnecte l’appareil et efface les brouillons non envoyés.
+
+Après déverrouillage, l’appareil peut piloter les terminaux déjà ouverts en droits étendus sans confirmation à chaque message. Ces terminaux peuvent agir hors du projet sans demander. Pour ouvrir ou reprendre un terminal dans ce mode ou y basculer en cours de conversation, confirmez avec votre clé d’accès. Pour retirer cette autorisation, cliquez sur **Droits étendus** à côté de l’appareil sur le PC puis revenez aux droits habituels. Les terminaux restent ouverts.
+
+### Images et vidéos
+
+Touchez un média dans un message enregistré. Touchez l’image pour l’agrandir, utilisez les commandes vidéo pour avancer ou passez d’un fichier à l’autre avec les flèches du même message. Le navigateur demande le fichier à votre PC à l’ouverture. La lecture dépend des codecs du navigateur.
+
+Relais reconnaît les chemins absolus, ceux qui commencent par `~/` et les liens locaux `file:///` vers les fichiers PNG, JPEG, GIF, WebP, AVIF, MP4, M4V, MOV et WebM. Par défaut, le fichier doit se trouver dans le dossier de travail du fil, sous votre dossier personnel. Le dossier personnel lui-même est exclu. Si vous définissez `RELAIS_PROJECTS_DIR`, seuls les fichiers de cette arborescence sont accessibles, y compris depuis un fil démarré dans votre dossier personnel. Les chemins cachés et les liens symboliques sont exclus.
+
 ### Notifications
 
 La cloche liste les sessions qui attendent votre réponse. Sur le PC, **Activer** permet de recevoir des alertes tant que Relais reste ouvert dans un onglet.
 
 Sur le téléphone associé, ouvrez la cloche, touchez **Activer** et autorisez les notifications du navigateur. Rouvrez la cloche et touchez **Tester**. Les alertes peuvent arriver même si la page est fermée. Laissez Relais tourner sur le PC. La livraison dépend du navigateur et des réglages du téléphone.
+
+Si le service du navigateur invalide l’abonnement, la cloche se désactive. Sur cet appareil, choisissez **Activer** pour renouveler l’abonnement.
 
 Touchez une alerte pour retrouver la question si elle est encore en attente. Tailscale et le déverrouillage habituel restent nécessaires. Pour une session réservée au PC, "Réponse attendue sur le PC" ne donne aucun accès au terminal. Verrouiller Relais laisse les alertes actives. Pour les arrêter, choisissez **Désactiver** dans la cloche ou révoquez l’appareil depuis le PC.
 
@@ -158,7 +172,7 @@ Définissez ces variables dans votre environnement ou un service utilisateur pri
 | `RELAIS_TAILSCALE` | La valeur `1` active le socket privé pour Serve. Les appareils associés sont enregistrés dans `devices.json` dans le dossier privé des préférences |
 | `RELAIS_STATE_DIR` | Dossier privé des préférences et journaux, propriétaire du compte courant et mode `0700` |
 | `RELAIS_RUNTIME_DIR` | Dossier privé du socket et des fichiers temporaires, également en mode `0700` |
-| `RELAIS_PROJECTS_DIR` | Proposer les dossiers jusqu’à deux niveaux sous une racine de projets |
+| `RELAIS_PROJECTS_DIR` | Proposer les dossiers jusqu’à deux niveaux sous une racine de projets et limiter les aperçus à cette arborescence |
 | `RELAIS_DESKTOP_DIR` | Lire les raccourcis reconnus d’un dossier de bureau. L’indexeur ne lance jamais leurs commandes |
 | `RELAIS_AGY_LABEL` | Libellé du profil Antigravity principal |
 | `RELAIS_AGY_SECOND_HOME` et `RELAIS_AGY_SECOND_BIN` | Répertoire personnel distinct et exécutable de confiance du second profil Antigravity. Les deux sont nécessaires |

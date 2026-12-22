@@ -23,7 +23,9 @@ const proxy=https.createServer({key:fs.readFileSync(key),cert:fs.readFileSync(ce
 const clients=new Set()
 proxy.on('connection',s=>{clients.add(s);s.on('close',()=>clients.delete(s))})
 function forward(req){
-  const headers={...req.headers,...f.headers,origin:req.headers.origin||'null'}
+  const headers={...req.headers,...f.headers}
+  if(req.headers.origin)headers.origin=req.headers.origin
+  else delete headers.origin
   return http.request({socketPath:f.socket,path:req.url,method:req.method,headers,agent:false})
 }
 proxy.on('request',(req,res)=>{
@@ -69,12 +71,36 @@ const act=()=>phone.locator('.unlockBody [type=submit]').click()
 const visible=async(page,selector)=>page.locator(selector).first().waitFor()
 const isPrivate=async()=>assert.equal(await phone.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false)
 const sent=[]
-f.cfg.sendPush=async(_sub,data)=>{sent.push(JSON.parse(data));return {statusCode:201}}
+let expired=false
+f.cfg.sendPush=async(_sub,data)=>{
+  if(expired)throw Object.assign(Error('Retired subscription'),{statusCode:410})
+  sent.push(JSON.parse(data))
+  return {statusCode:201}
+}
 async function nextNotification(){
   for(let i=0;i<60&&!sent.length;i++)await delay(60)
   assert(sent.length,'Expected an alert')
   return sent.shift()
 }
+// A disposable poster and a short silent video. No host files or external URLs.
+const poster=join(f.directory,'poster 1.png')
+fs.writeFileSync(poster,await desktop.screenshot())
+const clip=await desktop.evaluate(async()=>{
+  const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d')
+  const stream=canvas.captureStream(12),recorder=new MediaRecorder(stream,{mimeType:'video/webm'})
+  const blob=new Promise(resolve=>recorder.ondataavailable=e=>resolve(e.data))
+  recorder.start()
+  for(let i=0;i<5;i++){
+    ctx.fillRect(i*30,0,20,20)
+    await new Promise(resolve=>setTimeout(resolve,110))
+  }
+  recorder.stop()
+  return [...new Uint8Array(await (await blob).arrayBuffer())]
+})
+fs.writeFileSync(join(f.directory,'tour.webm'),Buffer.from(clip))
+const mediaText='[Affiche](file://'+encodeURI(poster)+') et ~/Projects/atlas/tour.webm\n\n[Visuel absent](file://'+f.directory+'/missing.png)'
+fs.appendFileSync(f.folders[f.ids[0]],JSON.stringify({type:'response_item',payload:{
+  type:'message',role:'assistant',content:[{type:'output_text',text:mediaText}]}})+'\n')
 let app=await serve(f.cfg)
 async function openPC(){
   await desktop.goto(app.origin+'/#ouvrir='+await ticket(app))
@@ -116,7 +142,7 @@ try{
   await phone.evaluate(sub=>{
     Object.defineProperty(Notification,'permission',{get:()=>window.consent||'default'})
     Notification.requestPermission=async()=>window.consent='granted'
-    PushManager.prototype.getSubscription=async()=>null
+    PushManager.prototype.getSubscription=async()=>({unsubscribe:async()=>window.retired=true})
     PushManager.prototype.subscribe=async options=>{
       if(options.applicationServerKey?.length!==65||!options.userVisibleOnly)throw Error('Missing push options')
       return sub
@@ -130,6 +156,7 @@ try{
   await phone.locator('.bell.enabled,.formError:not([hidden])').first().waitFor()
   assert.equal(await phone.locator('.formError').textContent(),'')
   assert.equal(await phone.evaluate(()=>Notification.permission),'granted')
+  assert.equal(await phone.evaluate(()=>window.retired),true)
   assert.equal(phone.context().serviceWorkers().length,1)
   await phone.locator('.bell').click()
   await phone.locator('#dialog footer .lightBtn').click()
@@ -137,7 +164,25 @@ try{
   await phone.locator('#dialog header button').click()
   await visible(desktop,'[data-remove]')
   await desktop.locator('[data-act=cancel]').first().click()
+  const downloads=[]
+  phone.on('request',req=>{if(req.url().startsWith(origin+'/api/media/'))downloads.push(req.url())})
   await phone.locator('a.record').first().click()
+  await visible(phone,'.mediaLink')
+  assert.equal(downloads.length,0)
+  await phone.getByRole('button',{name:'Affiche',exact:true}).click()
+  await visible(phone,'.mediaStage img')
+  assert.equal(await phone.locator('.mediaStage img').evaluate(img=>img.naturalWidth),1280)
+  assert(!downloads[0].includes('poster'))
+  await phone.locator('[data-act=zoom]').click()
+  assert(await phone.locator('.mediaStage').evaluate(el=>el.scrollWidth>el.clientWidth))
+  await phone.locator('[data-act=next]').click()
+  await visible(phone,'.mediaStage video')
+  assert(await phone.locator('.mediaStage video').evaluate(el=>el.controls&&el.playsInline&&el.videoWidth>0))
+  await isPrivate()
+  await phone.locator('[data-act=next]').click()
+  await phone.locator('.mediaStage p').filter({hasText:'indisponible'}).waitFor()
+  await phone.keyboard.press('Escape')
+  await phone.locator('.mediaFrame').waitFor({state:'detached'})
   await phone.locator('[data-act=send]').click()
   assert.equal(await phone.locator('[name=rights] option[value=full]').count(),0)
   await phone.locator('#dialog [type=submit]').click()
@@ -175,17 +220,96 @@ try{
   await openPC()
   await visible(desktop,'[data-remove]')
   const t=await app.workspace.rpc({op:'start',tool:'codex',id:f.ids[0],full:true,confirmFull:true})
-  await phone.waitForFunction(()=>document.querySelector('#actionHint').textContent.includes('réservés au PC'))
+  await phone.waitForFunction(()=>document.querySelector('#actionHint').textContent.includes('Lecture seule sur cet appareil'))
   assert(await phone.locator('#compose').isHidden())
   assert.equal(await check({op:'stop',key:t.key,confirm:true}),400)
   assert.deepEqual(await nextNotification(),{pc:true})
   assert(await phone.locator('#questionCount').isHidden())
+  const elevated={op:'start',tool:'codex',id:f.ids[0],full:true,confirmFull:true}
+  assert.equal(await check({op:'confirmExtended',action:'begin',request:elevated}),400)
+  const changeDevice=async()=>{
+    await desktop.locator('[data-extended]').click()
+    await desktop.locator('[data-confirm]').click()
+    await visible(phone,'.unlockBody [type=submit]')
+    await act()
+    await visible(phone,'#threadBar .threadTitle')
+    assert.equal(phone.url(),thread)
+  }
+  await changeDevice()
+  await visible(phone,'#compose .hotkey')
+  assert.equal(await check({op:'devices',action:'extended',enabled:true,confirm:true}),400)
+  assert.equal(await check({...elevated,approved:true,extended:true}),400)
+  assert.equal(await check({op:'confirmExtended',action:'begin',request:{op:'stop',confirmFull:true}}),400)
+  await phone.locator('#compose .hotkey').click()
+  await phone.waitForFunction(()=>document.querySelector('#plainScreen').textContent.includes('Question 1 sur 2'))
+  const current=app.workspace.term(f.ids[0])
+  assert.equal(current.key,t.key)
+  await display(current,'Prêt')
+  await display(current,'Waiting for input')
+  assert.deepEqual(await nextNotification(),{question:current.question})
+  await display(current,'Prêt')
+  const idle=join(f.cfg.home,'idle')
+  fs.writeFileSync(idle,'')
+  const approvals=[]
+  phone.on('response',res=>{
+    if(!res.ok()||!res.url().endsWith('/api/rpc'))return
+    const data=res.request().postDataJSON()
+    if(data.op==='confirmExtended'&&data.action==='finish')approvals.push(data)
+  })
+  const changeMode=async mode=>{
+    await phone.setViewportSize({width:360,height:587})
+    await phone.locator('.accessPick').click()
+    const option=phone.locator('input[name=access][value='+mode+']')
+    await option.check()
+    await option.evaluate(input=>{
+      const box=input.closest('label').getBoundingClientRect(),body=input.closest('.formBody').getBoundingClientRect()
+      if(box.top<body.top-1||box.bottom>body.bottom+1)throw Error('Permission details clipped')
+    })
+    await phone.locator('#dialog [type=submit]').click()
+    await phone.locator('#dialog').waitFor({state:'hidden'})
+    assert.equal(app.workspace.term(f.ids[0]).info().access,mode)
+  }
+  await changeMode('normal')
+  assert.equal(approvals.length,0)
+  const standard=app.workspace.term(f.ids[0])
+  assert.equal(await check({op:'permissions',key:standard.key,from:'normal',mode:'full',confirmFull:true,confirmRestart:true}),400)
+  await changeMode('full')
+  await phone.setViewportSize({width:360,height:770})
+  assert.equal(approvals.length,1)
+  assert.equal(await check(approvals[0]),400)
+  assert.equal(await check({op:'stop',key:app.workspace.term(f.ids[0]).key,confirm:true}),200)
+  await phone.locator('#compose .resumeBtn').click()
+  await phone.locator('select[name=rights]').selectOption('full')
+  assert.match(await phone.locator('#rightText').innerText(),/clé d’accès/)
+  await phone.evaluate(()=>{
+    const real=navigator.credentials.get.bind(navigator.credentials)
+    navigator.credentials.get=async()=>{
+      navigator.credentials.get=real
+      throw new DOMException('Canceled','NotAllowedError')
+    }
+  })
+  await phone.locator('#dialog [type=submit]').click()
+  await visible(phone,'.formError:not([hidden])')
+  assert.equal(app.workspace.terms.size,0)
+  await phone.locator('#dialog [type=submit]').click()
+  await phone.locator('#dialog').waitFor({state:'hidden'})
+  assert.equal(approvals.length,2)
+  assert(app.workspace.term(f.ids[0]).options.full)
+  await changeDevice()
+  await phone.waitForFunction(()=>document.querySelector('#actionHint').textContent.includes('Lecture seule sur cet appareil'))
+  assert(await phone.locator('#compose').isHidden())
+  assert.equal(await check(approvals[1]),400)
+  fs.unlinkSync(idle)
   await app.workspace.rpc({op:'start',tool:'codex',id:f.ids[5]})
   await phone.goto(origin+'/#'+f.ids[5])
   await phone.waitForFunction(()=>document.querySelector('#plainScreen').textContent.includes('Terminal de test'))
   const normal=app.workspace.term(f.ids[5])
   assert.deepEqual(await nextNotification(),{question:normal.question})
   await display(normal,'Prêt')
+  expired=true
+  assert.equal(await check({op:'push',action:'test',confirm:true}),400)
+  await phone.locator('.bell.enabled').waitFor({state:'hidden'})
+  expired=false
   await desktop.locator('[data-remove]').click()
   await desktop.locator('[data-confirm]').click()
   await visible(phone,'#gate')
@@ -199,7 +323,7 @@ try{
   await delay(1600)
   assert.deepEqual(sent,[])
   assert.deepEqual(errors,[])
-  console.log('Private HTTPS, passkeys, WSS, push opt-in, locked notification links, restart and revocation verified.')
+  console.log('Private HTTPS, media, passkeys, permissions, WSS, push, restart and revocation verified.')
 }finally{
   await browser.close()
   for(const s of clients)s.destroy()

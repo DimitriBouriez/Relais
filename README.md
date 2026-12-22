@@ -22,6 +22,8 @@ Leave Relais running and your PC awake. [Private access](docs/setup.md#private-a
 
 The bell lists pending questions. [Enable notifications](docs/setup.md#notifications) on your phone to get an alert even after you close the page.
 
+When a reply links to an image or video in your project, tap its name to [preview it in the conversation](docs/setup.md#images-and-videos). You can zoom in on a screenshot or skip to the last few seconds of a video from your phone or laptop.
+
 **DSH** shows permission buttons in chat. With **Codex and the other three tools**, use the on-screen keys to answer in the live terminal.
 
 ### Codex asks where to save the filters
@@ -72,7 +74,7 @@ Relais listens on `127.0.0.1` by default. Only a paired local browser can connec
 
 **Treat an unlocked browser like an open terminal.** A paired phone can read histories and control ordinary sessions. You can revoke it from the PC without stopping those sessions.
 
-Relais keeps its automatic approval and extended permission modes off by default. If you enable them on the PC, paired devices cannot control terminals launched in those modes. Each tool’s own settings can already allow commands and file changes.
+Extended permissions are off by default. You can [allow a specific device](docs/setup.md#device-permissions) to control terminals already in this mode. Starting one or switching to this mode from that device requires a fresh passkey confirmation. Each tool’s own settings can already allow commands and file changes.
 
 Relais has not had an independent security audit. Read the [security model](SECURITY.md) before pairing a device.
 

@@ -166,6 +166,11 @@ test('Push is opt-in per paired device, sends no transcript and expires independ
   term.question=randomUUID()
   await pending
   assert.equal(deliveries.length,2)
+  await push.manage(laptop,{...enable,subscription:{...sub,endpoint:'https://fcm.googleapis.com/fcm/send/'+randomUUID()}})
+  devices.save(devices.records.map(r=>({...r,extended:r.id==='phone'})))
+  await push.notify(term,{remoteAllowed:(t,extended)=>t===term&&extended})
+  assert.deepEqual(deliveries.slice(2).map(d=>d.data),[{question:term.question},{pc:true}])
+  await push.manage(laptop,{action:'disable',confirm:true})
   push.send=async()=>{throw Object.assign(Error(sub.endpoint),{statusCode:410})}
   await assert.rejects(push.manage(phone,{action:'test',confirm:true}),/Envoi impossible/)
   assert(!devices.enrolled(phone).push)
@@ -234,7 +239,40 @@ test('Expired invitations and invalid private files fail closed',async t=>{
   assert.throws(()=>new Devices(a.cfg,()=>{}))
 })
 
-test('Remote clients cannot create, control or switch to elevated terminals',async t=>{
+test('Extended access is local, opt-in and specific to the enrolled device',async t=>{
+  const f=privateFixture()
+  t.after(f.remove)
+  const site=network(f.status,f.route,f.socket).site,closed=[]
+  const phone={site,id:'phone',added:100,user:'test',credential:'token',publicKey:'demo',counter:0}
+  const laptop={...phone,id:'laptop'}
+  const devices=new Devices(f.cfg,id=>closed.push(id))
+  devices.save([phone,laptop])
+  const grant={action:'extended',id:phone.id,added:phone.added,enabled:true,confirm:true}
+  const disabled=new Devices({...f.cfg,allowExtended:false},()=>{})
+  await assert.rejects(disabled.manage(grant))
+  for(const change of [{added:1000},{confirm:false},{enabled:1},{id:'missing'}])
+    await assert.rejects(devices.manage({...grant,...change}))
+  assert(!devices.extended(phone))
+  await devices.manage(grant)
+  assert.deepEqual(closed,['phone'])
+  assert(new Devices(f.cfg,()=>{}).extended(phone))
+  assert(!new Devices({...f.cfg,allowExtended:false},()=>{}).extended(phone))
+  assert(!devices.extended(laptop))
+  assert(!devices.extended({...phone,site:'different'}))
+  assert((await devices.manage({action:'list'})).records[0].extended)
+  const owner={}
+  await devices.begin({...phone,host:f.host},{action:'login'},{owner,request:{}})
+  assert(devices.pending.has('phone'))
+  devices.cancel(owner)
+  assert(!devices.pending.has('phone'))
+  f.status.Self.Online=false
+  await devices.manage({...grant,enabled:false})
+  assert.deepEqual(closed,['phone','phone'])
+  assert(!devices.extended(phone))
+  await assert.rejects(devices.manage(grant))
+})
+
+test('Ordinary remote clients cannot create, control or switch to elevated terminals',async t=>{
   const {workspace:w,ids}=await setup(t)
   const remote=b=>w.remoteRpc(b)
   const config=await remote({op:'config'})
@@ -257,6 +295,16 @@ test('Remote clients cannot create, control or switch to elevated terminals',asy
   for(const mode of ['edits','auto','full'])await assert.rejects(remote({op:'permissions',key:standard.key,mode,confirmFull:true}),/réservée/)
   assert.equal((await remote({op:'state'})).live.length,1)
   assert.equal((await w.rpc({op:'state'})).live.length,2)
+  const extra={extended:true},allowed=b=>w.remoteRpc(b,extra)
+  assert.equal((await allowed({op:'state'})).live.length,2)
+  assert((await allowed({op:'config'})).profiles.codex.access.includes('full'))
+  assert(!(await allowed({op:'refresh'})).profiles.codex.access.includes('auto'))
+  await assert.rejects(remote({...start,extended:true,approved:true}))
+  await assert.rejects(allowed({...start,full:true,confirmFull:true,approved:true}))
+  for(const mode of ['edits','auto','full'])await assert.rejects(allowed({
+    op:'permissions',key:standard.key,from:'normal',mode,confirmFull:true,confirmRestart:true,approved:true
+  }),/réservée/)
+  assert.equal((await allowed(start)).key,local.key)
 })
 
 test('DSH detaches remote viewers before switching the same process to extended permissions',async t=>{
@@ -269,13 +317,17 @@ test('DSH detaches remote viewers before switching the same process to extended 
     term.clients.delete(client)
   }}
   term.clients.add(client)
+  const privileged={remote:true,extended:true,close(){assert.fail('wrong viewer detached')},readyState:0}
+  term.clients.add(privileged)
   const change={op:'permissions',key,from:'normal',mode:'full',confirmFull:true}
   await assert.rejects(w.remoteRpc(change),/réservée/)
   assert(!closed)
-  await w.rpc(change)
+  await w.remoteRpc(change,{extended:true,approved:true})
   assert.deepEqual(closed,{code:4003,mode:'workspace-write',allowed:false})
   assert.deepEqual((await w.remoteRpc({op:'state'})).localOnly,[id])
+  assert.equal((await w.remoteRpc({op:'state'},{extended:true})).live[0].access,'full')
   await assert.rejects(w.remoteRpc({op:'stop',key,confirm:true}),/réservée/)
-  await w.rpc({...change,from:'full',mode:'normal',confirmFull:false})
+  await w.remoteRpc({...change,from:'full',mode:'normal',confirmFull:false},{extended:true})
+  term.clients.delete(privileged)
   assert.equal((await w.remoteRpc({op:'state'})).live[0].key,key)
 })

@@ -51,7 +51,7 @@ export function manage(api){
   const connectBack=()=>{body.querySelector('[data-back]').onclick=()=>act(()=>list())}
   async function list(refresh=false){
     cancel()
-    const {peers,records,origin,error:status}=await call('list',{refresh})
+    const {peers,records,origin,error:status,allowExtended}=await call('list',{refresh})
     if(!open())return
     const issue=({offline:tr('Tailscale est indisponible. Vérifie la connexion du PC.'),
       route:tr('Configure Tailscale Serve sur le PC en suivant le guide d’installation.'),
@@ -59,7 +59,10 @@ export function manage(api){
     const paired=records.map((p,i)=>{
       const detail=(!p.known&&!status)?tr('Appareil absent du réseau'):p.last?
         tr('Dernière connexion')+' '+date.format(p.last):tr('Clé créée')
-      return '<div class="deviceRow">'+heading(p,detail)+'<button class="textBtn removeDevice" data-remove="'+i+'">'+tr('Retirer')+'</button></div>'
+      const rights=p.extended||allowExtended&&p.known?
+        '<button class="textBtn deviceRights'+(p.extended?' granted':'')+'" data-extended="'+i+'">'+icon(p.extended?'shield-alert':'shield',15)+
+        (p.extended?tr('Droits étendus'):tr('Droits habituels'))+icon('chevron-right',14)+'</button>':''
+      return '<div class="deviceRow">'+heading(p,detail)+rights+'<button class="textBtn removeDevice" data-remove="'+i+'">'+tr('Retirer')+'</button></div>'
     }).join('')
     const add=peers.sort((a,b)=>Number(b.online)-Number(a.online)).map((p,i)=>
       '<div class="deviceRow">'+heading(p,({android:'Android',ios:'iOS',windows:'Windows',linux:'Linux',macOS:'macOS'})[p.os]||p.os)+
@@ -68,7 +71,7 @@ export function manage(api){
       (paired?'<section><h3>'+tr('Appareils autorisés')+'</h3>'+paired+'</section>':'')+
       '<section><h3>'+tr('Ajouter un appareil')+btn('reloadDevices','refresh-cw',tr('Actualiser'))+'</h3>'+
       (add||'<p class="note">'+empty()+'</p>')+'</section>'+
-      '<p class="deviceNote">'+icon('shield-check',17)+tr('Un appareil autorisé peut lire les conversations et piloter les terminaux en droits habituels. Les droits étendus restent sur le PC.')+'</p>'
+      '<p class="deviceNote">'+icon('shield-check',17)+tr('Par défaut, un appareil associé peut lire les fils et piloter les terminaux en droits habituels.')+'</p>'
     link(origin)
     body.querySelector('[data-act=reloadDevices]').onclick=()=>act(()=>list(true))
     for(const b of body.querySelectorAll('[data-add]'))b.onclick=()=>act(async()=>{
@@ -77,6 +80,22 @@ export function manage(api){
       if(!open()){cancel();return}
       pairing(p,pending)
     })
+    for(const b of body.querySelectorAll('[data-extended]'))b.onclick=()=>{
+      const p=records[Number(b.dataset.extended)],enabled=!p.extended
+      const question=enabled?tr('Autoriser les droits étendus ?'):tr('Revenir aux droits habituels ?')
+      const text=enabled?tr('Cet appareil pourra piloter les terminaux en droits étendus, y compris ceux déjà ouverts. Ils peuvent modifier des fichiers hors du projet sans demander. La clé d’accès sera requise pour lancer ou activer ce mode.'):
+        tr('Les terminaux en droits étendus resteront ouverts. Cet appareil pourra seulement lire leurs conversations.')
+      body.innerHTML='<div class="deviceRow">'+heading(p,question)+'</div><p class="explain">'+text+'</p>'+
+        '<p class="note">'+tr('L’appareil devra se reconnecter. Les brouillons non envoyés seront perdus.')+'</p>'+
+        '<div class="deviceButtons">'+back()+'<button class="primary'+(enabled?' extended':'')+'" data-confirm>'+
+        (enabled?tr('Autoriser les droits étendus'):tr('Revenir aux droits habituels'))+'</button></div>'
+      connectBack()
+      body.querySelector('[data-confirm]').onclick=()=>act(async()=>{
+        await call('extended',{id:p.id,added:p.added,enabled,confirm:true})
+        notify(tr('Droits de l’appareil mis à jour.'))
+        await list()
+      })
+    }
     for(const b of body.querySelectorAll('[data-remove]'))b.onclick=()=>{
       const p=records[Number(b.dataset.remove)]
       body.innerHTML='<div class="deviceRow">'+heading(p,tr('Retirer cet appareil ?'))+'</div>'+
@@ -122,6 +141,28 @@ export function manage(api){
   d.showModal()
   body.textContent=tr('Lecture en cours…')
   act(()=>list(true))
+}
+
+export async function confirmExtended(api,request,form){
+  const d=$('#dialog'),controller=new AbortController()
+  const cancel=()=>controller.abort()
+  const active=()=>d.open&&form?.isConnected&&!controller.signal.aborted
+  const canceled=()=>Error(tr('Validation annulée ou expirée. Réessaie.'))
+  if(!active())throw canceled()
+  d.addEventListener('close',cancel,{once:true})
+  const fields=form.querySelector('.formBody')
+  fields.inert=true
+  try{
+    const {options}=await api({op:'confirmExtended',action:'begin',request})
+    if(!active())throw canceled()
+    const key=await navigator.credentials.get({publicKey:PublicKeyCredential.parseRequestOptionsFromJSON(options),
+      signal:controller.signal}).catch(()=>{throw canceled()})
+    if(!key||!active())throw canceled()
+    return await api({op:'confirmExtended',action:'finish',response:key.toJSON()})
+  }finally{
+    fields.inert=false
+    d.removeEventListener('close',cancel)
+  }
 }
 
 async function device(action,data={}){

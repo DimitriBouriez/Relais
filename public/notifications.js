@@ -58,21 +58,17 @@ export function notifications({remote,rpc,store,open}){
     await navigator.serviceWorker.register('/push-worker.js',{updateViaCache:'none'})
     const registration=await navigator.serviceWorker.ready
     const manager=registration.pushManager
-    let sub=await manager.getSubscription()
+    // Enable is explicit. A subscription still in the browser may already
+    // have been retired by the push service and removed from the PC.
+    const previous=await manager.getSubscription()
+    if(previous)await previous.unsubscribe()
     const key=Uint8Array.from(atob(publicKey.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0))
-    if(sub){
-      const previous=new Uint8Array(sub.options.applicationServerKey)
-      if(previous.length!==key.length||previous.some((byte,i)=>key[i]!==byte)){
-        await sub.unsubscribe()
-        sub=null
-      }
-    }
-    const subscription=sub||await manager.subscribe({userVisibleOnly:true,applicationServerKey:key})
+    const subscription=await manager.subscribe({userVisibleOnly:true,applicationServerKey:key})
     try{
       await rpc({op:'push',action:'enable',publicKey,subscription,confirm:true})
       subscribed=true
     }catch(error){
-      if(!sub)await subscription.unsubscribe().catch(()=>{})
+      await subscription.unsubscribe().catch(()=>{})
       throw error
     }
   }

@@ -94,22 +94,65 @@ export function keys(codex=false) {
     ['space',tr('Espace'),tr('Espace')],['enter',tr('Entrée'),tr('Valider')],['interrupt','Ctrl + C',tr('Interrompre')]]
   return all.map(([code,key,title])=>'<button type="button" data-key="'+code+'" title="'+title+'" aria-label="'+title+'" class="'+(code==='shiftLeft'?'special':'')+'">'+key+'</button>').join('')
 }
-const allowTags=['p','strong','em','del','blockquote','ul','ol','li','pre','code','h1','h2','h3','h4','h5','h6','br','hr','a','table','thead','tbody','th','td','tr','kbd','details','summary','sup','sub']
+const allowTags=['p','strong','em','del','blockquote','ul','ol','li','pre','code','h1','h2','h3','h4','h5','h6','br','hr','a','table','thead','tbody','th','td','tr','kbd','details','summary','sup','sub','span']
 const renderer=new marked.Renderer()
 renderer.html=({text})=>h(text)
-renderer.image=({text})=>h(text||tr('Image jointe'))
+function mediaLabel(media,href,title){
+  const i=media?.findIndex(item=>item.raw===href)
+  return i>=0?'<span data-local="'+i+'">'+title+'</span>':title
+}
+renderer.image=function({text,href}){
+  return mediaLabel(this.options.media,href,h(text||tr('Image jointe')))
+}
 renderer.link=function({href,tokens}){
   const title=this.parser.parseInline(tokens)
-  if(!/^https?:\/\//i.test(href))return title
+  if(!/^https?:\/\//i.test(href))return mediaLabel(this.options.media,href,title)
   return '<a href="'+h(href)+'">'+title+'</a>'
 }
-export function formatted(value){
+export function formatted(value,media){
   if(value.length>100000)return '<div class="verbatim">'+h(value)+'</div>'
   try {
-    const raw=marked.parse(value,{renderer,breaks:true,gfm:true,async:false})
-    return purify.sanitize(raw,{ALLOWED_TAGS:allowTags,ALLOWED_ATTR:['href'],ALLOW_DATA_ATTR:false,ALLOW_ARIA_ATTR:false,
-      ALLOWED_URI_REGEXP:/^https?:\/\//i})
+    const raw=marked.parse(value,{renderer,media,breaks:true,gfm:true,async:false})
+    return purify.sanitize(raw,{ALLOWED_TAGS:allowTags,ALLOWED_ATTR:['href','data-local'],ALLOW_DATA_ATTR:false,ALLOW_ARIA_ATTR:false,
+      ADD_URI_SAFE_ATTR:['data-local'],ALLOWED_URI_REGEXP:/^https?:\/\//i})
   }catch{return '<div class="verbatim">'+h(value)+'</div>'}
+}
+function mediaLinks(prose,items){
+  const used=new Set()
+  function button(i,title){
+    const item=items[i],video=item.kind==='video'
+    const b=document.createElement('button')
+    b.className='mediaLink'
+    b.type='button'
+    b.dataset.act='media'
+    b.dataset.index=i
+    b.setAttribute('aria-haspopup','dialog')
+    b.title=title||item.raw
+    const text=title&&!/^(?:file:|~?\/)/i.test(title)&&title!==tr('Image jointe')?title:item.name
+    b.innerHTML=icon(video?'circle-play':'image',17)+'<span>'+h(text)+'</span>'
+    used.add(i)
+    return b
+  }
+  for(const label of prose.querySelectorAll('span[data-local]')){
+    const i=Number(label.dataset.local)
+    if(items[i]&&!label.closest('a'))label.replaceWith(button(i,label.textContent))
+  }
+  // Plain paths and inline code also occur in saved transcripts. Leave code
+  // blocks intact so their copy action keeps the exact source text.
+  const walker=document.createTreeWalker(prose,NodeFilter.SHOW_TEXT)
+  const nodes=[]
+  while(walker.nextNode())if(!walker.currentNode.parentElement.closest('button,a,pre'))nodes.push(walker.currentNode)
+  for(const node of nodes){
+    let tail=node
+    for(let i=0;i<items.length;i++){
+      const {raw}=items[i],at=tail.data.indexOf(raw)
+      if(at<0)continue
+      const found=tail.splitText(at)
+      tail=found.splitText(raw.length)
+      found.replaceWith(button(i,raw))
+    }
+  }
+  items.forEach((_,i)=>{if(!used.has(i))prose.append(button(i))})
 }
 export function addMessage(m,row){
   const el=document.createElement('section')
@@ -122,9 +165,10 @@ export function addMessage(m,row){
     tr('Créer un fork à partir de ce message')+'">'+icon('git-fork',15)+'<span>Fork</span></button>'
   const by=badge(row.tool,'mini')+'<strong>'+label(row)+'</strong>'
   el.innerHTML=(user?'':'<div class="by">'+by+meta+actions+'</div>')+
-    '<div class="prose">'+(user?'<div class="verbatim">'+h(m.text)+'</div>':formatted(m.text))+'</div>'+
+    '<div class="prose">'+(user?'<div class="verbatim">'+h(m.text)+'</div>':formatted(m.text,m.media))+'</div>'+
     (user?'<div class="by">'+actions+meta+'</div>':'')
   for(const a of el.querySelectorAll('a')){a.target='_blank';a.rel='noopener noreferrer'}
+  if(m.media?.length)mediaLinks(el.querySelector('.prose'),m.media)
   for(const pre of el.querySelectorAll('pre')) {
     pre.insertAdjacentHTML('beforebegin','<div class="codeTop">Code<button data-act="copyCode">'+icon('copy',14)+' '+tr('Copier')+'</button></div>')
   }

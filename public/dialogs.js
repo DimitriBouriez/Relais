@@ -648,8 +648,9 @@ export function launchDialog({cfg,rows,row,source,handoff,fork,api,onStart,onMod
         tr('DSH pourra agir hors du dossier de travail sans les confirmations habituelles. Le fil gardera ces droits.')
     }else{
       const text=tool==='opencode'?tr('OpenCode approuvera les demandes sauf refus explicite.'):tool==='codex'?tr('Aucune confirmation et aucune isolation du terminal.'):tr('Les demandes d’autorisation des outils seront acceptées automatiquement.')
-      $('#rightText').textContent=text+' '+tr('Le bouton de lancement confirme ce choix.')
+      $('#rightText').textContent=text+(cfg.remoteUntil?'':' '+tr('Le bouton de lancement confirme ce choix.'))
     }
+    if(full&&cfg.remoteUntil)$('#rightText').textContent+=' '+tr('Confirme avec ta clé d’accès.')
   }
   function switchTool(){
     forkModel=forkEffort=''
@@ -802,6 +803,7 @@ export function accessDialog(t,cfg,apply){
       options.length===1?tr('Les autres modes sont désactivés dans Relais.'):''
     hint.hidden=!reason
     hint.textContent=reason
+    form.querySelector('.accessNote .note').textContent=note+(mode==='full'&&mode!==t.access&&cfg.remoteUntil?' '+tr('Confirme avec ta clé d’accès.'):'')
     confirm.classList.toggle('extended',mode==='full')
     confirm.textContent=t.dsh?(mode==='full'?tr('Activer les droits étendus'):tr('Appliquer')):
       mode==='full'?(t.tool==='opencode'?tr('Relancer en accord automatique'):tr('Relancer en droits étendus')):tr('Relancer ce terminal')

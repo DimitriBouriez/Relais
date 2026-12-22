@@ -22,6 +22,8 @@ Laissez Relais en marche et le PC allumé, sans mise en veille. [L’accès priv
 
 La cloche liste les questions en attente. Activez les [notifications](docs/setup.fr.md#notifications) sur le téléphone pour être prévenu même après avoir fermé la page.
 
+Quand une réponse cite une image ou une vidéo du projet, touchez son nom pour [l’ouvrir dans le fil](docs/setup.fr.md#images-et-vidéos). Depuis votre téléphone ou votre portable, vous pouvez agrandir une capture ou aller directement aux dernières secondes d’une vidéo.
+
 **DSH** affiche les boutons d’autorisation dans le fil. Avec **Codex et les trois autres outils**, utilisez les touches à l’écran pour répondre dans le terminal interactif.
 
 ### Codex demande où conserver les filtres
@@ -72,7 +74,7 @@ Relais écoute sur `127.0.0.1` par défaut. Seul un navigateur associé sur le P
 
 **Un navigateur déverrouillé donne accès aux terminaux.** Un téléphone associé peut lire les historiques et piloter les sessions en droits habituels. Vous pouvez lui retirer l’accès depuis le PC sans arrêter ces sessions.
 
-Relais laisse ses modes de validation automatique et de droits étendus désactivés par défaut. Si vous les activez sur le PC, les appareils associés ne peuvent pas piloter les terminaux lancés dans ces modes. Les réglages propres à chaque outil peuvent déjà autoriser des commandes et des modifications de fichiers.
+Les droits étendus sont désactivés par défaut. Vous pouvez [autoriser un appareil précis](docs/setup.fr.md#droits-par-appareil) à piloter les terminaux déjà ouverts dans ce mode. Depuis cet appareil, lancer un terminal en droits étendus ou passer à ce mode exige une nouvelle confirmation par clé d’accès. Les réglages propres à chaque outil peuvent déjà autoriser des commandes et des modifications de fichiers.
 
 Relais n’a pas fait l’objet d’un audit de sécurité indépendant. Consultez les [précautions de sécurité](SECURITY.md) avant d’associer un appareil.
 

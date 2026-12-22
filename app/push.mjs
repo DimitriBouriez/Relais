@@ -81,9 +81,9 @@ export class Push {
     const options=this.options()
     // The random question marker expires when the prompt changes. A restricted
     // terminal never shares a marker, conversation identifier or prompt.
-    const payload=JSON.stringify(workspace.remoteAllowed(term)?{question}:{pc:true})
     await Promise.allSettled(devices.records.map(async record=>{
       if(!record.push||record.site!==net.site||!net.peers.has(record.id))return
+      const payload=JSON.stringify(workspace.remoteAllowed(term,devices.extended(record))?{question}:{pc:true})
       await this.deliver(record,payload,options)
     }))
   }

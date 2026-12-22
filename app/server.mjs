@@ -9,6 +9,7 @@ import { WebSocketServer } from 'ws'
 import { Workspace } from './workspace.mjs'
 import { binaries,cleanEnv } from './tools.mjs'
 import { imageLimits,maxText,readImages } from './images.mjs'
+import { linkMedia,streamMedia } from './media.mjs'
 
 const root=path.dirname(path.dirname(fileURLToPath(import.meta.url)))
 function outsideSource(target){
@@ -22,6 +23,7 @@ const token=()=>randomBytes(32).toString('base64url')
 const assets={
   '/locale.js':'public/locale.js',
   '/images.js':'public/images.js',
+  '/media.js':'public/media.js',
   '/dialogs.js':'public/dialogs.js',
   '/remote.js':'public/remote.js',
   '/notifications.js':'public/notifications.js',
@@ -134,6 +136,7 @@ export async function serve(cfg=localCfg()){
     const session=sessions.get(id)
     if(!session)return
     session.closed=true
+    for(const res of session.streams||[])res.destroy()
     devices?.cancel(session)
     clearTimeout(session.timer)
     for(const job of session.reviews?.values()||[])job.controller?.abort()
@@ -151,6 +154,25 @@ export async function serve(cfg=localCfg()){
     sessions.set(sid,{device,proof,until,timer:setTimeout(()=>logout(sid),remoteLife).unref()})
     res.setHeader('Set-Cookie','__Host-relais='+sid+'; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age='+remoteLife/1000)
     return {proof,until}
+  }
+  async function remoteRequest(req,b){
+    const peer=req.device,extended=devices.extended(peer)
+    if(b.op!=='confirmExtended')return workspace.remoteRpc(b,{extended})
+    const owner=sessionFor(req)
+    const refused=()=>{throw Error('Confirmation refusée. Vérifie les droits de cet appareil sur le PC.')}
+    if(!extended||!owner)refused()
+    // Keep the exact operation on the server. An assertion cannot authorize a
+    // different folder, terminal or command, and cannot be used to log in.
+    if(b.action==='begin'){
+      const request=b.request
+      if(request?.confirmFull!==true||!(request.op==='start'&&request.full===true||
+        request.op==='permissions'&&request.mode==='full'))refused()
+      return devices.begin(peer,{action:'login'},{owner,request})
+    }
+    if(b.action!=='finish')refused()
+    const {request}=await devices.finish(peer,b.response,owner).catch(refused)
+    if(!request||sessionFor(req)!==owner||!devices.extended(peer))refused()
+    return workspace.remoteRpc(request,{extended,approved:true})
   }
   // A review authorizes no network calls by itself. Each paid part needs the
   // same paired browser, an explicit confirmation and the next sequence number.
@@ -223,7 +245,7 @@ export async function serve(cfg=localCfg()){
     const send=(code,data)=>{res.writeHead(code,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(data))}
     const socketURL=req.device?'wss://'+req.device.host:'ws://'+host
     res.setHeader('Cache-Control','no-store')
-    res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' blob:; connect-src 'self' "+socketURL+"; base-uri 'none'; frame-ancestors 'none'; form-action 'none'; object-src 'none'")
+    res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' blob:; media-src 'self'; connect-src 'self' "+socketURL+"; base-uri 'none'; frame-ancestors 'none'; form-action 'none'; object-src 'none'")
     res.setHeader('Referrer-Policy','no-referrer')
     res.setHeader('X-Content-Type-Options','nosniff')
     res.setHeader('X-Frame-Options','DENY')
@@ -231,6 +253,16 @@ export async function serve(cfg=localCfg()){
     res.setHeader('Cross-Origin-Opener-Policy','same-origin')
     res.setHeader('Permissions-Policy','camera=(), microphone=(), geolocation=(), payment=(), usb=()')
     if(!same(req))return send(403,{error:'Accès local uniquement.'})
+    if(req.method==='GET'&&/^\/api\/media\/[\w-]{32}$/.test(req.url)){
+      const session=!req.headers.origin||source(req)?sessionFor(req):null
+      const stream=streamMedia(req,res,session,req.url.slice(11))
+      pendingRequests.add(stream)
+      try{await stream}finally{
+        pendingRequests.delete(stream)
+        log('média',res.writableFinished?res.statusCode:'interrompu',req)
+      }
+      return
+    }
     if(req.method==='GET'&&Object.hasOwn(assets,req.url)){
       const f=assets[req.url], type=mime[f.split('.').pop()]
       if(f.startsWith('node_modules/'))res.setHeader('Cache-Control','private, max-age=86400')
@@ -285,21 +317,20 @@ export async function serve(cfg=localCfg()){
     const manage=b.op==='devices'&&!req.device&&devices
     const request=manage?devices.manage(b,sessionFor(req)):summary?summarize(req,res,b):
       b.op==='push'&&req.device?push.manage(req.device,b):
-      req.device?workspace.remoteRpc(b):workspace.rpc(b)
+      req.device?remoteRequest(req,b):workspace.rpc(b)
     pendingRequests.add(request)
     try{
       const data=await request
       if(!authorized(req,req.headers['x-relais']))return send(401,{error:'Navigateur verrouillé.'})
       if(b.op==='forkReview')offerReview(sessionFor(req),data)
+      if(b.op==='messages')linkMedia(sessionFor(req),cfg,workspace.rows.get(workspace.resolve(b.id))?.folder,data.messages)
       if(b.op==='config'){
         if(devices&&!req.device)data.manageDevices=true
-        if(req.device){
-          data.remoteUntil=sessionFor(req).until
-          data.pushEnabled=!!devices.enrolled(req.device)?.push
-        }
+        if(req.device)data.remoteUntil=sessionFor(req).until
       }
+      if(req.device&&['config','state','refresh'].includes(b.op))data.pushEnabled=!!devices.enrolled(req.device)?.push
       if(manage){
-        if(b.action!=='list')log('appareils',b.action+' 200',req)
+        if(b.action!=='list')log('appareils',b.action==='extended'?(b.enabled?'droits étendus 200':'droits habituels 200'):b.action+' 200',req)
       }else if(!['state','messages'].includes(b.op))log('interface',b.op+' 200',req)
       send(200,data)
     } catch(e) {
@@ -315,6 +346,7 @@ export async function serve(cfg=localCfg()){
     wss.handleUpgrade(req,socket,head,ws=>{
       ws.sid=cookie(req)
       ws.remote=!!req.device
+      ws.extended=ws.remote&&devices.extended(req.device)
       ws.on('error',()=>ws.terminate())
       ws.on('pong',()=>{ws.unanswered=false})
       const authTimeout=setTimeout(()=>ws.close(4001),4500)
@@ -330,7 +362,7 @@ export async function serve(cfg=localCfg()){
             proof=b.proof
             term=workspace.terms.get(b.key)
             if(!term||term.dead)return ws.close(4004)
-            if(ws.remote&&!workspace.remoteAllowed(term))return ws.close(4003,'Poste local requis')
+            if(ws.remote&&!workspace.remoteAllowed(term,devices.extended(req.device)))return ws.close(4003,'Poste local requis')
             clearTimeout(authTimeout)
             term.subscribe(ws)
             log('terminal','connexion '+term.options.tool,req)
@@ -338,7 +370,7 @@ export async function serve(cfg=localCfg()){
           }
           if(!authorized(req,proof))return ws.close(4001)
           if(term.dead)return ws.close(4004)
-          if(ws.remote&&!workspace.remoteAllowed(term))return ws.close(4003,'Poste local requis')
+          if(ws.remote&&!workspace.remoteAllowed(term,devices.extended(req.device)))return ws.close(4003,'Poste local requis')
           if(term.inserting&&!['view','resize'].includes(b.op))throw Error('Ajout des images en cours.')
           switch(b.op) {
             case 'view':term.view(ws,b.raw===true,b.cols,b.rows);break
@@ -441,8 +473,7 @@ export async function serve(cfg=localCfg()){
     workspace.onQuestion=null
     clearInterval(sweep);clearInterval(refresh)
     for(const key of tickets.keys())removeTicket(key)
-    for(const s of sessions.values())clearTimeout(s.timer)
-    sessions.clear()
+    for(const id of sessions.keys())logout(id)
     for(const client of wss.clients)client.terminate()
     privateServer?.close();privateServer?.closeAllConnections()
     ipc.close();wss.close();server.close();server.closeAllConnections()

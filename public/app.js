@@ -13,7 +13,7 @@ let proof=store.get('proof',null)
 const remote=location.protocol==='https:'
 const alerts=notifications({remote,rpc,store,open:openQuestion})
 let localOnly=[],lockTimer,openingGate=false
-const restricted=id=>remote&&(localOnly.includes(id)||byId.get(id)?.dshMode==='danger-full-access')
+const restricted=id=>remote&&(localOnly.includes(id)||!cfg?.allowExtended&&byId.get(id)?.dshMode==='danger-full-access')
 let cfg,pictures,version,rows=[],byId=new Map(),lives=[],tabs=store.get('tabs',[]),state='all',aliases={}
 let activeID='',pageSize=45,order='date',currentMessages=[],before=null,requested=0,reading=0,loads=0
 let selectionScroll=0,remotePending=false,initial=true,pollTimer,offline=false,queryTimer
@@ -67,6 +67,11 @@ function updateTheme(dark) {
   $('[data-act=theme]').innerHTML=icon(dark?'sun':'moon')
 }
 async function rpc(payload,path='rpc',signal){
+  if(remote&&(payload.op==='start'&&payload.full===true||payload.op==='permissions'&&payload.mode==='full')){
+    const form=$('#dialog[open] form')
+    const {confirmExtended}=await import('./remote.js')
+    return confirmExtended(rpc,payload,form)
+  }
   const res=await fetch('/api/'+path,{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json','X-Relais':proof||''},body:JSON.stringify(payload),signal})
   if(remote&&(res.status===401||res.status===403)){
     lockScreen()
@@ -340,7 +345,7 @@ function drawSettings(){
   $('#compose').hidden=blocked
   if(blocked){
     hint.hidden=false
-    hint.textContent=tr('Ce terminal utilise des droits réservés au PC. Tu peux lire le fil ici.')
+    hint.textContent=tr('Lecture seule sur cet appareil. Vérifie ses droits dans Accès à distance sur le PC.')
   }
   drawRuntime()
 }
@@ -703,6 +708,7 @@ async function route(){
   side();drawTabs()
 }
 function ingest(result){
+  if(remote&&typeof result.pushEnabled==='boolean')alerts.init(result)
   if(result.profiles)cfg.profiles=result.profiles
   const signature=()=>JSON.stringify([localOnly,lives.map(r=>[r.key,r.state,r.question,r.work,r.since,r.id,r.title,r.model,r.effort,r.dsh,r.trust,r.access,r.direct])])
   const beforeLive=signature()
@@ -897,6 +903,14 @@ async function handle(act,element){
     case 'sort':order=order==='date'?'name':'date';drawHome();break
     case 'clear':$('#query').value='';drawHome();$('#query').focus();break
     case 'earlier':await loadMessages('earlier');break
+    case 'media':{
+      const m=currentMessages.find(msg=>msg.key===element.closest('.msg')?.dataset.mid)
+      const i=Number(element.dataset.index)
+      if(!m?.media?.[i])break
+      const {viewer}=await import('./media.js')
+      if(proof&&element.isConnected)viewer(m.media,i)
+      break
+    }
     case 'latest':bottom();break
     case 'new':setSide(false);launch({defaultFolder:thread()?.folder});break
     case 'closeTab':await closeTab(id);break

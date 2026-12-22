@@ -25,6 +25,8 @@ Relais reads supported local histories. It does not run desktop shortcut command
 
 The browser stores interface preferences, tab identifiers and pairing state. Its history can contain thread identifiers and titles. Terminal image pastes use private temporary files. DSH image prompts go directly to the ACP process. Normal terminal shutdown removes those copies. A crash can leave files behind. The tool or its provider may keep its own copy.
 
+Any signed-in browser can request supported images and videos referenced in saved messages, even when it cannot control the associated terminal. Keep private media outside the [preview scope](docs/setup.md#images-and-videos). A saved path points to the current file at that location. Relais issues opaque handles with authenticated message responses. Each media request checks the session cookie, same-origin browser metadata, file location, ownership and format. The browser receives the file or requested byte range. Locking ends active transfers. The browser may retain bytes already received.
+
 DeepSeek Harness uses a separate local ACP process per active conversation. Only the current request can be approved once or denied from Relais. DSH's existing permissions may already allow operations without a prompt. Relais passes a process-local setting to disable the [additional DeepSeek session log upload](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/session/session-log-deepseek/README.md). This does not disable provider requests, DSH storage or logging in other processes. Reopening a thread with uploads enabled may send previously recorded events.
 
 DSH stores permissions in its native history. Extended permissions allow actions outside the project with your operating system account's privileges. Relais checks the recorded mode before accepting a prompt and requires explicit confirmation to reopen an extended session. Other DSH clients may resume that session with its saved permissions. Review the mode before continuing elsewhere.
@@ -43,7 +45,9 @@ Only a paired local browser can issue an invitation or revoke a device. Each inv
 
 The remote browser receives a secure HTTP-only cookie and a separate proof. Sessions are bound to the paired node and expire after one hour or on server restart. Locking ends the session. Revoking removes the registration and ends live connections. Neither operation erases data already viewed, downloaded or copied.
 
-Paired devices can read histories, change preferences, consult usage and operate ordinary terminals. Relais disallows remote control of terminals launched with its elevated or automatic approval options. Standard sessions can still execute commands, send data and use local credentials. Native configuration and changes in the terminal can grant significant access. Only pair devices you trust with your account.
+Paired devices can read histories, change preferences, consult usage and operate ordinary terminals. Standard sessions can still execute commands, send data and use local credentials. Native configuration and changes in the terminal can grant significant access. Only pair devices you trust with your account.
+
+Extended permissions require both a desktop opt-in and a separate grant from the PC for each paired device. Changing the grant ends that device’s session. After signing in again, a granted device can control running extended terminals immediately. Starting or switching to extended permissions through Relais requires a fresh, user-verified passkey assertion tied to that session and the specific request. Other elevated presets such as automatic review remain desktop-only. This check covers the Relais controls. It cannot police commands typed into the terminal or changes made by a native tool.
 
 ### Optional notifications
 

@@ -35,6 +35,7 @@ export class Devices{
   constructor(cfg,disconnect){
     this.network=tailnet(cfg)
     this.disconnect=disconnect
+    this.allowExtended=cfg.allowExtended===true
     this.file=join(cfg.state,'devices.json')
     this.records=read(this.file)
     this.pending=new Map()
@@ -55,6 +56,9 @@ export class Devices{
   enrolled(peer){
     return this.records.find(r=>r.site===peer.site&&r.id===peer.id)
   }
+  extended(peer){
+    return this.allowExtended&&this.enrolled(peer)?.extended===true
+  }
   invited(peer){
     const i=this.invite
     return i?.site===peer.site&&i.id===peer.id&&i.until>Date.now()?i:null
@@ -65,12 +69,25 @@ export class Devices{
     return peer&&(this.enrolled(peer)||this.invited(peer))?peer:null
   }
   cancel(owner){
+    for(const [id,job] of this.pending)if(job.approval?.owner===owner)this.pending.delete(id)
     if(!this.invite||this.invite.owner!==owner)return
     this.pending.delete(this.invite.id)
     this.invite=null
   }
   async manage(b,owner){
     this.sweep()
+    if(b.action==='extended'){
+      const net=b.enabled===true?await this.network.current(true):null
+      const device=this.records.find(r=>r.id===b.id&&r.added===b.added)
+      if(!device||!Number.isSafeInteger(b.added)||owner?.closed||b.confirm!==true||typeof b.enabled!=='boolean'||
+        (device.extended===true)===b.enabled||
+        b.enabled&&(!this.allowExtended||!net.site||net.site!==device.site||!net.peers.has(device.id)))invalid()
+      this.save(this.records.map(r=>r===device?{...r,extended:b.enabled||undefined}:r))
+      // Re-authenticate on both grant and removal. Keep the passkey and push subscription.
+      this.pending.delete(device.id)
+      this.disconnect(device.id)
+      return true
+    }
     if(b.action==='revoke'){
       if(b.confirm!==true||!this.records.some(r=>r.id===b.id))invalid()
       this.save(this.records.filter(r=>r.id!==b.id))
@@ -84,11 +101,11 @@ export class Devices{
     }
     const net=await this.network.current(b.refresh===true||b.action==='invite')
     if(b.action==='list'){
-      const records=this.records.map(({id,name,os,added,last,site})=>({
-        id,name,os,added,last,known:net.site===site&&net.peers.has(id)
+      const records=this.records.map(({id,name,os,added,last,site,extended})=>({
+        id,name,os,added,last,extended:extended===true,known:net.site===site&&net.peers.has(id)
       }))
       const peers=[...(net.peers?.values()||[])].filter(p=>!records.some(r=>r.id===p.id))
-      return {error:net.error,origin:net.origin,peers,records,active:this.invite?.ref}
+      return {error:net.error,origin:net.origin,peers,records,allowExtended:this.allowExtended,active:this.invite?.ref}
     }
     if(b.action!=='invite'||!net.site||owner?.closed||this.records.length>=32||this.records.some(r=>r.id===b.id))invalid()
     const peer=net.peers.get(b.id)
@@ -100,7 +117,7 @@ export class Devices{
     this.invite=grant
     return {ref:grant.ref,code:grant.code,pixels,until:grant.until,origin:net.origin}
   }
-  async begin(peer,b){
+  async begin(peer,b,approval){
     this.sweep()
     const id=peer.id,record=this.enrolled(peer),invitation=this.invited(peer)
     if(b.action==='status')return {paired:!!record}
@@ -122,14 +139,16 @@ export class Devices{
       options=await generateAuthenticationOptions({rpID:peer.host,userVerification:'required',
         timeout:challengeLife,allowCredentials:[{id:record.credential}]})
     }else invalid()
+    if(approval&&(approval.owner.closed||record!==this.enrolled(peer)||!this.extended(peer)))invalid()
     this.pending.set(id,{challenge:options.challenge,site:peer.site,user:options.user?.id,
-      invitation,record,until:Date.now()+challengeLife})
+      invitation,record,approval,until:Date.now()+challengeLife})
     return {options}
   }
-  async finish(peer,response){
+  async finish(peer,response,owner){
     const id=peer.id,job=this.pending.get(id)
     this.pending.delete(id)
-    if(!job||job.site!==peer.site||job.until<=Date.now()||!validID(response?.id))invalid()
+    if(!job||job.site!==peer.site||job.until<=Date.now()||!validID(response?.id)||
+      job.approval?.owner!==owner||owner?.closed)invalid()
     const {record,invitation}=job
     const params={response,expectedChallenge:job.challenge,expectedOrigin:peer.origin,
       expectedRPID:peer.host,requireUserVerification:true}
@@ -151,8 +170,8 @@ export class Devices{
       response.response?.userHandle&&response.response.userHandle!==record.user)invalid()
     const v=await verifyAuthenticationResponse({...params,credential:{id:record.credential,
       publicKey:new Uint8Array(Buffer.from(record.publicKey,'base64url')),counter:record.counter}})
-    if(!v.verified||!v.authenticationInfo.userVerified||record!==this.enrolled(peer)||job.until<=Date.now())invalid()
+    if(!v.verified||!v.authenticationInfo.userVerified||record!==this.enrolled(peer)||job.until<=Date.now()||owner?.closed)invalid()
     this.save(this.records.map(r=>r===record?{...record,last:Date.now(),counter:v.authenticationInfo.newCounter}:r))
-    return {login:true}
+    return job.approval?{request:job.approval.request}:{login:true}
   }
 }

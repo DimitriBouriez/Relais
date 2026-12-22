@@ -38,7 +38,7 @@ tailscale serve status
 4. Open **Remote access** in the local sidebar. Choose the online device and click **Pair**. Scan the QR code on that device or open the private address and enter the eight digits shown on the desktop. Keep the dialog open. The invitation expires after three minutes
 5. Create a passkey, then choose **Unlock** and verify your identity. Bookmark the private address without the pairing code. Each new session needs a passkey and lasts up to one hour. Reopen the private address after a restart
 
-Only pair devices you trust with all your histories and ordinary terminals. Extended and automatic approval modes in Relais stay on the desktop. A standard tool can still act with your account's permissions. See [security](../SECURITY.md#optional-private-access).
+Only pair devices you trust with all your histories, linked project media and ordinary terminals. A standard tool can still act with your account's permissions. See [security](../SECURITY.md#optional-private-access).
 
 Use **Remote access** on the desktop to revoke a device, including a device that is offline. To disable remote access, revoke devices, check that the Serve route still belongs to Relais, run `tailscale serve --https=443 off` and restart Relais without the option after saving your work. The background Serve route persists across reboots until removed.
 
@@ -54,11 +54,25 @@ Open the sidebar and tap **Active terminals**. Choose a session marked **Needs i
 
 The computer runs the work and both browsers display the saved messages. Unsent drafts stay in the browser where you typed them. Revoking a device from the PC ends its access without stopping the terminals.
 
+### Device permissions
+
+New devices start with standard permissions. If you have enabled `RELAIS_ALLOW_EXTENDED=1` on the PC, open **Remote access** there. Select **Standard permissions** beside the device and confirm **Allow extended permissions**. Changing this setting signs the device out and clears unsent drafts. Save them first.
+
+Once unlocked, that device can send input to running terminals with extended permissions without another check per message. These terminals may act outside the project without asking. Starting or resuming one in this mode, or switching to it, requires a new passkey confirmation. To withdraw this permission, click **Extended permissions** beside the device on the PC and return to standard permissions. Terminals keep running.
+
+### Images and videos
+
+Tap a media link in a saved message. Tap the image to zoom, use the video controls to seek or use the arrows to move between files in the same message. The browser requests the file from your PC when you open it. Playback depends on your browser’s codecs.
+
+Relais recognizes absolute paths, `~/` paths and local `file:///` links to PNG, JPEG, GIF, WebP, AVIF, MP4, M4V, MOV and WebM files. By default the file must be inside the conversation’s working folder under your home directory. The home directory itself is excluded. If you set `RELAIS_PROJECTS_DIR`, only files under that root are eligible, including links in conversations started from home. Hidden paths and symlinks are excluded.
+
 ### Notifications
 
 The bell lists sessions that need your input. On the PC, choose **Enable** to get alerts while a Relais tab stays open.
 
 On a paired phone, tap the bell, choose **Enable** and allow notifications in your browser. Open the bell again and tap **Test**. Alerts can arrive even when the page is closed. Keep Relais running on the PC. Delivery depends on your browser and phone settings.
+
+If the browser’s push service retires the subscription, the bell turns off. Select **Enable** on that device to create a fresh subscription.
 
 Tap an alert to return to a pending question. You still need Tailscale and the usual sign-in. For a PC-only terminal, "Reply needed on your PC" gives no access to the terminal. Locking Relais keeps alerts on. Choose **Disable** under the bell or revoke the device from the PC to stop them.
 
@@ -158,7 +172,7 @@ Set these in your own shell or a private user service, outside the checkout. Use
 | `RELAIS_TAILSCALE` | Set to `1` for the private Serve socket. Device registrations are stored in `devices.json` in the private state directory |
 | `RELAIS_STATE_DIR` | Private preferences and logs directory, owned by your account with mode `0700` |
 | `RELAIS_RUNTIME_DIR` | Private socket and temporary directory, also `0700` |
-| `RELAIS_PROJECTS_DIR` | Suggest folders up to two levels below a project root |
+| `RELAIS_PROJECTS_DIR` | Suggest folders up to two levels below a project root and limit media previews to that tree |
 | `RELAIS_DESKTOP_DIR` | Read recognized thread shortcuts from a desktop directory. The indexer never executes shortcut commands |
 | `RELAIS_AGY_LABEL` | Display name for the main Antigravity profile |
 | `RELAIS_AGY_SECOND_HOME` and `RELAIS_AGY_SECOND_BIN` | A separate home directory and a trusted executable that runs the second Antigravity profile. Configure both together |

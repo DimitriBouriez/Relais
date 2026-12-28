@@ -315,4 +315,67 @@ async function terminalCopy(){
     console.log('Terminal par défaut, sélection, raccourcis, copie stable, zoom et deuxième écran validés')
   }finally{await context.close();await demoApp.close()}
 }
-try{await test();await terminalCopy()}finally{await browser.close();await a.close()}
+async function terminalScroll(){
+  const app=await demo()
+  const page=await browser.newPage({locale:'fr-FR',hasTouch:true,viewport:{width:2560,height:1040}})
+  page.setDefaultTimeout(5800)
+  page.on('pageerror',err=>errors.push(err.message))
+  const id=app.ids[1],screen=page.locator('.xterm-screen'),rows=screen.locator('.xterm-rows')
+  const keys=()=>fs.readFileSync(path.join(app.cfg.home,'keys'),'latin1')
+  const ready=()=>page.locator('#termSelect:enabled').waitFor()
+  const visible=text=>rows.filter({hasText:text}).waitFor()
+  const wheel=async direction=>{
+    const b=await screen.boundingBox()
+    await page.mouse.move(b.x+b.width*.97,b.y+80)
+    await page.mouse.wheel(0,direction*120)
+  }
+  try{
+    fs.writeFileSync(path.join(app.cfg.home,'scroll'),'')
+    await app.workspace.start({id,tool:'cc'})
+    const term=app.workspace.term(id)
+    await page.goto(app.origin+'/#ouvrir='+await ticket(app))
+    await page.locator('.record').first().waitFor()
+    await page.goto(app.origin+'/#'+id)
+    await ready()
+    await visible('Ligne 50')
+    await wheel(-1)
+    await visible('Ligne 49')
+    assert(Number(keys().match(/\x1b\[<64;(\d+);/)[1])>223)
+    await showChat(page)
+    await page.locator('#threadBar [data-act=raw]').click()
+    await ready()
+    await wheel(1)
+    await visible('Ligne 50')
+    await page.reload()
+    await ready()
+    await page.setViewportSize({width:390,height:820})
+    await page.waitForFunction(()=>document.querySelector('.xterm-screen').clientWidth<390)
+    const cdp=await page.context().newCDPSession(page)
+    const swipe=async()=>{
+      const b=await screen.boundingBox()
+      const touch=(type,y)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:y?[{x:b.x+90,y:b.y+y}]:[]})
+      await touch('touchStart',70)
+      for(let i=1;i<=8;i++)await touch('touchMove',70+i*21)
+      await touch('touchEnd')
+    }
+    await swipe()
+    await visible(/Ligne 4\d/)
+    assert.match(keys(),/^(?:\x1b\[<6[45];\d+;\d+M)+$/)
+    // Sans souris, c'est le navigateur qui remonte dans le tampon local.
+    const before=keys()
+    await display(term,'\x1b[?1002l\x1b[?1006l\x1b[?1049l\x1b[2J\x1b[H'+
+      Array.from({length:120},(_,i)=>'Rang '+i).join('\n'))
+    await visible('Rang 119')
+    const first=()=>rows.locator(':scope > div').first().textContent()
+    const last=await first()
+    await wheel(-1)
+    await page.waitForFunction(text=>document.querySelector('.xterm-rows>div').textContent!==text,last)
+    const prior=await first()
+    await swipe()
+    assert(parseInt((await first()).slice(5))<parseInt(prior.slice(5)))
+    assert.equal(keys(),before)
+    assert.deepEqual(errors,[])
+    console.log('Défilement à la molette et au doigt après reprise et dans le tampon local vérifié')
+  }finally{await page.close();await app.close()}
+}
+try{await test();await terminalCopy();await terminalScroll()}finally{await browser.close();await a.close()}

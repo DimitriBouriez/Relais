@@ -78,6 +78,16 @@ export class Term extends EventEmitter {
       logLevel:'off',allowWindowManipulation:false})
     this.serializer=new serialize.SerializeAddon()
     this.buffer.loadAddon(this.serializer)
+    // Le sérialiseur conserve le suivi de la souris, mais oublie son encodage.
+    // Observer les séquences du PTY, même quand elles arrivent en plusieurs morceaux.
+    this.mouseMode=''
+    for(const final of ['h','l']){
+      this.buffer.parser.registerCsiHandler({prefix:'?',final},params=>{
+        for(const code of params)if(code===1006||code===1016)this.mouseMode=final==='h'?'\x1b[?'+code+'h':''
+        return false
+      })
+    }
+    this.buffer.parser.registerEscHandler({final:'c'},()=>{this.mouseMode='';return false})
     this.proc=pty.spawn(launch.exe,launch.args,{
       name:'xterm-256color',cols:this.buffer.cols,rows:this.buffer.rows,cwd:options.folder,
       env:{...env,PWD:options.folder},encoding:'utf8',handleFlowControl:false
@@ -199,7 +209,7 @@ export class Term extends EventEmitter {
     this.owner=client
     this.resize(client,cols,rows)
     client.raw=true
-    this.send(client,{event:'replay',value:this.serializer.serialize({scrollback:500}),cols:this.buffer.cols,rows:this.buffer.rows})
+    this.send(client,{event:'replay',value:this.serializer.serialize({scrollback:500})+this.mouseMode,cols:this.buffer.cols,rows:this.buffer.rows})
     this.status()
   }
   resize(client,cols,rows){
@@ -209,11 +219,13 @@ export class Term extends EventEmitter {
     this.buffer.resize(c,r)
     this.proc.resize(c,r)
   }
-  input(data){
+  input(data,mouse=false){
     if(this.dsh)return
     if(!this.dead&&!this.closing&&typeof data==='string'&&data.length<=150000){
+      // L'ancien protocole de souris code chaque coordonnée sur un seul octet.
+      if(mouse&&!/^\x1b\[M[\x20-\xff][\x21-\xff]{2}$/.test(data))return
       this.lastInput=Date.now()
-      this.proc.write(data)
+      this.proc.write(mouse?Buffer.from(data,'latin1'):data)
     }
   }
   keypress(key){

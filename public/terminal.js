@@ -239,6 +239,7 @@ function mount(Terminal,FitAddon){
   terminal.loadAddon(fit)
   terminal.open($('#xterm'))
   selectOnDrag(terminal,events.signal)
+  scrollOnTouch(terminal,events.signal)
   terminal.onSelectionChange(updateCopy)
   terminal.attachCustomKeyEventHandler(e=>{
     if(!ready||!$('#copyText').hidden)return false
@@ -262,6 +263,7 @@ function mount(Terminal,FitAddon){
     return true
   })
   terminal.onData(data=>{if(ready)push({op:'input',data})})
+  terminal.onBinary(data=>{if(ready)push({op:'input',data,mouse:true})})
   recalc()
   requestView()
   observer=new ResizeObserver(()=>requestAnimationFrame(recalc))
@@ -279,6 +281,35 @@ function zoom(by){
   }catch{}
   recalc()
   focusTerminal()
+}
+
+function scrollOnTouch(term,signal){
+  const area=term.element.querySelector('.xterm-screen')
+  let start,y
+  area.addEventListener('touchstart',e=>{
+    start=e.touches.length===1?e.touches[0]:null
+    y=start?.clientY
+  },{passive:true,signal})
+  area.addEventListener('touchmove',e=>{
+    if(!start||!ready||e.touches.length!==1||!$('#copyText').hidden)return
+    const finger=e.touches[0]
+    if(Math.abs(finger.clientY-start.clientY)<6)return
+    if(e.cancelable)e.preventDefault()
+    const mouse=['vt200','drag','any'].includes(term.modes.mouseTrackingMode)
+    const step=area.clientHeight/term.rows
+    if(!step)return
+    const lines=Math.trunc((y-finger.clientY)/step)
+    if(!lines)return
+    y-=lines*step
+    // L'écran plein est souvent géré par l'outil. Ne jamais simuler des flèches
+    // sur les menus qui ne demandent pas la souris.
+    if(!mouse)return term.scrollLines(lines)
+    for(let i=0;i<Math.min(6,Math.abs(lines));i++){
+      area.dispatchEvent(new WheelEvent('wheel',{bubbles:true,cancelable:true,
+        clientX:start.clientX,clientY:start.clientY,deltaMode:WheelEvent.DOM_DELTA_LINE,deltaY:Math.sign(lines)}))
+    }
+  },{passive:false,signal})
+  for(const name of ['touchend','touchcancel'])area.addEventListener(name,()=>{start=null},{signal})
 }
 
 // Certaines applications captent la souris. Distinguer clic et glissement

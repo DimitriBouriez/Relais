@@ -660,6 +660,31 @@ test('Le navigateur doit être appairé, le ticket est consommé et le verrouill
     for(const text of [one,proof,headers.Cookie,a.ids[0]])assert(!lines.includes(text))
   }
 })
+test('La reprise conserve le mode souris demandé, y compris les séquences fractionnées et la remise à zéro',async t=>{
+  const a=await host(t)
+  const id=a.ids[1]
+  await a.workspace.start({id,tool:'cc'})
+  const term=a.workspace.term(id)
+  await waitFor(()=>term.screen)
+  let value
+  const viewer={readyState:1,send(data){value=JSON.parse(data).value}}
+  const write=data=>new Promise(resolve=>term.buffer.write(data,resolve))
+  const replay=()=>{term.view(viewer,true);return value}
+  await write('\x1b[?1002;10')
+  await write('06h')
+  assert(replay().endsWith('\x1b[?1002h\x1b[?1006h'))
+  await write('\x1b[?1006l')
+  assert(replay().endsWith('\x1b[?1002h'))
+  await write('\x1b[?1016h')
+  assert(replay().endsWith('\x1b[?1016h'))
+  await write('\x1bc')
+  assert(!replay().includes('\x1b[?1016h'))
+  const keys=path.join(a.cfg.home,'keys')
+  term.input('texte',true)
+  term.input('\x1b[M'+'\x60\xcf\x2a',true)
+  await waitFor(()=>fs.existsSync(keys))
+  assert.equal(fs.readFileSync(keys).toString('hex'),'1b5b4d60cf2a')
+})
 test('Le raccourci et le moniteur distinguent activité, questions et autorisations',()=>{
   assert.equal(Buffer.from(KEYS.shiftLeft).toString('hex'),'1b5b313b3244')
   for(const text of ['Maj + ←','Shift + Left','shift+←','Maj + gauche']){

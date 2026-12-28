@@ -61,12 +61,20 @@ const ask=()=>show('Accessing workspace:\r\n  ~/Projects/atlas\r\n\r\nQuick safe
   (yes?'  ':'❯ ')+'No, exit\r\n'+(yes?'❯ ':'  ')+'Yes, I trust this folder\r\n\r\nEnter to confirm · Esc to cancel')
 fs.writeFileSync(path.join(home,'launch-'+tool),JSON.stringify(args))
 if(args.includes('--approve-for-me')&&fs.existsSync(path.join(home,'reject-mode')))process.exit(2)
-if(confirmFolder)ask()
+const scroll=fs.existsSync(path.join(home,'scroll'))
+let line=50
+if(scroll)show('\x1b[?1049h\x1b[?1002h\x1b[?1006hLigne '+line)
+else if(confirmFolder)ask()
 else if(fs.existsSync(path.join(home,'idle')))show('Prêt')
 else show('\x1b[1;36m'+tool+'   ·   Terminal de test\x1b[0m\r\n\r\nUne question en attente   Maj + ←\r\n')
 process.stdin.on('data',buf=>{
   const text=buf.toString()
-  fs.appendFileSync(path.join(home,'keys'),text)
+  fs.appendFileSync(path.join(home,'keys'),buf)
+  if(scroll){
+    for(const [,button] of text.matchAll(/\x1b\[<(64|65);\d+;\d+M/g))line+=button==='64'?-1:1
+    show('Ligne '+line)
+    return
+  }
   if(confirmFolder){
     if(text==='\r'){
       if(!yes)process.exit(1)

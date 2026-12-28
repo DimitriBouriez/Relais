@@ -96,7 +96,7 @@ Active terminals open in full view. Click **Chat** to read the tool’s saved me
 
 - Closed threads and unsent drafts open in chat. If another screen has control, click **Terminal** to take over here
 - Scroll up with the mouse wheel or swipe down to see earlier lines. Some full-screen tools handle scrolling themselves and limit how far back you can go
-- Drag to select text, then click **Copy** or press `Ctrl+C` (`Cmd+C` on Mac). With no selection, `Ctrl+C` still interrupts the terminal
+- Drag to select text, right-click the selection and choose **Copy**. You can also use the **Copy** button or press `Ctrl+C` (`Cmd+C` on Mac). With no selection, `Ctrl+C` still interrupts the terminal
 - If the output is scrolling, click **Select text**. The program keeps running. You can copy text still in the active terminal buffer. **Back to live** or `Esc` clears the temporary view from the browser
 - Use **-** and **+** to adjust the text size. Click the number to reset it. This preference stays in this browser
 - DSH expands its activity view as soon as it has output. You can still type and respond to permission requests

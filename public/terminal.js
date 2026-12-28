@@ -318,6 +318,13 @@ function selectOnDrag(term,signal){
   const area=term.element.querySelector('.xterm-screen')
   let press
   area.addEventListener('mousedown',e=>{
+    // Le clic droit envoyé au programme effacerait la sélection avant
+    // l'ouverture du menu natif du navigateur. Laisser passer contextmenu.
+    if(e.button===2&&term.hasSelection()&&term.modes.mouseTrackingMode!=='none'){
+      e.preventDefault()
+      e.stopPropagation()
+      return
+    }
     if(!e.isTrusted||e.button!==0||e.ctrlKey||e.altKey||e.shiftKey||e.metaKey||term.modes.mouseTrackingMode==='none')return
     e.preventDefault()
     e.stopPropagation()

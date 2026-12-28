@@ -246,6 +246,13 @@ async function terminalCopy(){
       await page.mouse.move(x(2+text.length),y,{steps:10})
       await page.mouse.up()
       await page.locator('#termCopy:enabled').waitFor()
+      // Le clic droit garde la sélection à disposition du menu du navigateur.
+      const beforeMenu=typed()
+      await page.mouse.click(x(5),y,{button:'right'})
+      assert(await page.locator('#termCopy').isVisible())
+      assert.equal(await page.locator('.xterm-helper-textarea').evaluate(el=>
+        el.value.slice(el.selectionStart,el.selectionEnd)),text)
+      assert.equal(typed(),beforeMenu)
       if(i===0){
         // La copie au clavier fonctionne aussi sans accès à writeText.
         await page.evaluate(()=>{navigator.clipboard.writeText=()=>Promise.reject(Error())})

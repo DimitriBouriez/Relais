@@ -96,7 +96,7 @@ Les terminaux actifs s’ouvrent en grand. Cliquez sur **Fil HTML** pour lire le
 
 - Un fil fermé ou un brouillon à relire s’ouvre dans le fil HTML. Si le terminal est déjà affiché ailleurs, cliquez sur **Terminal** pour en prendre la main ici
 - Utilisez la molette ou faites glisser le doigt vers le bas pour remonter dans le terminal. En plein écran, certains outils gèrent eux-mêmes le défilement et limitent les lignes accessibles
-- Sélectionnez du texte à la souris puis cliquez sur **Copier** ou utilisez `Ctrl+C` (`Cmd+C` sur Mac). Sans sélection, `Ctrl+C` reste la commande d’interruption du terminal
+- Sélectionnez du texte à la souris puis faites un clic droit sur la sélection et choisissez **Copier**. Vous pouvez aussi utiliser le bouton **Copier** ou `Ctrl+C` (`Cmd+C` sur Mac). Sans sélection, `Ctrl+C` reste la commande d’interruption du terminal
 - Si le texte défile, cliquez sur **Sélectionner**. Le programme continue de tourner. Vous pouvez copier le texte encore présent dans le tampon actif. **Retour au direct** ou `Échap` efface cette copie temporaire du navigateur
 - Ajustez la taille avec les boutons **-** et **+**. Cliquez sur le nombre pour revenir à la taille par défaut. Ce réglage reste dans ce navigateur
 - DSH affiche son activité en grand dès la première sortie. La saisie et les demandes d’autorisation restent disponibles

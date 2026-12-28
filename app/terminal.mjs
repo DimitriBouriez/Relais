@@ -3,6 +3,7 @@ import headless from '@xterm/headless'
 import serialize from '@xterm/addon-serialize'
 import { randomUUID } from 'node:crypto'
 import { EventEmitter } from 'node:events'
+import { isDeepStrictEqual } from 'node:util'
 import { setTimeout as delay } from 'node:timers/promises'
 import { storeImages } from './images.mjs'
 
@@ -78,6 +79,7 @@ export class Term extends EventEmitter {
       logLevel:'off',allowWindowManipulation:false})
     this.serializer=new serialize.SerializeAddon()
     this.buffer.loadAddon(this.serializer)
+    this.buffer.parser.registerOscHandler(8,()=>{this.hasOscLinks=true;return false})
     // Le sérialiseur conserve le suivi de la souris, mais oublie son encodage.
     // Observer les séquences du PTY, même quand elles arrivent en plusieurs morceaux.
     this.mouseMode=''
@@ -133,7 +135,17 @@ export class Term extends EventEmitter {
     const lines=[]
     for(let i=0;i<this.buffer.rows;i++)lines.push(b.getLine(b.baseY+i)?.translateToString(true)||'')
     const visible=lines.join('\n').trimEnd()
-    if(visible===this.screen)return
+    if(visible===this.screen){
+      // OSC 8 destinations can change or disappear without changing a label.
+      // Refresh those links without restarting the terminal's activity timer.
+      if(this.hasOscLinks)for(const client of this.clients){
+        if(!client.readLinks)continue
+        const links=client.readLinks(0)
+        if(!isDeepStrictEqual(links,client.lastLinks))
+          this.send(client,{event:'screen',lines:visible,live:this.info(),links})
+      }
+      return
+    }
     this.screen=visible
     this.changed=Date.now()
     const {attention,waiting,work,seconds,trust}=promptHint(visible.split('\n').slice(-18).join('\n'),this.options.tool)
@@ -183,6 +195,10 @@ export class Term extends EventEmitter {
   send(client,obj){
     if(client.readyState!==1)return
     if(client.bufferedAmount>4*1024*1024){client.close(1013,'Reconnexion nécessaire');return}
+    if(obj.event==='screen'&&client.readLinks){
+      client.lastLinks=obj.links??client.readLinks(0)
+      obj={...obj,links:client.lastLinks}
+    }
     client.send(JSON.stringify(obj))
   }
   broadcast(obj){for(const client of this.clients)this.send(client,obj)}

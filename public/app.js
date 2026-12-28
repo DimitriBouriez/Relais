@@ -840,6 +840,7 @@ async function route(){
   side();drawTabs()
 }
 function ingest(result){
+  cfg.ccFolder=result.ccFolder
   if(remote&&typeof result.pushEnabled==='boolean')alerts.init(result)
   if(result.profiles)cfg.profiles=result.profiles
   const signature=()=>JSON.stringify([localOnly,lives.map(r=>[r.key,r.state,r.question,r.work,r.since,r.id,r.title,r.model,r.effort,r.dsh,r.trust,r.access,r.direct])])

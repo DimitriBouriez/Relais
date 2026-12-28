@@ -13,6 +13,7 @@ import {launchArgs,profiles,prepare,validate,cleanEnv} from '../app/tools.mjs'
 import {KEYS,promptHint} from '../app/terminal.mjs'
 import {WebSocket} from 'ws'
 import {readImages,imageLimits} from '../app/images.mjs'
+import {cleanCopy} from '../public/terminal-text.js'
 
 function data(t){
   const f=fixture()
@@ -526,6 +527,40 @@ test('Les épingles et titres locaux survivent à la réouverture sans copier le
     assert.equal(row.star,true)
     assert.equal(row.title,'Titre épinglé')
     assert.equal(fs.readFileSync(folders[id],'utf8'),original)
+  }finally{await second.close()}
+})
+test('Terminal copies drop the shared margin, keeping paragraphs and relative indentation',()=>{
+  assert.equal(cleanCopy('    Trois\n    lignes\n      en retrait'),'Trois\nlignes\n  en retrait')
+  assert.equal(cleanCopy('fin\n  suite\n\n    détail','  Début '),'fin\nsuite\n\n  détail')
+  assert.equal(cleanCopy('une\n  autre','● '),'une\nautre')
+  assert.equal(cleanCopy('  if ready:\n      send()\n  done()'),'if ready:\n    send()\ndone()')
+  assert.equal(cleanCopy('if ready:\n  send()'),'if ready:\n  send()')
+  assert.equal(cleanCopy('  texte  avec espaces'),'texte  avec espaces')
+  assert.equal(cleanCopy('    '),'    ')
+})
+test('Only a new CC project is remembered across restarts, without accepting trust',async t=>{
+  const {cfg,ids,directory}=data(t)
+  const other=path.join(cfg.home,'Other')
+  fs.mkdirSync(other)
+  fs.writeFileSync(path.join(cfg.home,'ask-trust'),'')
+  const first=new Workspace(cfg,()=>{})
+  try{
+    await first.start({tool:'cc',folder:other})
+    await waitFor(()=>[...first.terms.values()].some(t=>t.trust))
+    assert(!fs.existsSync(path.join(cfg.home,'keys')))
+    await first.start({tool:'cc',folder:cfg.home})
+    await first.start({tool:'cc',id:ids[1]})
+    await first.start({tool:'cc',source:ids[0],folder:directory})
+    await first.start({tool:'codex',folder:directory})
+    assert.equal((await first.state()).ccFolder,other)
+    assert.equal(first.term(ids[1]).options.folder,directory)
+    assert.equal(fs.statSync(first.file).mode&0o777,0o600)
+  }finally{await first.close()}
+  const second=new Workspace(cfg,()=>{})
+  try{
+    assert.equal((await second.state()).ccFolder,other)
+    await second.start({tool:'cc',folder:directory})
+    assert.equal((await second.state()).ccFolder,directory)
   }finally{await second.close()}
 })
 test('Opus et Sonnet 5.6 suivent la mise à jour native sans modifier les choix explicites',t=>{

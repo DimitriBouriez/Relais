@@ -84,6 +84,8 @@ Tap an alert to return to a pending question. You still need Tailscale and the u
 
 Use `Alt+N` for a new conversation and `Ctrl+K` to switch. Choose a working folder inside your home directory. Models and reasoning options vary by tool, version and provider. The default comes from the thread or the tool. A live session may open a native selector.
 
+If CC asks you to trust your home folder on every launch, choose a project folder when starting a new conversation. Relais remembers that folder for new CC conversations that would otherwise start in your home folder. Resuming a thread keeps its original folder. You still decide which folders to trust.
+
 Drag a conversation tab left or right, or focus it and press `Alt+Shift+←` or `Alt+Shift+→`. **History** stays first. This browser remembers the order. The sidebar and **Active terminals** follow it, with terminals that have no tab listed last.
 
 Click the **×** on a Relais tab or middle-click it. If a terminal is attached, select **Close tab only** to keep it in **Active terminals** or **Close both** to stop it too. Escape cancels. Check **Don’t ask me again** before choosing to save that choice in this browser. To reset it, open **Active terminals** and click **Ask me again**.
@@ -97,6 +99,9 @@ Active terminals open in full view. Click **Chat** to read the tool’s saved me
 - Closed threads and unsent drafts open in chat. If another screen has control, click **Terminal** to take over here
 - Scroll up with the mouse wheel or swipe down to see earlier lines. Some full-screen tools handle scrolling themselves and limit how far back you can go
 - Drag to select text, right-click the selection and choose **Copy**. You can also use the **Copy** button or press `Ctrl+C` (`Cmd+C` on Mac). With no selection, `Ctrl+C` still interrupts the terminal
+- Relais removes the common left margin when copying terminal text. Extra indentation inside a code block stays in place
+- Click or tap an underlined link to open a web page, PDF, image or video in a new tab. ZIP archives download directly. Local HTML previews show static content only
+- Right-click a link to copy the web address or full path on the PC. A text selection takes priority. Relative paths start in the working folder used to launch the terminal. The [same folder limits](#images-and-videos) apply to local files
 - If the output is scrolling, click **Select text**. The program keeps running. You can copy text still in the active terminal buffer. **Back to live** or `Esc` clears the temporary view from the browser
 - Use **-** and **+** to adjust the text size. Click the number to reset it. This preference stays in this browser
 - DSH expands its activity view as soon as it has output. You can still type and respond to permission requests
@@ -170,7 +175,7 @@ Relais asks DSH to disable the [additional session log upload](https://github.co
 | Antigravity | `$HOME/.gemini/antigravity-cli`, including summaries and supported transcripts |
 | OpenCode | `opencode/opencode.db` under `$XDG_DATA_HOME` or `$HOME/.local/share` |
 | DeepSeek Harness | v4 session logs under `$DSH_HOME/sessions` or `$HOME/.dsh/sessions` |
-| Pins, renamed titles and thread links | `choix.json` under `$XDG_STATE_HOME/relais-web` or `$HOME/.local/state/relais-web` |
+| Pins, renamed titles, thread links and last CC project folder | `choix.json` under `$XDG_STATE_HOME/relais-web` or `$HOME/.local/state/relais-web` |
 | Operational logs | Daily files under `logs` in the state directory |
 | Launcher socket, temporary links and attachments | `$XDG_RUNTIME_DIR/relais-web` or `$HOME/.cache/relais-web` |
 | UI preferences, tab IDs and browser pairing | Local browser storage and session cookie |
@@ -187,7 +192,7 @@ Set these in your own shell or a private user service, outside the checkout. Use
 | `RELAIS_TAILSCALE` | Set to `1` for the private Serve socket. Device registrations are stored in `devices.json` in the private state directory |
 | `RELAIS_STATE_DIR` | Private preferences and logs directory, owned by your account with mode `0700` |
 | `RELAIS_RUNTIME_DIR` | Private socket and temporary directory, also `0700` |
-| `RELAIS_PROJECTS_DIR` | Suggest folders up to two levels below a project root and limit media previews to that tree |
+| `RELAIS_PROJECTS_DIR` | Suggest folders up to two levels below a project root and limit media previews and terminal file links to that tree |
 | `RELAIS_DESKTOP_DIR` | Read recognized thread shortcuts from a desktop directory. The indexer never executes shortcut commands |
 | `RELAIS_AGY_LABEL` | Display name for the main Antigravity profile |
 | `RELAIS_AGY_SECOND_HOME` and `RELAIS_AGY_SECOND_BIN` | A separate home directory and a trusted executable that runs the second Antigravity profile. Configure both together |

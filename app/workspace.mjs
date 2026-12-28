@@ -191,7 +191,7 @@ export class Workspace {
         full:term.full,at:term.started,source:term.source,title:this.meta.titles[term.id]||term.title||'Nouvelle conversation',star:!!this.meta.stars[term.id]})
     }
     const version=sha([rows,this.errors,this.meta.aliases])
-    const changes={version,live,errors:this.errors,exit:[...this.exit.values()].slice(-12)}
+    const changes={version,live,errors:this.errors,exit:[...this.exit.values()].slice(-12),ccFolder:this.meta.ccFolder}
     if(version===last)return changes
     return {...changes,rows,aliases:this.meta.aliases}
   }
@@ -268,7 +268,10 @@ export class Workspace {
       term.on('question',()=>this.onQuestion?.(term))
       if(!id&&title)this.meta.titles[term.id]=title
       if(source)this.meta.sources[term.id]=source
-      if(!id&&(title||source))this.save()
+      // Remember the working directory, never a trust decision or a permission.
+      const remember=!id&&!source&&opts.tool==='cc'&&opts.folder!==this.cfg.home&&opts.folder!==this.meta.ccFolder
+      if(remember)this.meta.ccFolder=opts.folder
+      if(!id&&(title||source||remember))this.save()
       term.once('end',()=>{
         this.terms.delete(term.key)
         this.exit.set(term.key,{key:term.key,id:term.ref||term.id,code:term.exitCode,stopped:!!term.closing,trust:term.trust,

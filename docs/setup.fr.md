@@ -84,6 +84,8 @@ Touchez une alerte pour retrouver la question si elle est encore en attente. Tai
 
 `Alt+N` crée une discussion. `Ctrl+K` permet d’en retrouver une autre. Le dossier de travail doit être dans votre répertoire personnel. Les modèles et niveaux d’effort varient selon l’outil, sa version et le fournisseur. Les valeurs par défaut viennent du fil ou de l’outil. Pour une session en cours, Relais peut ouvrir le sélecteur du terminal.
 
+Si CC vous redemande de faire confiance à votre dossier personnel à chaque lancement, choisissez un dossier de projet en créant une discussion. Relais le proposera pour les nouveaux fils CC qui démarreraient dans votre dossier personnel. Les anciens fils gardent leur dossier. Vous restez libre de confirmer la confiance.
+
 Faites glisser un onglet de conversation vers la gauche ou la droite. Au clavier, rejoignez l’onglet avec `Tab` puis appuyez sur `Alt+Maj+←` ou `Alt+Maj+→`. **Historique** reste en tête. Le navigateur mémorise cet ordre. Le volet et **Terminaux actifs** le reprennent, avec les terminaux sans onglet en fin de liste.
 
 Cliquez sur la croix d’un onglet Relais ou appuyez sur la molette. Si un terminal est ouvert, choisissez **Fermer l’onglet seul** pour le garder dans **Terminaux actifs** ou **Fermer les deux** pour l’arrêter aussi. Échap annule. Cochez **Ne plus me demander** avant de choisir pour mémoriser la réponse sur ce navigateur. Pour rétablir la question, ouvrez **Terminaux actifs** et cliquez sur **Me redemander**.
@@ -97,6 +99,9 @@ Les terminaux actifs s’ouvrent en grand. Cliquez sur **Fil HTML** pour lire le
 - Un fil fermé ou un brouillon à relire s’ouvre dans le fil HTML. Si le terminal est déjà affiché ailleurs, cliquez sur **Terminal** pour en prendre la main ici
 - Utilisez la molette ou faites glisser le doigt vers le bas pour remonter dans le terminal. En plein écran, certains outils gèrent eux-mêmes le défilement et limitent les lignes accessibles
 - Sélectionnez du texte à la souris puis faites un clic droit sur la sélection et choisissez **Copier**. Vous pouvez aussi utiliser le bouton **Copier** ou `Ctrl+C` (`Cmd+C` sur Mac). Sans sélection, `Ctrl+C` reste la commande d’interruption du terminal
+- Relais retire la marge commune du texte copié dans le terminal et conserve les retraits supplémentaires du code
+- Cliquez ou appuyez sur un lien souligné pour ouvrir une page web, un PDF, une image ou une vidéo dans un nouvel onglet. Les archives ZIP se téléchargent directement. Les pages HTML locales s’ouvrent en aperçu statique
+- Un clic droit sur un lien copie l’adresse web ou le chemin complet sur le PC. Une sélection de texte reste prioritaire. Les chemins relatifs partent du dossier de lancement du terminal. Les fichiers restent soumis aux [limites de la visionneuse](#images-et-vidéos)
 - Si le texte défile, cliquez sur **Sélectionner**. Le programme continue de tourner. Vous pouvez copier le texte encore présent dans le tampon actif. **Retour au direct** ou `Échap` efface cette copie temporaire du navigateur
 - Ajustez la taille avec les boutons **-** et **+**. Cliquez sur le nombre pour revenir à la taille par défaut. Ce réglage reste dans ce navigateur
 - DSH affiche son activité en grand dès la première sortie. La saisie et les demandes d’autorisation restent disponibles
@@ -170,7 +175,7 @@ Relais demande à DSH de désactiver [l’envoi supplémentaire du journal de se
 | Antigravity | `$HOME/.gemini/antigravity-cli` avec les résumés et transcriptions compatibles |
 | OpenCode | `opencode/opencode.db` sous `$XDG_DATA_HOME` ou `$HOME/.local/share` |
 | DeepSeek Harness | Journaux v4 dans `$DSH_HOME/sessions` ou `$HOME/.dsh/sessions` |
-| Épingles, titres personnalisés et liens entre les fils | `choix.json` sous `$XDG_STATE_HOME/relais-web` ou `$HOME/.local/state/relais-web` |
+| Épingles, titres personnalisés, liens entre les fils et dernier projet CC | `choix.json` sous `$XDG_STATE_HOME/relais-web` ou `$HOME/.local/state/relais-web` |
 | Journaux de fonctionnement | Fichiers quotidiens dans le dossier `logs` du répertoire d’état |
 | Socket du lanceur, liens temporaires et pièces jointes | `$XDG_RUNTIME_DIR/relais-web` ou `$HOME/.cache/relais-web` |
 | Préférences visuelles, identifiants des onglets et appairage | Stockage local du navigateur et cookie de session |
@@ -187,7 +192,7 @@ Définissez ces variables dans votre environnement ou un service utilisateur pri
 | `RELAIS_TAILSCALE` | La valeur `1` active le socket privé pour Serve. Les appareils associés sont enregistrés dans `devices.json` dans le dossier privé des préférences |
 | `RELAIS_STATE_DIR` | Dossier privé des préférences et journaux, propriétaire du compte courant et mode `0700` |
 | `RELAIS_RUNTIME_DIR` | Dossier privé du socket et des fichiers temporaires, également en mode `0700` |
-| `RELAIS_PROJECTS_DIR` | Proposer les dossiers jusqu’à deux niveaux sous une racine de projets et limiter les aperçus à cette arborescence |
+| `RELAIS_PROJECTS_DIR` | Proposer les dossiers jusqu’à deux niveaux sous une racine de projets et limiter les aperçus et les liens de fichiers du terminal à cette arborescence |
 | `RELAIS_DESKTOP_DIR` | Lire les raccourcis reconnus d’un dossier de bureau. L’indexeur ne lance jamais leurs commandes |
 | `RELAIS_AGY_LABEL` | Libellé du profil Antigravity principal |
 | `RELAIS_AGY_SECOND_HOME` et `RELAIS_AGY_SECOND_BIN` | Répertoire personnel distinct et exécutable de confiance du second profil Antigravity. Les deux sont nécessaires |

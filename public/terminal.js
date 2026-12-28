@@ -1,10 +1,12 @@
 import {tr} from './locale.js'
 import { $, keys, notify, copy } from './ui.js'
+import {cleanCopy,linkLayer,linkedText} from './terminal-text.js'
 
 let socket, active, terminal, fit, observer, reconnect, currentProof, listeners
 let mode=false, showPanel=false, screen='', lastWait='', lastResize='', n=0
 let autoView=false,subscribed=false,ready=false,events
 let pending=null,preferredSize,followPanel=true
+let links=[],paintLinks,panelLinks=''
 try{
   const saved=Number(localStorage.getItem('relais.terminalSize'))
   if(Number.isInteger(saved)&&saved>=10&&saved<=22)preferredSize=saved
@@ -49,7 +51,62 @@ function panelSelection(){
   const s=getSelection(),area=$('#plainScreen')
   return showPanel&&s&&!s.isCollapsed&&area.contains(s.anchorNode)&&area.contains(s.focusNode)?s.toString():''
 }
+function selectedText(panel=false){
+  const box=$('#copyText')
+  if(panel){
+    const text=panelSelection()
+    if(!text)return ''
+    const range=getSelection().getRangeAt(0).cloneRange()
+    range.collapse(true)
+    range.setStart(panelText,0)
+    return cleanCopy(text,range.toString().split('\n').at(-1))
+  }
+  if(!box.hidden){
+    const start=box.selectionStart
+    return cleanCopy(box.value.slice(start,box.selectionEnd),box.value.slice(0,start).split('\n').at(-1))
+  }
+  const start=terminal?.getSelectionPosition()?.start
+  if(!start)return ''
+  const prefix=terminal.buffer.active.getLine(start.y)?.translateToString(false,0,start.x)
+  return cleanCopy(terminal.getSelection(),prefix)
+}
 const panelText=$('#plainScreen')
+function terminalLink({target,href}){
+  const link=document.createElement('a')
+  link.className='terminalLink'
+  link.draggable=false
+  link.title=target+'\n'+tr('Clic droit pour copier')
+  link.setAttribute('aria-label',target)
+  if(/^(?:https?:\/\/|\/api\/file\/[\w-]{32}$)/i.test(href)){
+    link.href=href
+    link.target='_blank'
+    link.rel='noopener noreferrer'
+  }
+  link.addEventListener('click',e=>{
+    if(terminal?.hasSelection()||panelSelection())return e.preventDefault()
+    if(!link.href){
+      e.preventDefault()
+      notify(tr('Ce fichier est hors du dossier autorisé. Tu peux copier son chemin.'),true)
+    }
+  })
+  return link
+}
+for(const node of [$('#xterm'),panelText])node.addEventListener('contextmenu',event=>{
+  const link=event.target.closest('.terminalLink')
+  if(!link||terminal?.hasSelection()||panelSelection())return
+  event.preventDefault()
+  event.stopPropagation()
+  copy(link.getAttribute('aria-label'))
+},{capture:true})
+// The native context menu and Ctrl+C must use the same text as the buttons.
+for(const node of [$('#term'),panelText])node.addEventListener('copy',event=>{
+  if(!event.clipboardData)return
+  const text=selectedText(node===panelText)
+  if(!text)return
+  event.clipboardData.setData('text/plain',text)
+  event.preventDefault()
+  event.stopPropagation()
+},{capture:true})
 panelText.addEventListener('scroll',()=>{
   if(panelText.clientHeight)followPanel=panelText.scrollHeight-panelText.clientHeight-panelText.scrollTop<32
 })
@@ -63,9 +120,11 @@ function drawScreen(){
   const area=$('#plainScreen')
   panel.classList.toggle('trust',!!active.trust)
   $('#questionLabel').textContent=active.trust?tr('Faire confiance à ce dossier ?'):active.dsh?tr('Activité DSH'):active.attention?tr('Question en attente'):active.state==='waiting'?tr('Le terminal attend une réponse'):tr('Écran du terminal')
-  if(area.textContent!==screen&&!(getSelection()?.toString()&&area.contains(getSelection()?.anchorNode))){
+  const signature=JSON.stringify(links)
+  if((area.textContent!==screen||panelLinks!==signature)&&!panelSelection()){
     const near=area.scrollHeight-area.clientHeight-area.scrollTop<32
-    area.textContent=screen||tr('Le terminal démarre…')
+    linkedText(area,screen||tr('Le terminal démarre…'),links,terminalLink)
+    panelLinks=signature
     if(near||active.state==='waiting')area.scrollTop=area.scrollHeight
   }
 }
@@ -89,7 +148,7 @@ function attach(){
   const ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/api/socket')
   socket=ws
   const context=active
-  ws.onopen=()=>{if(ws===socket)push({op:'attach',proof:currentProof,key:active.key})}
+  ws.onopen=()=>{if(ws===socket)push({op:'attach',proof:currentProof,key:active.key,links:true})}
   subscribed=false
   ws.onmessage=e=>{
     const m=JSON.parse(e.data)
@@ -104,6 +163,8 @@ function attach(){
       const wasWaiting=active.state==='waiting',wasTrust=active.trust
       Object.assign(active,m.live)
       screen=m.lines
+      links=m.links||[]
+      paintLinks?.(links)
       if(active.dsh&&autoView&&screen.trim().includes('\n')){
         // ACP n'a pas d'écran natif. Montrer l'activité dès la première sortie.
         toggleScreen(true,false)
@@ -131,6 +192,7 @@ function attach(){
         focusTerminal()
       })
     }
+    if(m.event==='links')paintLinks?.(m.links,m.offset)
     if(m.event==='data'&&terminal&&mode)terminal.write(m.value)
     if(m.event==='exit'){listeners.onExit(m);socket=null;detach()}
     if(m.event==='detached'){setRaw(false);notify(tr('Terminal affiché dans un autre onglet.'))}
@@ -169,6 +231,7 @@ export function showDefault(){
 function removeRaw(){
   events?.abort()
   events=null
+  paintLinks=null
   observer?.disconnect()
   observer=null
   mode=ready=false
@@ -188,6 +251,8 @@ export function detach(){
   removeRaw()
   lastWait=''
   screen=''
+  links=[]
+  panelLinks=''
   active=null
   currentProof=null
   hideClear()
@@ -237,7 +302,11 @@ function mount(Terminal,FitAddon){
     theme:{background:'#14191e',foreground:'#e6ebf0',cursor:'#86e9ba',selectionBackground:'#93edc8',selectionForeground:'#101e23',selectionInactiveBackground:'#73c3aa',blue:'#7daff9',cyan:'#6ed5ed',green:'#98d990',red:'#ff8d8d',brightBlack:'#93a2b3'}})
   fit=new FitAddon()
   terminal.loadAddon(fit)
+  // Use one clickable area for both OSC 8 and plain text links.
+  terminal.parser.registerOscHandler(8,()=>true)
   terminal.open($('#xterm'))
+  paintLinks=linkLayer(terminal,terminalLink,offset=>push({op:'links',offset}),events.signal)
+  paintLinks(links)
   selectOnDrag(terminal,events.signal)
   scrollOnTouch(terminal,events.signal)
   terminal.onSelectionChange(updateCopy)
@@ -251,7 +320,7 @@ function mount(Terminal,FitAddon){
       if(!e.shiftKey&&e.key.toLowerCase()==='c')return false
       if(e.type==='keydown'){
         e.preventDefault()
-        if(terminal.hasSelection())copy(terminal.getSelection())
+        if(terminal.hasSelection())copy(selectedText())
       }
       return false
     }
@@ -318,14 +387,15 @@ function selectOnDrag(term,signal){
   const area=term.element.querySelector('.xterm-screen')
   let press
   area.addEventListener('mousedown',e=>{
+    const link=e.target.closest('.terminalLink')
     // Le clic droit envoyé au programme effacerait la sélection avant
     // l'ouverture du menu natif du navigateur. Laisser passer contextmenu.
-    if(e.button===2&&term.hasSelection()&&term.modes.mouseTrackingMode!=='none'){
+    if(e.button===2&&(link||term.hasSelection()&&term.modes.mouseTrackingMode!=='none')){
       e.preventDefault()
       e.stopPropagation()
       return
     }
-    if(!e.isTrusted||e.button!==0||e.ctrlKey||e.altKey||e.shiftKey||e.metaKey||term.modes.mouseTrackingMode==='none')return
+    if(!e.isTrusted||e.button!==0||!link&&(e.ctrlKey||e.altKey||e.shiftKey||e.metaKey||term.modes.mouseTrackingMode==='none'))return
     e.preventDefault()
     e.stopPropagation()
     term.focus()
@@ -334,11 +404,15 @@ function selectOnDrag(term,signal){
   function resolve(e){
     if(!press)return
     if(e.type==='mousemove'&&!(e.buttons&1)){press=null;return}
-    const {clientX,clientY,detail}=press
+    const {clientX,clientY,detail,target}=press
     const drag=Math.hypot(clientX-e.clientX,clientY-e.clientY)>=3
     if(!drag&&e.type==='mousemove')return
     press=null
     if(!ready||!$('#copyText').hidden)return
+    if(!drag&&target.closest('.terminalLink')){
+      term.clearSelection()
+      return
+    }
     const select=drag||detail>1,mac=/Mac/.test(navigator.platform)
     area.dispatchEvent(new MouseEvent('mousedown',{view:window,bubbles:true,cancelable:true,
       clientX,clientY,buttons:1,detail,shiftKey:select&&!mac,altKey:select&&mac}))
@@ -347,7 +421,7 @@ function selectOnDrag(term,signal){
   document.addEventListener('mouseup',resolve,{capture:true,signal})
   // En mode "any", un simple survol en allant vers Copier effacerait la sélection.
   area.addEventListener('mousemove',e=>{
-    if(!e.buttons&&term.hasSelection())e.stopPropagation()
+    if(!e.buttons&&(term.hasSelection()||e.target.closest('.terminalLink')))e.stopPropagation()
   },{capture:true,signal})
   // xterm peut omettre l'événement si on resélectionne les mêmes cellules.
   document.addEventListener('mouseup',updateCopy,{signal})
@@ -356,6 +430,7 @@ function selectOnDrag(term,signal){
 function updateCopy(){
   const box=$('#copyText'),button=$('#termCopy')
   const selected=box.hidden?terminal?.hasSelection():box.selectionEnd>box.selectionStart
+  $('#xterm').classList.toggle('selecting',!!selected)
   button.hidden=box.hidden&&!selected
   button.disabled=!selected
   const key=$('#termKeys [data-key=interrupt]')
@@ -398,12 +473,11 @@ $('#termBack').onclick=()=>freeze(false)
 $('#termAll').onclick=()=>{$('#copyText').select();updateCopy()}
 $('#termCopy').onmousedown=$('#copyPanel').onmousedown=e=>e.preventDefault()
 $('#termCopy').onclick=()=>{
-  const box=$('#copyText')
-  const value=box.hidden?terminal?.getSelection():box.value.slice(box.selectionStart,box.selectionEnd)
+  const value=selectedText()
   if(value)copy(value)
 }
 $('#copyPanel').onclick=()=>{
-  const value=panelSelection()
+  const value=selectedText(true)
   if(value)copy(value)
 }
 $('#copyText').onselect=updateCopy
@@ -429,7 +503,7 @@ export function keypress(key){
   if(!active||!open())return notify(tr('Le terminal doit être ouvert.'),true)
   if(mode&&(!ready||!$('#copyText').hidden))return
   if(key==='interrupt'){
-    const selected=mode?terminal.getSelection():panelSelection()
+    const selected=selectedText(!mode)
     if(selected)return copy(selected)
     if(mode&&terminal.hasSelection())return
   }

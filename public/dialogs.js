@@ -465,7 +465,8 @@ export function launchDialog({cfg,rows,row,source,handoff,fork,api,onStart,onMod
       '<button type="button" data-choice="'+id+'" '+(id==='dsh'?'title="DeepSeek Harness (DSH)" ':'')+(!cfg.profiles[id]?.installed?'disabled':'')+'>'+badge(id)+'<span>'+names[id]+'</span></button>').join('')+'</div></fieldset>'+
     '<label id="proRow" hidden>'+tr('Compte Antigravity')+'<select name="pro"><option value="">'+h(accounts.agy||tr('Profil principal'))+'</option><option value="pro">'+h(accounts.pro||tr('Profil 2'))+'</option></select></label>'+
     '<label>'+tr('Nom du fil')+' <span class="optional">'+tr('facultatif')+'</span><input name="name" maxlength="100" placeholder="'+tr('Nom automatique')+'" value="'+h(title.slice(0,100))+'"></label>')+
-    (!onlyModel?'<label>'+tr('Dossier de travail')+'<input required name="folder" list="folders" autocomplete="off" spellcheck="false" value="'+h(folder)+'"></label>'+
+    (!onlyModel?'<label>'+tr('Dossier de travail')+'<input required name="folder" list="folders" aria-describedby="folderNote" autocomplete="off" spellcheck="false" value="'+h(folder)+'"></label>'+
+      '<p class="note" id="folderNote"></p>'+
       '<datalist id="folders">'+[...new Set([...cfg.projects,...rows.map(r=>r.folder).filter(f=>f?.startsWith(cfg.home+'/'))])].map(p=>'<option value="'+h(p)+'">'+h(pathLabel(p,cfg.home))+'</option>').join('')+'</datalist>':'')+
     '<div class="fields"><label>'+tr('Modèle')+'<select name="model" id="model"></select></label><label>Effort<select name="effort" id="effort"></select></label></div>'+
     '<label id="ownModel" hidden>'+tr('Identifiant du modèle')+'<input name="customModel" spellcheck="false" autocomplete="off" maxlength="150"></label>'+
@@ -497,6 +498,13 @@ export function launchDialog({cfg,rows,row,source,handoff,fork,api,onStart,onMod
     await onStart(result,draft)
   })
   const inputs=form.elements
+  let editedFolder=false
+  function folderHint(){
+    if(resume||source)return
+    const dir=inputs.folder.value.trim().replace(/^~(?=\/|$)/,cfg.home).replace(/\/+$/,'')
+    $('#folderNote').textContent=tool==='cc'&&dir===cfg.home?tr('Choisis un dossier de projet pour éviter de confirmer à chaque lancement.'):''
+  }
+  inputs.folder?.addEventListener('input',()=>{editedFolder=true;folderHint()})
   const pro=()=>tool==='agy'&&(row?!!row.pro:!!inputs.pro?.value)
   let request=0,initial,forkModel='',forkEffort='',dshModels=[]
   const match=()=>fork&&tool===source.tool&&pro()===!!source.pro
@@ -653,6 +661,10 @@ export function launchDialog({cfg,rows,row,source,handoff,fork,api,onStart,onMod
     if(full&&cfg.remoteUntil)$('#rightText').textContent+=' '+tr('Confirme avec ta clé d’accès.')
   }
   function switchTool(){
+    if(!resume&&!source&&!editedFolder&&folder===cfg.home){
+      inputs.folder.value=tool==='cc'&&cfg.ccFolder?cfg.ccFolder:folder
+    }
+    folderHint()
     forkModel=forkEffort=''
     showFork()
     $$('[data-choice]').forEach(x=>{x.classList.toggle('picked',x.dataset.choice===tool);x.setAttribute('aria-pressed',x.dataset.choice===tool)})

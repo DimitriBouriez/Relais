@@ -10,6 +10,7 @@ import { Workspace } from './workspace.mjs'
 import { binaries,cleanEnv } from './tools.mjs'
 import { imageLimits,maxText,readImages } from './images.mjs'
 import { linkMedia,streamMedia } from './media.mjs'
+import { terminalLinks } from './terminal-links.mjs'
 
 const root=path.dirname(path.dirname(fileURLToPath(import.meta.url)))
 function outsideSource(target){
@@ -24,6 +25,7 @@ const assets={
   '/locale.js':'public/locale.js',
   '/images.js':'public/images.js',
   '/media.js':'public/media.js',
+  '/terminal-text.js':'public/terminal-text.js',
   '/dialogs.js':'public/dialogs.js',
   '/remote.js':'public/remote.js',
   '/notifications.js':'public/notifications.js',
@@ -253,13 +255,14 @@ export async function serve(cfg=localCfg()){
     res.setHeader('Cross-Origin-Opener-Policy','same-origin')
     res.setHeader('Permissions-Policy','camera=(), microphone=(), geolocation=(), payment=(), usb=()')
     if(!same(req))return send(403,{error:'Accès local uniquement.'})
-    if(req.method==='GET'&&/^\/api\/media\/[\w-]{32}$/.test(req.url)){
+    const file=req.method==='GET'&&/^\/api\/(media|file)\/([\w-]{32})$/.exec(req.url)
+    if(file){
       const session=!req.headers.origin||source(req)?sessionFor(req):null
-      const stream=streamMedia(req,res,session,req.url.slice(11))
+      const stream=streamMedia(req,res,session,file[2],file[1]==='file')
       pendingRequests.add(stream)
       try{await stream}finally{
         pendingRequests.delete(stream)
-        log('média',res.writableFinished?res.statusCode:'interrompu',req)
+        log(file[1]==='file'?'fichier du terminal':'média',res.writableFinished?res.statusCode:'interrompu',req)
       }
       return
     }
@@ -364,6 +367,7 @@ export async function serve(cfg=localCfg()){
             if(!term||term.dead)return ws.close(4004)
             if(ws.remote&&!workspace.remoteAllowed(term,devices.extended(req.device)))return ws.close(4003,'Poste local requis')
             clearTimeout(authTimeout)
+            if(b.links===true)ws.readLinks=offset=>terminalLinks(sessionFor(req),cfg,term,offset)
             term.subscribe(ws)
             log('terminal','connexion '+term.options.tool,req)
             return
@@ -373,6 +377,10 @@ export async function serve(cfg=localCfg()){
           if(ws.remote&&!workspace.remoteAllowed(term,devices.extended(req.device)))return ws.close(4003,'Poste local requis')
           if(term.inserting&&!['view','resize'].includes(b.op))throw Error('Ajout des images en cours.')
           switch(b.op) {
+            case 'links':
+              if(term.owner===ws&&ws.readLinks&&Number.isInteger(b.offset)&&b.offset>=0&&b.offset<=1200)
+                term.send(ws,{event:'links',offset:b.offset,links:ws.readLinks(b.offset)})
+              break
             case 'view':term.view(ws,b.raw===true,b.cols,b.rows,b.automatic===true);break
             case 'resize':term.resize(ws,b.cols,b.rows);break
             case 'input':if(term.owner===ws)term.input(b.data,b.mouse===true);break

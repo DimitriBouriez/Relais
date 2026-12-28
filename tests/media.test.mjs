@@ -3,9 +3,121 @@ import {strict as assert} from 'node:assert'
 import fs from 'node:fs'
 import {join,dirname} from 'node:path'
 import {pathToFileURL} from 'node:url'
-import {fixture,ticket} from './fixture.mjs'
+import {get} from 'node:http'
+import {once} from 'node:events'
+import {WebSocket} from 'ws'
+import {fixture,ticket,display} from './fixture.mjs'
 import {linkMedia} from '../app/media.mjs'
 import {serve} from '../app/server.mjs'
+import {hostname} from 'node:os'
+import headless from '@xterm/headless'
+import {terminalLinks} from '../app/terminal-links.mjs'
+
+test('Terminal destinations come from the buffer, including wrapped paths and native labels',async t=>{
+  const cfg={home:'/example',projectRoot:'/example/Projects'}
+  const folder=cfg.projectRoot+'/atlas',pdf=folder+'/Fiche finale.pdf'
+  const buffer=new headless.Terminal({allowProposedApi:true,cols:110,rows:18})
+  t.after(()=>buffer.dispose())
+  const session={},term={buffer,hasOscLinks:true,options:{folder}}
+  const native='file://'+hostname()+encodeURI(pdf)
+  const url='https://example.org/a_(b)?mode=1&n=2#fin'
+  const rows=[
+    '  \x1b]8;;'+native+'\x07Aperçu\x1b]8;;\x07 et du texte',
+    '  ~/Projects/atlas/Fiche finale.pdf',
+    '  ./Fiche finale.pdf et "../Inclus.zip"',
+    '  '+url+'.',
+    '  "Fiche finale.pdf" et '+folder+'/image.webp',
+    '  file://other.example.org/blocked.pdf',
+    '  file:///example/Projects/atlas/bad%2fname.pdf',
+    '  \x1b]8;;data:text/plain,test\x07Refus\x1b]8;;\x07'
+  ]
+  const write=s=>new Promise(resolve=>buffer.write(s.replace(/\n/g,'\r\n'),resolve))
+  await write(rows.join('\n'))
+  const links=terminalLinks(session,cfg,term)
+  assert.deepEqual(links.map(l=>l.target),[pdf,pdf,pdf,cfg.projectRoot+'/Inclus.zip',url,pdf,folder+'/image.webp'])
+  assert.equal(links[0].label,'Aperçu')
+  assert.equal(links[0].end-links[0].start,6)
+  assert.equal(links[0].href,links[2].href)
+  assert.notEqual(links[0].href,terminalLinks({},cfg,term)[0].href)
+  assert.equal(links[4].href,url)
+  buffer.resize(32,18)
+  const raw=pathToFileURL(pdf).href
+  await write('\x1b[2J\x1b[H    '+raw.slice(0,28)+'\n    '+raw.slice(28)+'\n  ~/Projects/atlas/Fiche finale.pdf')
+  const small=terminalLinks(session,cfg,term)
+  assert.equal(small.length,4)
+  assert(small.every(x=>x.target===pdf&&x.href===links[0].href))
+})
+
+test('Activity links resolve from the project and respect its boundaries',()=>{
+  const home='/example',folder=home+'/Work'
+  const screen=['./café.png','rapport.zip','../Privé.pdf','~/.config/screen.png',
+    '/other/film.mp4','./.hidden/file.pdf','./.secret','/unrelated.html',
+    'https://example.org/ok.pdf','file:///example/Work/Mon%20dossier/1.webm'].join('\n')
+  const read=(f,cfg={home})=>terminalLinks({},cfg,{options:{folder:f},screen}).filter(l=>l.href)
+  assert.deepEqual(read(folder).map(l=>l.target),[folder+'/café.png',folder+'/rapport.zip',
+    'https://example.org/ok.pdf',folder+'/Mon dossier/1.webm'])
+  assert.deepEqual(read(home).map(l=>l.target),['https://example.org/ok.pdf'])
+  assert.equal(read(home,{home,projectRoot:folder}).length,2)
+})
+
+test('Terminal files require a session, a navigation and a matching type',{timeout:9000},async t=>{
+  const f=fixture(),file=name=>join(f.directory,name)
+  const pdf=Buffer.from('%PDF-1.7\n%Example\n%%EOF\n')
+  const zip=Buffer.concat([Buffer.from('504b0506','hex'),Buffer.alloc(18)])
+  fs.writeFileSync(file('été.pdf'),pdf)
+  fs.writeFileSync(file('out.zip'),zip)
+  fs.writeFileSync(file('demo.html'),'<!doctype html><title>Local page</title>')
+  fs.writeFileSync(file('wrong.pdf'),zip)
+  fs.symlinkSync(file('été.pdf'),file('pointer.pdf'))
+  const app=await serve(f.cfg)
+  t.after(async()=>{await app.close();f.remove()})
+  async function login(){
+    const r=await fetch(app.origin+'/api/pair',{method:'POST',headers:{Origin:app.origin,'Content-Type':'application/json'},
+      body:JSON.stringify({ticket:await ticket(app)})})
+    return {Cookie:r.headers.get('set-cookie').split(';')[0],proof:(await r.json()).proof}
+  }
+  const a=await login(),b=await login()
+  await app.workspace.start({id:f.ids[0],tool:'codex'})
+  const term=app.workspace.term(f.ids[0])
+  if(!term.screen)await once(term,'change')
+  const ws=new WebSocket(app.origin.replace('http:','ws:')+'/api/socket',{origin:app.origin,headers:{Cookie:a.Cookie}})
+  await once(ws,'open')
+  ws.send(JSON.stringify({op:'attach',key:term.key,proof:a.proof,links:true}))
+  await once(ws,'message')
+  const names=['été.pdf','out.zip','demo.html','wrong.pdf','pointer.pdf','missing.pdf']
+  const next=once(ws,'message')
+  await display(term,names.join('\n'))
+  const {links}=JSON.parse((await next)[0])
+  ws.close()
+  assert.equal(links.length,names.length)
+  function read(i,extra={}){
+    const headers={Cookie:a.Cookie,'Sec-Fetch-Site':'same-origin','Sec-Fetch-Mode':'navigate','Sec-Fetch-Dest':'document',...extra}
+    return new Promise((resolve,reject)=>{
+      get(app.origin+links[i].href,{headers},res=>{
+        const parts=[]
+        res.on('data',data=>parts.push(data))
+        res.on('end',()=>resolve({status:res.statusCode,headers:res.headers,body:Buffer.concat(parts)}))
+      }).on('error',reject)
+    })
+  }
+  assert.match(links[0].href,/^\/api\/file\/[\w-]{32}$/)
+  assert.equal((await read(0,{Cookie:''})).status,401)
+  assert.equal((await read(0,{Cookie:b.Cookie})).status,404)
+  assert.equal((await read(0,{'Sec-Fetch-Site':'cross-site'})).status,404)
+  assert.equal((await read(0,{'Sec-Fetch-Dest':'image'})).status,404)
+  const brief=await read(0)
+  assert.equal(brief.headers['content-type'],'application/pdf')
+  assert.match(brief.headers['content-disposition'],/^inline; filename\*=UTF-8''%C3%A9t%C3%A9\.pdf$/)
+  assert.deepEqual(brief.body,pdf)
+  const archive=await read(1)
+  assert.match(archive.headers['content-disposition'],/^attachment;/)
+  assert.deepEqual(archive.body,zip)
+  const html=await read(2,{Range:'bytes=0-15'})
+  assert.equal(html.status,200)
+  assert.match(html.headers['content-security-policy'],/^sandbox; default-src 'none';/)
+  assert.equal(html.headers['x-content-type-options'],'nosniff')
+  for(const i of [3,4,5])assert.equal((await read(i)).status,404)
+})
 
 test('Only local media targets inside the selected project scope get session handles',()=>{
   const home='/example',folder=home+'/Projects/atelier'

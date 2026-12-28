@@ -50,7 +50,9 @@ Open the sidebar and tap **Active terminals**. Choose a session marked **Needs i
 
 - **Codex.** If the terminal shows a pending question with `Shift + ←`, tap that key on your phone. Use the arrows to select an answer, check the selection and tap **Enter**. [Watch the Codex example](demo/codex-phone.gif)
 - **DeepSeek Harness.** Read the command in chat. Choose **Deny** or **Allow once** when offered. If Relais cannot show the full request, only **Deny** is available. [Watch the DSH example](demo/phone.gif)
-- **Other tools.** Follow the prompt in the interactive terminal. Tap the keyboard icon to show the on-screen keys
+- **Other tools.** Follow the prompt in the interactive terminal. The keys are at the bottom of the screen
+
+To copy a passage, tap **Select text**, press and hold a word, then adjust the handles. Tap **Copy** and **Back to live**. In the DSH activity view, press and hold the text directly.
 
 The computer runs the work and both browsers display the saved messages. Unsent drafts stay in the browser where you typed them. Revoking a device from the PC ends its access without stopping the terminals.
 
@@ -88,7 +90,15 @@ Click the **×** on a Relais tab or middle-click it. If a terminal is attached, 
 
 Automatic stops require a saved thread and an idle terminal. Relais asks before stopping a terminal it detects as busy or waiting for a reply. This detection is an estimate. Closing a browser window leaves terminals running. Unsaved drafts can be lost when closing, locking or reloading the page. A saved thread can be resumed later if the CLI supports it. Close any other terminal using the same thread before resuming here.
 
-Chat follows the tool's saved messages. A status indicator estimates activity from the terminal screen. Open **Terminal** for the authoritative screen or to answer a prompt. Paste or attach up to four PNG, JPEG or WebP images, up to 16 MiB combined, where supported by the tool.
+### Terminal and copying
+
+Active terminals open in full view. Click **Chat** to read the tool’s saved messages. You can paste or attach up to four PNG, JPEG or WebP images there, up to 16 MiB combined, where supported by the tool.
+
+- Closed threads and unsent drafts open in chat. If another screen has control, click **Terminal** to take over here
+- Drag to select text, then click **Copy** or press `Ctrl+C` (`Cmd+C` on Mac). With no selection, `Ctrl+C` still interrupts the terminal
+- If the output is scrolling, click **Select text**. The program keeps running. You can copy text still in the active terminal buffer. **Back to live** or `Esc` clears the temporary view from the browser
+- Use **-** and **+** to adjust the text size. Click the number to reset it. This preference stays in this browser
+- DSH expands its activity view as soon as it has output. You can still type and respond to permission requests
 
 ### Conversation details
 

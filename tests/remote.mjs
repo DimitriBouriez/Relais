@@ -12,7 +12,7 @@ import http from 'node:http'
 import https from 'node:https'
 import {chromium} from 'playwright'
 import {serve} from '../app/server.mjs'
-import {ticket,privateFixture,display} from './fixture.mjs'
+import {ticket,privateFixture,display,showChat} from './fixture.mjs'
 
 const f=privateFixture()
 const key=join(f.cfg.home,'test.key'),cert=join(f.cfg.home,'test.pem')
@@ -249,6 +249,7 @@ try{
     assert.equal(phone.url(),thread)
   }
   await changeDevice()
+  await showChat(phone)
   await visible(phone,'#compose .hotkey')
   assert.equal(await check({op:'devices',action:'extended',enabled:true,confirm:true}),400)
   assert.equal(await check({...elevated,approved:true,extended:true}),400)
@@ -283,6 +284,7 @@ try{
     assert.equal(app.workspace.term(f.ids[0]).info().access,mode)
   }
   await changeMode('normal')
+  await showChat(phone)
   assert.equal(approvals.length,0)
   const standard=app.workspace.term(f.ids[0])
   assert.equal(await check({op:'permissions',key:standard.key,from:'normal',mode:'full',confirmFull:true,confirmRestart:true}),400)
@@ -316,6 +318,8 @@ try{
   await app.workspace.rpc({op:'start',tool:'codex',id:f.ids[5]})
   await phone.goto(origin+'/#'+f.ids[5])
   await phone.waitForFunction(()=>document.querySelector('#plainScreen').textContent.includes('Terminal de test'))
+  await phone.locator('#termSelect:enabled').tap()
+  assert.match(await phone.locator('#copyText').inputValue(),/Terminal de test/)
   const normal=app.workspace.term(f.ids[5])
   assert.deepEqual(await nextNotification(),{question:normal.question})
   await display(normal,'Prêt')
@@ -327,6 +331,8 @@ try{
   await desktop.locator('[data-confirm]').click()
   await visible(phone,'#gate')
   assert.equal(await phone.locator('#messages').innerText(),'')
+  assert.equal(await phone.locator('#copyText').inputValue(),'')
+  assert.equal(await phone.locator('.xterm-screen').count(),0)
   assert.equal(await phone.evaluate(()=>localStorage.getItem('relais.proof')),null)
   assert.equal((await phone.reload()).status(),403)
   assert.equal(app.workspace.terms.size,2)

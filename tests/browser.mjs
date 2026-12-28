@@ -1,5 +1,5 @@
 import {chromium} from 'playwright'
-import {demo,ticket} from './fixture.mjs'
+import {demo,ticket,showChat,display} from './fixture.mjs'
 import {strict as assert} from 'node:assert'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -97,6 +97,7 @@ async function test(){
     await page.locator('#draft').fill('')
     await action('send')
     await page.locator('#dialog [type=submit]').click()
+    await showChat(page)
     await page.waitForSelector('#interaction:visible')
     await page.locator('.hotkey').click()
     await page.getByText('Quelle variante',{exact:false}).first().waitFor()
@@ -108,7 +109,7 @@ async function test(){
     await page.locator('#scroll').evaluate(el=>{el.scrollTop=el.scrollHeight})
     await page.waitForFunction(()=>document.querySelector('.toEnd').hidden)
     await action('raw')
-    await page.locator('.xterm-screen').waitFor()
+    await page.locator('#termSelect:enabled').waitFor()
     await page.keyboard.press('Shift+ArrowLeft')
     await page.waitForFunction(()=>document.querySelector('#plainScreen').textContent.includes('Quelle variante'))
     await shot('05-terminal')
@@ -120,6 +121,11 @@ async function test(){
       text:'<send_user_message_question_reply>[{"answer":"Petite"}]</send_user_message_question_reply>'}]}})
     const entries=[delivery(q,'a'),reply,delivery(answer,'b'),step('Suite du contrôle.')]
     fs.appendFileSync(example,entries.join('\n')+'\n')
+    await action('handoff')
+    await page.locator('#dialog textarea').waitFor()
+    assert.match(await page.locator('#dialog textarea').inputValue(),/360 px/)
+    await page.keyboard.press('Escape')
+    assert(await page.locator('#term').isVisible())
     await action('raw')
     const chat=page.locator('#messages')
     await chat.getByText('Quelle largeur ?', {exact:true}).waitFor()
@@ -152,6 +158,7 @@ async function test(){
     const term=[...a.workspace.terms.values()][0]
     const pid=term.proc.pid
     await page.reload()
+    await showChat(page)
     await page.locator('.hotkey').waitFor()
     assert.equal([...a.workspace.terms.values()][0].proc.pid,pid)
     assert.equal(page.url(),link)
@@ -179,6 +186,7 @@ async function test(){
     await page.locator('.match').first().waitFor()
     await shot('13-mobile-selecteur')
     await page.locator('.match').filter({hasText:'Boutique - Refonte'}).first().click()
+    await showChat(page)
     await page.locator('#interaction:visible').waitFor()
     await shot('09-mobile-question')
     await action('hidePanel')
@@ -205,4 +213,106 @@ async function test(){
     throw e
   }
 }
-try{await test()}finally{await browser.close();await a.close()}
+async function terminalCopy(){
+  const demoApp=await demo()
+  const context=await browser.newContext({locale:'fr-FR',viewport:{width:1250,height:800},permissions:['clipboard-read','clipboard-write']})
+  const page=await context.newPage()
+  context.setDefaultTimeout(5800)
+  page.on('pageerror',err=>errors.push(err.message))
+  const tty=page.locator('.xterm-rows')
+  const file=path.join(demoApp.cfg.home,'keys')
+  const typed=()=>fs.existsSync(file)?fs.readFileSync(file,'utf8'):''
+  const clipboard=()=>page.evaluate(()=>navigator.clipboard.readText())
+  const tools=['codex','cc','agy','opencode']
+  try{
+    for(const [i,tool] of tools.entries())await demoApp.workspace.start({tool,id:demoApp.ids[i]})
+    await page.goto(demoApp.origin+'/#ouvrir='+await ticket(demoApp))
+    await page.locator('.record').first().waitFor()
+    for(const [i,protocol] of ['','1000','1002','1003'].entries()){
+      const id=demoApp.ids[i],t=demoApp.workspace.term(id)
+      await page.goto(demoApp.origin+'/#'+id)
+      await page.locator('#termSelect:enabled').waitFor()
+      assert(await page.locator('#chat').isHidden())
+      assert(t.owner)
+      const control=protocol?'\x1b[?'+protocol+'h\x1b[?1006h':''
+      const text='Résumé '+tools[i]
+      await display(t,control+'  \x1b[32m'+text+'\x1b[0m et la suite\n'+'W'.repeat(t.buffer.cols))
+      await tty.filter({hasText:text}).waitFor()
+      assert(await tty.locator(':scope > div').nth(1).evaluate(row=>row.scrollWidth<=row.clientWidth+1))
+      const box=await page.locator('.xterm-screen').boundingBox()
+      const x=col=>box.x+(col+.1)*box.width/t.buffer.cols,y=box.y+.5*box.height/t.buffer.rows
+      await page.mouse.move(x(2),y)
+      await page.mouse.down()
+      await page.mouse.move(x(2+text.length),y,{steps:10})
+      await page.mouse.up()
+      await page.locator('#termCopy:enabled').waitFor()
+      if(i===0){
+        // La copie au clavier fonctionne aussi sans accès à writeText.
+        await page.evaluate(()=>{navigator.clipboard.writeText=()=>Promise.reject(Error())})
+        await page.keyboard.press('Control+c')
+        await page.evaluate(()=>{delete navigator.clipboard.writeText})
+      }else if(i===3)await page.locator('#termCopy').click()
+      else if(i===2)await page.locator('#termKeys [data-key=interrupt]').click()
+      else await page.keyboard.press('Control+Shift+c')
+      assert.equal(await clipboard(),text)
+      if(i===1){
+        await page.mouse.click(x(2),y)
+        await page.locator('#termCopy').waitFor({state:'hidden'})
+        await page.keyboard.press('Control+c')
+      }
+    }
+    // Un seul Ctrl+C sans sélection, juste après le clic simple du second outil.
+    assert.equal(typed().split('\x03').length-1,1)
+    assert.match(typed(),/\x1b\[<0;3;1M\x1b\[<0;3;1m\x03/)
+    const term=demoApp.workspace.term(demoApp.ids[3]),owner=term.owner
+    const second=await context.newPage()
+    await second.goto(page.url())
+    await second.locator('#toast').filter({hasText:'autre onglet'}).waitFor()
+    assert.equal(term.owner,owner)
+    await second.locator('#draft').press('Control+v')
+    assert.equal(await second.locator('#draft').inputValue(),'Résumé opencode')
+    assert(await page.locator('#term').isVisible())
+    await second.close()
+    await page.bringToFront()
+    await page.locator('#termLarger').click()
+    assert.equal(await page.locator('#termReset').textContent(),'16')
+    await page.reload()
+    await page.locator('#termSelect:enabled').waitFor()
+    assert.equal(await page.locator('#termReset').textContent(),'16')
+    await page.setViewportSize({width:360,height:365})
+    await page.waitForFunction(()=>Number(document.querySelector('#termReset').textContent)<16)
+    assert(await tty.locator(':scope > div').count()>=8)
+    assert(await page.locator('#xterm').evaluate(el=>el.querySelector('.xterm-screen').clientHeight<=el.clientHeight))
+    await page.setViewportSize({width:1250,height:800})
+    await page.locator('#termReset').filter({hasText:'16'}).waitFor()
+    await page.locator('#termReset').click()
+    await page.setViewportSize({width:320,height:590})
+    await page.waitForFunction(()=>document.querySelector('.xterm-screen').clientWidth<320)
+    const value='Long chemin avec des espaces/'+'dossier/'.repeat(12)+'image.png\n  texte indenté'
+    await display(term,'\x1b[?1049h'+value)
+    await tty.filter({hasText:'indenté'}).waitFor()
+    assert(await tty.evaluate(el=>[...el.children].every(row=>row.scrollWidth<=row.clientWidth+1)))
+    const before=typed(),box=page.locator('#copyText')
+    await page.locator('#termSelect').click()
+    assert.equal(await box.inputValue(),value)
+    assert(await page.locator('#termHead').evaluate(el=>el.scrollWidth<=el.clientWidth))
+    await display(term,'Calcul terminé')
+    await box.evaluate(el=>el.setSelectionRange(5,11))
+    await page.locator('#termCopy').click()
+    assert.equal(await clipboard(),'chemin')
+    await page.locator('#termAll').click()
+    await page.locator('#termCopy').click()
+    assert.equal(await clipboard(),value)
+    await page.keyboard.press('Escape')
+    await tty.filter({hasText:'Calcul terminé'}).waitFor()
+    assert.equal(await box.inputValue(),'')
+    assert.equal(typed(),before)
+    await page.locator('#termSelect').click()
+    await page.locator('#threadBar [data-act=raw]').click()
+    assert.equal(await box.inputValue(),'')
+    assert.equal(await page.locator('.xterm-screen').count(),0)
+    assert.deepEqual(errors,[])
+    console.log('Terminal par défaut, sélection, raccourcis, copie stable, zoom et deuxième écran validés')
+  }finally{await context.close();await demoApp.close()}
+}
+try{await test();await terminalCopy()}finally{await browser.close();await a.close()}

@@ -93,7 +93,8 @@ Votre navigateur s’ouvre et s’appaire localement. **Laissez le serveur tourn
 
 ## Sur le PC
 
-- **Fil et terminal.** Copiez du texte ou du code dans le fil, collez des captures et ouvrez **Terminal** pour retrouver les commandes de l’outil
+- **Terminal.** Les sessions actives s’ouvrent en grand. Sélectionnez un passage et appuyez sur `Ctrl+C`. Si le texte défile, **Sélectionner** fige l’affichage pendant la copie
+- **Fil HTML.** Retrouvez les messages enregistrés, copiez un bloc de code ou joignez une capture d’écran
 - **[Passer le relais](docs/setup.fr.md#passer-le-relais).** Continuez dans un autre outil à partir des derniers échanges ou de l’historique complet s’il tient dans le brouillon
 - **Onglets.** Cliquez sur la croix ou appuyez sur la molette. Gardez le terminal ouvert ou fermez les deux. Relais peut mémoriser votre choix
 - **Usages.** Consultez les quotas et le nombre de jetons utilisés. Le [guide des usages](docs/setup.fr.md#usages-et-coûts) détaille les estimations, le solde DeepSeek et les coûts Baseten

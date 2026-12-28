@@ -373,7 +373,7 @@ export async function serve(cfg=localCfg()){
           if(ws.remote&&!workspace.remoteAllowed(term,devices.extended(req.device)))return ws.close(4003,'Poste local requis')
           if(term.inserting&&!['view','resize'].includes(b.op))throw Error('Ajout des images en cours.')
           switch(b.op) {
-            case 'view':term.view(ws,b.raw===true,b.cols,b.rows);break
+            case 'view':term.view(ws,b.raw===true,b.cols,b.rows,b.automatic===true);break
             case 'resize':term.resize(ws,b.cols,b.rows);break
             case 'input':if(term.owner===ws)term.input(b.data);break
             case 'key':term.keypress(b.key);log('touche',term.options.tool,req);break

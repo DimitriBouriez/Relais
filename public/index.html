@@ -70,7 +70,12 @@
             <button type="button" class="toEnd iBtn" data-act="latest" title="Revenir en bas" aria-label="Revenir en bas" hidden><span data-icon="arrow-down"></span></button>
             <div id="promptDock">
               <div id="interaction" class="reading" hidden>
-                <div class="screenTop"><b id="questionLabel">Question du terminal</b><button class="textBtn" data-act="raw">Agrandir <span data-icon="maximize-2"></span></button><button class="iBtn" data-act="hidePanel" aria-label="Replier" title="Replier"><span data-icon="chevron-down"></span></button></div>
+                <div class="screenTop">
+                  <b id="questionLabel">Question du terminal</b>
+                  <button class="textBtn" id="copyPanel" hidden><span data-icon="copy"></span> Copier</button>
+                  <button class="textBtn" data-act="raw">Agrandir <span data-icon="maximize-2"></span></button>
+                  <button class="iBtn" data-act="hidePanel" aria-label="Replier" title="Replier"><span data-icon="chevron-down"></span></button>
+                </div>
                 <pre id="plainScreen" tabindex="0" aria-label="Écran interactif"></pre>
                 <div id="inlineKeys" class="keys"></div>
               </div>
@@ -99,9 +104,23 @@
             </div>
           </div>
           <div id="term" hidden>
-            <div id="termHead"></div>
-            <div id="xterm"></div>
-            <div class="keys" id="termKeys"></div>
+            <div id="termHead">
+              <span id="termStatus" role="status"></span>
+              <div id="termZoom">
+                <button id="termSmaller" aria-label="Réduire le texte" title="Réduire le texte"><span data-icon="minus"></span></button>
+                <button id="termReset" aria-label="Taille par défaut" title="Taille par défaut"></button>
+                <button id="termLarger" aria-label="Agrandir le texte" title="Agrandir le texte"><span data-icon="plus"></span></button>
+              </div>
+              <button id="termSelect" title="Figer le texte pour le sélectionner"><span data-icon="text-cursor"></span> Sélectionner</button>
+              <button id="termBack" hidden><span data-icon="arrow-left"></span> Retour au direct</button>
+              <button id="termAll" hidden>Tout sélectionner</button>
+              <button id="termCopy" hidden><span data-icon="copy"></span> Copier</button>
+            </div>
+            <div id="termSurface">
+              <div id="xterm"></div>
+              <div class="keys" id="termKeys"></div>
+              <textarea id="copyText" aria-label="Texte du terminal" readonly inputmode="none" autocomplete="off" spellcheck="false" hidden></textarea>
+            </div>
           </div>
         </div>
       </article>

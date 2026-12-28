@@ -1,6 +1,6 @@
 import {strict as assert} from 'node:assert'
 import {chromium} from 'playwright'
-import {demo,ticket,display} from './fixture.mjs'
+import {demo,ticket,display,showChat} from './fixture.mjs'
 
 const a=await demo(),browser=await chromium.launch()
 const page=await browser.newPage({locale:'fr-FR',viewport:{width:1366,height:840}})
@@ -29,6 +29,7 @@ try{
   await page.locator('.record').first().click()
   await act('send')
   await page.locator('#dialog [type=submit]').click()
+  await showChat(page)
   await act('hidePanel')
   await mode('waiting')
   const term=a.workspace.term(a.ids[0])

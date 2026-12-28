@@ -413,7 +413,7 @@ function drawHeader(){
     '<div class="threadActions">'+btn('rename','pencil',tr('Renommer'))+btn('star','pin',row.star?tr('Désépingler'):tr('Épingler'),'aria-pressed="'+!!row.star+'"')+btn('copyLink','link',tr('Copier le lien local'))+
     btn('metrics','info',tr('Détails de la conversation'),'aria-haspopup="dialog"')+
     '<button data-act="handoff" class="lightBtn" title="'+tr('Passer le relais')+'" aria-label="'+tr('Passer le relais')+'">'+icon('arrow-left-right',16)+'<span>'+tr('Passer le relais')+'</span></button>'+
-    (t?.dsh?'<button data-act="keys" class="lightBtn terminalBtn" aria-label="'+tr('Activité DSH')+'" aria-expanded="'+terminal.isPanel()+'">'+icon('activity',17)+'<span>'+tr('Activité DSH')+'</span></button>':
+    (t?.dsh?'<button data-act="keys" class="lightBtn terminalBtn" aria-expanded="'+terminal.isPanel()+'">'+icon(terminal.isPanel()?'messages-square':'activity',17)+'<span>'+(terminal.isPanel()?tr('Fil HTML'):tr('Activité DSH'))+'</span></button>':
       t?'<button data-act="raw" class="lightBtn terminalBtn" aria-label="'+tr('Basculer entre le terminal et le fil')+'">'+icon(terminal.isRaw()?'messages-square':'square-terminal',17)+'<span>'+(terminal.isRaw()?tr('Fil HTML'):'Terminal')+'</span></button>':'')+
     '<button class="iBtn ellipsis" data-act="details" aria-label="Options">'+icon('ellipsis')+'</button></div>'
   drawSettings()
@@ -773,7 +773,10 @@ const callbacks={
 }
 function connectLive(){
   const t=live(activeID)
-  if(terminal.terminalKey()!==t?.key)terminal.connect(t,proof,callbacks)
+  if(terminal.terminalKey()!==t?.key){
+    const draft=$('#draft').value||pictures?.get(activeID).length
+    terminal.connect(t,proof,callbacks,!draft&&!restricted(activeID))
+  }
 }
 async function openQuestion(question){
   if(!proof||!cfg){
@@ -915,7 +918,7 @@ function launch(params={}){
       else {
         connectLive()
         drawHeader()
-        $('#draft').focus({preventScroll:true})
+        if(!terminal.isRaw())$('#draft').focus({preventScroll:true})
       }
       notify(source?tr('Brouillon préparé. Rien n’a été envoyé.'):same?tr('Terminal repris.'):tr('Terminal ouvert.'))
       if(params.fork&&!same)await route()
@@ -1052,14 +1055,17 @@ async function handle(act,element){
     case 'handoff':
     case 'fork':{
       const handoff=act==='handoff'
-      const m=handoff?currentMessages.findLast(msg=>!msg.partial):
-        currentMessages.find(msg=>msg.key===element.closest('.msg')?.dataset.mid)
-      if(handoff&&!m)return notify(tr('Aucun échange disponible pour le relais.'),true)
-      if(!m||!r||element.disabled)return
-      const key=m.key
+      if(!r||element.disabled)return
       element.disabled=true
       element.setAttribute('aria-busy','true')
       try{
+        // Le fil HTML ne se rafraîchit pas pendant l'affichage du terminal.
+        const messages=handoff&&terminal.isRaw()?(await rpc({op:'messages',id,before:null})).messages:currentMessages
+        if(!proof||activeID!==id||$('#dialog').open)return
+        const m=handoff?messages.findLast(msg=>!msg.partial):
+          messages.find(msg=>msg.key===element.closest('.msg')?.dataset.mid)
+        if(!m)return notify(tr('Aucun échange disponible pour le relais.'),true)
+        const key=m.key
         const fork=await rpc({op:'fork',id,key,handoff})
         if(!proof||activeID!==id||$('#dialog').open)return
         const {target}=fork
@@ -1193,6 +1199,7 @@ function bind(){
   window.matchMedia('(max-width:880px)').addEventListener('change',resizeSide)
   document.addEventListener('visibilitychange',()=>{
     if(document.hidden)return
+    terminal.showDefault()
     sync()
     // A background tab may wake after the automatic retries have ended.
     if(thread()?.tool==='dsh'&&!reading)loadMessages('sync').catch(showError)

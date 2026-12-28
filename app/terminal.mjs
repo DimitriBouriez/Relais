@@ -179,12 +179,20 @@ export class Term extends EventEmitter {
   subscribe(client){
     this.clients.add(client)
     this.send(client,{event:'screen',lines:this.screen,live:this.info()})
-    client.on('close',()=>{this.clients.delete(client);if(this.owner===client)this.owner=null})
+    client.on('close',()=>{this.clients.delete(client);this.release(client)})
   }
-  view(client,raw,cols,rows){
+  release(client){
+    client.raw=false
+    if(this.owner!==client)return
+    this.owner=null
+    if(!this.dead)this.status()
+  }
+  view(client,raw,cols,rows,automatic=false){
     if(this.dsh)return
-    if(!raw) {client.raw=false;if(this.owner===client)this.owner=null;return}
+    if(!raw)return this.release(client)
     if(this.owner&&this.owner!==client) {
+      // Seul un clic explicite peut déplacer le terminal d'un écran à l'autre.
+      if(automatic)return this.send(client,{event:'detached'})
       this.owner.raw=false
       this.send(this.owner,{event:'detached'})
     }
@@ -192,6 +200,7 @@ export class Term extends EventEmitter {
     this.resize(client,cols,rows)
     client.raw=true
     this.send(client,{event:'replay',value:this.serializer.serialize({scrollback:500}),cols:this.buffer.cols,rows:this.buffer.rows})
+    this.status()
   }
   resize(client,cols,rows){
     if(this.owner!==client||!Number.isInteger(cols)||!Number.isInteger(rows))return

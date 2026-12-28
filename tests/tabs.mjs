@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import {join} from 'node:path'
 import {setTimeout as wait} from 'node:timers/promises'
 import {chromium} from 'playwright'
-import {demo,ticket,display} from './fixture.mjs'
+import {demo,ticket,display,showChat} from './fixture.mjs'
 
 const app=await demo(),browser=await chromium.launch()
 const page=await browser.newPage({locale:'fr-FR',viewport:{width:1250,height:800}})
@@ -47,6 +47,7 @@ try{
   await tab(third).waitFor()
   await checkOrder([second,third,first])
   assert.equal(page.url(),app.origin+'/#'+third)
+  await showChat(page)
   await page.locator('#draft').fill('Brouillon du fil actif')
   await tab(third).dragTo(tab(second))
   await checkOrder([third,second,first])
@@ -113,6 +114,7 @@ try{
   assert(!w.term(first)&&!w.term(second)&&w.term(third))
   const term=w.term(third)
   await page.setViewportSize({width:360,height:720})
+  await showChat(page)
   await page.locator('#draft').fill('Ne pas envoyer')
   await close(third)
   await dialog.locator('.explain').filter({hasText:'brouillon'}).waitFor()

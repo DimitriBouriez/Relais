@@ -66,7 +66,7 @@ export function imageBox({limits,current,showChat,canAttach}){
   attach.onclick=()=>{if(!busy()){chooserID=current();picker.click()}}
   picker.onchange=()=>{add([...picker.files],chooserID);picker.value=''}
   document.addEventListener('paste',e=>{
-    if(!current()||$('#shell').hidden||$('#dialog').open||!e.clipboardData)return
+    if(!current()||$('#shell').hidden||$('#dialog').open||!$('#copyText').hidden||!e.clipboardData)return
     const files=[...e.clipboardData.files].filter(f=>f.type.startsWith('image/'))
     if(!files.length)return
     e.preventDefault()
@@ -77,14 +77,14 @@ export function imageBox({limits,current,showChat,canAttach}){
   document.addEventListener('dragover',e=>{
     if(!hasFiles(e))return
     e.preventDefault()
-    if(current()&&canAttach()&&!$('#dialog').open&&!busy())editor.classList.add('dropping')
+    if(current()&&canAttach()&&!$('#dialog').open&&$('#copyText').hidden&&!busy())editor.classList.add('dropping')
   })
   document.addEventListener('dragleave',e=>{if(!e.relatedTarget)editor.classList.remove('dropping')})
   document.addEventListener('drop',e=>{
     editor.classList.remove('dropping')
     if(!hasFiles(e))return
     e.preventDefault()
-    if(current()&&!$('#dialog').open&&!$('#shell').hidden)add([...e.dataTransfer.files])
+    if(current()&&!$('#dialog').open&&$('#copyText').hidden&&!$('#shell').hidden)add([...e.dataTransfer.files])
   })
   return {draw,get,remove,drafts,clear(){
     for(const entries of drafts.values())for(const item of entries)URL.revokeObjectURL(item.url)

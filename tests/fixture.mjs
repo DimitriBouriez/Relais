@@ -116,8 +116,15 @@ export function withDsh(f){
 }
 // Rejouer une sortie dans le terminal de démonstration sans saisir de demande.
 export async function display(term,text){
-  await new Promise(resolve=>term.buffer.write('\x1b[2J\x1b[H'+text.replace(/\n/g,'\r\n'),resolve))
+  const value='\x1b[2J\x1b[H'+text.replace(/\n/g,'\r\n')
+  await new Promise(resolve=>term.buffer.write(value,resolve))
+  for(const client of term.clients)if(client.raw)term.send(client,{event:'data',value})
   term.inspect()
+}
+export async function showChat(page){
+  await page.locator('#termSelect:enabled').waitFor()
+  await page.locator('#threadBar [data-act=raw]').click()
+  await page.locator('#chat').waitFor()
 }
 export function launchFile(app) {
   return new Promise((ok,fail)=>{

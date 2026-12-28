@@ -1,6 +1,6 @@
 // Parcours de reprise sur les quatre formats, dans un profil vide et jetable.
 import {chromium} from 'playwright'
-import {demo,launchFile} from './fixture.mjs'
+import {demo,launchFile,showChat} from './fixture.mjs'
 import {pathToFileURL} from 'node:url'
 import {strict as assert} from 'node:assert'
 import {randomUUID} from 'node:crypto'
@@ -16,9 +16,10 @@ page.setDefaultTimeout(5800)
 const act=s=>page.locator('[data-act="'+s+'"]:visible').first().click()
 const submit=()=>page.locator('#dialog [type=submit]').click()
 const screen=s=>page.waitForFunction(text=>document.querySelector('#plainScreen').textContent.includes(text),s)
-const open=async id=>{
+const open=async (id,active=false)=>{
   await page.goto(a.origin+'/#'+id)
   await page.waitForFunction(s=>location.hash==='#'+s&&document.querySelector('.selected [data-id]')?.dataset.id===s,id)
+  if(active)await showChat(page)
   await page.locator('#messages .prose').first().waitFor()
 }
 const choose=s=>page.locator('[data-choice="'+s+'"]').click()
@@ -95,6 +96,7 @@ try{
       await page.locator('#effort').selectOption('xhigh')
     }
     await submit()
+    await showChat(page)
     if(tool==='cc'){
       const draft=page.locator('#draft'),send=page.locator('[data-act=send]')
       const key=name=>page.locator('#inlineKeys [data-key='+name+']').click()
@@ -269,6 +271,7 @@ try{
   assert.equal(a.workspace.terms.size,3)
   await page.setViewportSize({width:1366,height:840})
   await page.locator('#history a[data-id="'+a.ids[0]+'"]').click()
+  await showChat(page)
   await page.locator('#draft').fill('Ce brouillon reste intact')
   await stopFrom('#currentRuns',3).click()
   await page.locator('#dialog .contextLine b').filter({hasText:'Recherche dans le catalogue'}).waitFor()
@@ -323,6 +326,7 @@ try{
   await page.waitForFunction(()=>location.hash.startsWith('#draft:'))
   const old=page.url()
   await screen('question en attente')
+  await showChat(page)
   await page.locator('.hotkey').click()
   await screen('Quelle variante')
   await page.locator('#inlineKeys [data-key=enter]').click()
@@ -338,6 +342,7 @@ try{
   assert.equal(a.workspace.term(id).options.model,'')
   await page.goto(old)
   await page.reload()
+  await showChat(page)
   await page.locator('#messages .prose').first().waitFor()
   assert.equal(await page.locator('.selected .openTab').getAttribute('data-id'),id)
   await act('new')
@@ -356,7 +361,7 @@ try{
   await screen('question en attente')
   assert.deepEqual([...a.workspace.terms.keys()],liveKeys)
   // Changer les droits conserve le fil et le brouillon, sans toucher aux autres terminaux.
-  await open(id)
+  await open(id,true)
   const previous=a.workspace.term(id),draft='Texte en attente dans Relais'
   const otherKeys=liveKeys.filter(key=>key!==previous.key)
   fs.writeFileSync(path.join(a.cfg.home,'idle'),'')

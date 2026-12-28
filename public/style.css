@@ -334,7 +334,10 @@ main{min-width:0;min-height:0;display:flex;flex-direction:column}
 #permission pre{background:var(--surface);color:var(--ink);white-space:pre-wrap;overflow:auto;max-height:20dvh;padding:10px;margin:9px 0;border-radius:8px;tab-size:2;font:12px/1.5 Mono,monospace}
 #permission>div{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:8px}
 #permission button{padding:8px 12px;min-height:36px;font-size:13px}
-#interaction.dsh #plainScreen{white-space:pre-wrap;overflow-wrap:anywhere}
+#chat:has(#interaction.dsh:not([hidden]))>:is(#scroll,.toEnd){display:none}
+#promptDock:has(#interaction.dsh:not([hidden])){display:flex;flex-direction:column;flex:1;min-height:0;overflow:auto}
+#interaction.dsh{display:flex;flex-direction:column;flex:1;min-height:96px;width:calc(100% - 24px)}
+#interaction.dsh #plainScreen{flex:1;max-height:none;white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px}
 #promptDock:has(#permission:not([hidden])){overflow:auto}
 #permission:not([hidden])~#compose #activity{display:none}
 #activity{display:flex;align-items:center;gap:9px;min-height:37px;padding:3px 6px 3px 13px;margin:0 0 8px;color:var(--accent);background:var(--pale);border-radius:12px;font-size:13px;font-weight:590}
@@ -423,13 +426,30 @@ main{min-width:0;min-height:0;display:flex;flex-direction:column}
 #interaction.trust .keys button:not([data-key=escape],[data-key=up],[data-key=down],[data-key=enter]){display:none}
 .keys button.special{color:var(--mint);border-color:#628c7c;background:#25403b}
 #term{background:#14191e;color:#eaefef}
-#termHead{display:flex;gap:10px;justify-content:space-between;align-items:center;padding:8px 18px;color:#cbd6da;font-size:12px}
-#termHead b{display:flex;gap:8px;align-items:center}
-#termHead button{padding:6px 11px;background:#2c363c;border-radius:6px}
-#termHead button:hover{color:white;background:#46525b}
-#xterm{margin:4px 6px 4px 15px;flex:1;min-height:0;min-width:0;overflow:hidden}
+#termHead{display:flex;gap:10px;align-items:center;flex:none;padding:7px 15px;color:#dbe5e8;font-size:12.5px;background:#1a2228;border-bottom:1px solid #2c363c}
+#termHead button,#termZoom{background:#2b363e;border-radius:7px}
+#termHead button{padding:5px 10px;min-height:32px;gap:6px;font-weight:500}
+#termHead button:hover:not(:disabled){color:white;background:#41505b}
+#termStatus{display:flex;align-items:center;gap:8px;margin-right:auto;min-width:0;line-height:1.15}
+#termStatus:before{content:"";flex:none;width:7px;height:7px;background:var(--mint);border-radius:50%}
+#termStatus[data-state=waiting]:before{background:#ffbf6b}
+#termStatus[data-state=connecting]:before{background:#91a1ac}
+#termHead #termCopy{background:#95eac3;color:#12382d}
+#termHead #termCopy:hover:not(:disabled){background:#b4f7d8}
+#termHead #termBack{margin-right:auto;background:none;color:var(--mint);padding-left:0}
+#termZoom{display:flex}
+#termZoom button{padding:0;min-width:32px;font-variant-numeric:tabular-nums}
+#termHead .i{width:16px;height:16px}
+#termSurface{display:flex;flex-direction:column;flex:1;min-height:0;position:relative}
+/* xterm mesure lui-même chaque cellule, y compris pour la sélection. */
+#xterm{margin:12px 6px 6px 15px;flex:1;min-height:0;min-width:0;overflow:hidden;letter-spacing:normal}
+#xterm[inert],#termSurface:has(#copyText:not([hidden])) #termKeys{visibility:hidden}
+#copyText{position:absolute;inset:0;width:100%;height:100%;resize:none;padding:12px 15px;white-space:pre-wrap;overflow-wrap:anywhere;letter-spacing:0;font:14px/1.5 Mono,monospace;color:#e6ebf0;background:#14191e;border:0;box-shadow:none;border-radius:0;cursor:text;user-select:text;overscroll-behavior:contain}
+#copyText::selection,#plainScreen::selection{background:#93edc8;color:#101e23}
 .xterm{height:100%}
+#xterm .xterm-viewport{background:#14191e}
 #term .keys{padding:11px 15px max(11px,env(safe-area-inset-bottom));justify-content:center}
+#term .keys button{flex:none}
 #dialog{width:min(526px,calc(100vw - 32px));border:1px solid var(--rule);box-shadow:0 20px 70px #080f1c33,0 3px 8px #080f1c08;border-radius:19px;max-height:calc(100dvh - 44px);color:var(--ink);background:var(--surface);padding:0;overflow:hidden}
 #dialog[open]{display:flex;flex-direction:column;animation:open .18s ease-out}
 #dialog::backdrop{background:#111c2861;backdrop-filter:blur(3px)}
@@ -705,6 +725,7 @@ main{min-width:0;min-height:0;display:flex;flex-direction:column}
   .day{font-size:10px;padding:9px 13px}
   #threadBar{padding:9px 9px;gap:6px}
   #threadBar>.badge,.threadActions .lightBtn span{display:none}
+  .threadActions .terminalBtn span{display:inline}
   .threadActions{gap:0}
   .threadTitle b{font-size:14px}
   .threadTitle small{font-size:11px}
@@ -752,7 +773,14 @@ main{min-width:0;min-height:0;display:flex;flex-direction:column}
   .keys{gap:5px;padding:7px;max-height:96px}
   .keys button{min-width:36px;min-height:34px;font-size:12px}
   #xterm{margin-left:5px}
-  #termHead{padding:4px 12px}
+  #termHead{padding:5px 8px;gap:5px;font-size:12px}
+  #termHead button{padding:5px 8px;min-height:36px}
+  #termZoom button{padding:0}
+  #termStatus{gap:5px}
+  #termHead:has(#termCopy:not([hidden])) #termZoom{display:none}
+  #termHead #termBack .i,#termHead #termCopy .i{display:none}
+  #copyText{padding:10px}
+  #interaction.dsh #plainScreen{font-size:12px}
   #term .keys{justify-content:flex-start;padding:8px 8px max(8px,env(safe-area-inset-bottom))}
   .screenTop{padding:3px 8px 3px 11px;gap:5px;font-size:12px}
   #dialog{width:calc(100% - 18px);max-height:calc(100dvh - 26px);border-radius:16px}
@@ -780,6 +808,12 @@ main{min-width:0;min-height:0;display:flex;flex-direction:column}
   .accessChoices .bindChoice{gap:8px;padding:7px 9px}
   .accessChoices .bindChoice small{margin-top:2px}
   .accessNote{padding:6px 12px}
+}
+@media(max-width:375px){
+  #termHead{font-size:11.5px;gap:4px}
+  #termHead button{padding:4px 6px}
+  #termZoom button{min-width:29px;padding:0}
+  #termHead #termSelect .i{display:none}
 }
 @media(max-height:730px){#promptDock{overflow:auto;overscroll-behavior:contain}#promptDock:before{display:none}#chat:has(#interaction:not([hidden])) .toEnd{display:none}}
 @media(max-width:445px){
@@ -818,7 +852,8 @@ main{min-width:0;min-height:0;display:flex;flex-direction:column}
   #dialog form:has(#permissions:not([hidden])) .agentChoices button{min-height:42px;gap:3px}
   #dialog form:has(#permissions:not([hidden])) :is(input,select){margin-top:4px}
 }
-@media(max-height:490px){.top{height:39px}#threadBar{padding-top:5px;padding-bottom:5px}.threadTitle small{display:none}.editor #draft{min-height:32px;max-height:19dvh}#promptDock{padding:3px 0}#term .keys{max-height:62px}#plainScreen{max-height:22dvh}#interaction{margin-bottom:4px}#promptDock:focus-within #plainScreen{max-height:19dvh}}
+@media(max-height:490px){.top{height:39px}#threadBar{padding-top:5px;padding-bottom:5px}.threadTitle small{display:none}.editor #draft{min-height:32px;max-height:19dvh}#promptDock{padding:3px 0}#term .keys{flex-wrap:nowrap;justify-content:flex-start}#plainScreen{max-height:22dvh}#interaction{margin-bottom:4px}#promptDock:focus-within #plainScreen{max-height:19dvh}}
+@media(max-height:345px){#xterm{margin-block:2px}#termHead{padding-block:2px}#term .keys{padding-block:4px}}
 @media(min-width:540px) and (max-height:430px){
   #dialog:has(.saveTabChoice){width:min(660px,calc(100% - 18px));max-height:calc(100dvh - 10px);border-radius:13px}
   #dialog:has(.saveTabChoice) header,#dialog:has(.saveTabChoice) footer{padding:4px 14px}

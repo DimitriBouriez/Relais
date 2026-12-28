@@ -93,7 +93,8 @@ Your default browser opens and pairs locally. **Keep the server running.** Stopp
 
 ## On the desktop
 
-- **Chat and terminal.** Copy text or code in chat, paste screenshots and open **Terminal** for the tool’s own controls
+- **Terminal.** Active sessions open in the full terminal. Drag to select text and press `Ctrl+C`. If the output is scrolling, use **Select text** to hold it still while you copy
+- **Chat.** Read saved messages, copy a code block or attach a screenshot
 - **[Hand off](docs/setup.md#hand-off).** Continue in another tool with recent messages or the whole conversation if it fits in the draft
 - **Tabs.** Click the close button or middle-click a tab. Keep the terminal running or stop it too. Relais can remember your choice
 - **Usage.** Check available quotas and token counts. The [usage guide](docs/setup.md#usage-and-costs) covers estimates, DeepSeek balances and Baseten costs

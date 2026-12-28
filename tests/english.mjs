@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import {join} from 'node:path'
 import {randomUUID} from 'node:crypto'
 import {chromium} from 'playwright'
-import {fixture,ticket} from './fixture.mjs'
+import {fixture,ticket,showChat} from './fixture.mjs'
 import {serve} from '../app/server.mjs'
 
 const f=fixture(),originalFetch=globalThis.fetch
@@ -59,6 +59,8 @@ try{
   await page.keyboard.press('Escape')
   await page.locator('[data-act=send]').click()
   await page.locator('dialog [type=submit]').click()
+  await page.getByRole('button',{name:'Select text'}).waitFor()
+  await showChat(page)
   await page.locator('[data-act=permissions]').click()
   assert.equal(await page.locator('dialog').getAttribute('aria-label'),'Conversation permissions')
   assert.match(await page.locator('.accessNote .note').textContent(),/draft stays/)

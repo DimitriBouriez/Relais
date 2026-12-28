@@ -50,7 +50,9 @@ Ouvrez le volet latéral puis **Terminaux actifs**. Choisissez un fil marqué **
 
 - **Codex.** Si le terminal indique une question en attente avec `Maj + ←`, touchez ce raccourci sur le téléphone. Utilisez les flèches pour sélectionner une réponse, vérifiez votre choix et touchez **Entrée**. [Voir l’exemple Codex](demo/codex-phone.fr.gif)
 - **DeepSeek Harness.** Lisez la commande dans le fil. Choisissez **Refuser** ou **Autoriser une fois** selon les options proposées. Si Relais ne peut pas afficher la demande complète, seul le refus est possible. [Voir l’exemple DSH](demo/phone.fr.gif)
-- **Autres outils.** Suivez les indications du terminal interactif. Touchez l’icône du clavier pour afficher les touches à l’écran
+- **Autres outils.** Suivez les indications du terminal interactif. Les touches sont au bas de l’écran
+
+Pour copier un passage, touchez **Sélectionner**, faites un appui long sur un mot et ajustez les poignées. Touchez **Copier** puis **Retour au direct**. Dans l’activité DSH, faites directement un appui long sur le texte.
 
 Le travail s’exécute sur le PC et les deux navigateurs affichent les messages enregistrés. Les brouillons restent dans le navigateur où vous les avez saisis. Vous pouvez retirer l’accès à un appareil depuis le PC sans arrêter les terminaux.
 
@@ -88,7 +90,15 @@ Cliquez sur la croix d’un onglet Relais ou appuyez sur la molette. Si un termi
 
 L’arrêt automatique exige un fil enregistré et un terminal au repos. Relais demande confirmation si le terminal semble travailler ou attendre une réponse. Cette détection reste une estimation. Fermer la fenêtre du navigateur laisse les terminaux ouverts. Les brouillons non envoyés peuvent être perdus à la fermeture de la page, au verrouillage ou au rechargement. Un fil enregistré peut être repris si l’outil le permet. Fermez tout autre terminal qui l’utilise avant de le reprendre.
 
-Le fil HTML suit les messages enregistrés. L’indicateur de travail interprète le contenu de l’écran. Ouvrez **Terminal** pour vérifier l’état réel ou répondre à une question. Vous pouvez coller ou joindre jusqu’à quatre images PNG, JPEG ou WebP, dans la limite de 16 Mio au total et selon l’outil.
+### Terminal et copie
+
+Les terminaux actifs s’ouvrent en grand. Cliquez sur **Fil HTML** pour lire les messages enregistrés. Vous pouvez y coller ou joindre jusqu’à quatre images PNG, JPEG ou WebP, dans la limite de 16 Mio au total et selon l’outil.
+
+- Un fil fermé ou un brouillon à relire s’ouvre dans le fil HTML. Si le terminal est déjà affiché ailleurs, cliquez sur **Terminal** pour en prendre la main ici
+- Sélectionnez du texte à la souris puis cliquez sur **Copier** ou utilisez `Ctrl+C` (`Cmd+C` sur Mac). Sans sélection, `Ctrl+C` reste la commande d’interruption du terminal
+- Si le texte défile, cliquez sur **Sélectionner**. Le programme continue de tourner. Vous pouvez copier le texte encore présent dans le tampon actif. **Retour au direct** ou `Échap` efface cette copie temporaire du navigateur
+- Ajustez la taille avec les boutons **-** et **+**. Cliquez sur le nombre pour revenir à la taille par défaut. Ce réglage reste dans ce navigateur
+- DSH affiche son activité en grand dès la première sortie. La saisie et les demandes d’autorisation restent disponibles
 
 ### Détails de la conversation
 

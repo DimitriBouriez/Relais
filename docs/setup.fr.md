@@ -52,7 +52,7 @@ Ouvrez le volet latéral puis **Terminaux actifs**. Choisissez un fil marqué **
 - **DeepSeek Harness.** Lisez la commande dans le fil. Choisissez **Refuser** ou **Autoriser une fois** selon les options proposées. Si Relais ne peut pas afficher la demande complète, seul le refus est possible. [Voir l’exemple DSH](demo/phone.fr.gif)
 - **Autres outils.** Suivez les indications du terminal interactif. Les touches sont au bas de l’écran
 
-Pour copier un passage, touchez **Sélectionner**, faites un appui long sur un mot et ajustez les poignées. Touchez **Copier** puis **Retour au direct**. Dans l’activité DSH, faites directement un appui long sur le texte.
+Pour copier un passage, touchez l’icône du curseur de texte à droite du réglage de taille. Faites un appui long sur un mot et ajustez les poignées. Touchez **Copier** puis la flèche de retour au direct. Dans l’activité DSH, faites directement un appui long sur le texte.
 
 Le travail s’exécute sur le PC et les deux navigateurs affichent les messages enregistrés. Les brouillons restent dans le navigateur où vous les avez saisis. Vous pouvez retirer l’accès à un appareil depuis le PC sans arrêter les terminaux.
 
@@ -103,7 +103,7 @@ Les terminaux actifs s’ouvrent en grand. Cliquez sur **Fil HTML** pour lire le
 - Cliquez ou appuyez sur un lien souligné pour ouvrir une page web, un PDF, une image ou une vidéo dans un nouvel onglet. Les archives ZIP se téléchargent directement. Les pages HTML locales s’ouvrent en aperçu statique
 - Un clic droit sur un lien copie l’adresse web ou le chemin complet sur le PC. Une sélection de texte reste prioritaire. Les chemins relatifs partent du dossier de lancement du terminal. Les fichiers restent soumis aux [limites de la visionneuse](#images-et-vidéos)
 - Si le texte défile, cliquez sur **Sélectionner**. Le programme continue de tourner. Vous pouvez copier le texte encore présent dans le tampon actif. **Retour au direct** ou `Échap` efface cette copie temporaire du navigateur
-- Ajustez la taille avec les boutons **-** et **+**. Cliquez sur le nombre pour revenir à la taille par défaut. Ce réglage reste dans ce navigateur
+- Dans la barre du titre, ajustez la taille du texte avec **-** et **+**. Cliquez sur le nombre pour revenir à la taille par défaut. Ce réglage reste dans ce navigateur
 - DSH affiche son activité en grand dès la première sortie. La saisie et les demandes d’autorisation restent disponibles
 
 ### Détails de la conversation

@@ -61,6 +61,8 @@ try{
   const panel=page.locator('#plainScreen')
   await panel.filter({hasText:'Reply from DSH'}).waitFor()
   assert(await page.locator('#scroll').isHidden())
+  assert(await page.locator('#termHead').isHidden())
+  assert(await page.locator('#termStatus').isHidden())
   assert(await page.locator('#draft').isVisible())
   await panel.evaluate(el=>{
     const text=el.firstChild

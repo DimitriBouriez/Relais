@@ -101,7 +101,8 @@ function lockScreen(reason='') {
   $('#dialog').close()
   $('#dialog').replaceChildren()
   $('#draft').value=''
-  for(const id of ['history','quick','messages','tabs','currentRuns','threadBar','settings','actionHint','tabCount','toast'])$('#'+id).replaceChildren()
+  for(const id of ['history','quick','messages','tabs','currentRuns','threadBadge','threadActions','settings','actionHint','tabCount','toast'])$('#'+id).replaceChildren()
+  threadLabels('','')
   $('#query').value=''
   $('#gateText').textContent=reason||tr('Ce navigateur est verrouillé.')
   $('#gateHelp').hidden=false
@@ -402,20 +403,25 @@ async function closeTab(id){
     $('#dialog').close()
   }
 }
+function threadLabels(title,info){
+  const name=$('.threadTitle b'),folder=$('.threadTitle small')
+  name.title=name.textContent=title
+  folder.title=folder.textContent=info
+}
 function drawHeader(){
   const row=thread()
   if(!row)return
   const t=live(activeID)
   const folder=pathLabel(row.folder,cfg.home)
   const info=label(row)+(row.shortcut?' / '+tr('Bureau'):'')+' / '+folder
-  $('#threadBar').innerHTML='<button class="iBtn back" data-act="home" aria-label="'+tr('Retour')+'">'+icon('chevron-left')+'</button>'+
-    badge(row.tool)+'<div class="threadTitle"><b title="'+h(row.title)+'">'+h(row.title)+'</b><small title="'+h(info)+'">'+h(info)+'</small></div>'+
-    '<div class="threadActions">'+btn('rename','pencil',tr('Renommer'))+btn('star','pin',row.star?tr('Désépingler'):tr('Épingler'),'aria-pressed="'+!!row.star+'"')+btn('copyLink','link',tr('Copier le lien local'))+
+  $('#threadBadge').innerHTML=badge(row.tool)
+  threadLabels(row.title,info)
+  $('#threadActions').innerHTML=btn('rename','pencil',tr('Renommer'))+btn('star','pin',row.star?tr('Désépingler'):tr('Épingler'),'aria-pressed="'+!!row.star+'"')+btn('copyLink','link',tr('Copier le lien local'))+
     btn('metrics','info',tr('Détails de la conversation'),'aria-haspopup="dialog"')+
     '<button data-act="handoff" class="lightBtn" title="'+tr('Passer le relais')+'" aria-label="'+tr('Passer le relais')+'">'+icon('arrow-left-right',16)+'<span>'+tr('Passer le relais')+'</span></button>'+
     (t?.dsh?'<button data-act="keys" class="lightBtn terminalBtn" aria-expanded="'+terminal.isPanel()+'">'+icon(terminal.isPanel()?'messages-square':'activity',17)+'<span>'+(terminal.isPanel()?tr('Fil HTML'):tr('Activité DSH'))+'</span></button>':
       t?'<button data-act="raw" class="lightBtn terminalBtn" aria-label="'+tr('Basculer entre le terminal et le fil')+'">'+icon(terminal.isRaw()?'messages-square':'square-terminal',17)+'<span>'+(terminal.isRaw()?tr('Fil HTML'):'Terminal')+'</span></button>':'')+
-    '<button class="iBtn ellipsis" data-act="details" aria-label="Options">'+icon('ellipsis')+'</button></div>'
+    '<button class="iBtn ellipsis" data-act="details" aria-label="Options">'+icon('ellipsis')+'</button>'
   drawSettings()
 }
 function drawSettings(){

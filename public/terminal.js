@@ -240,7 +240,7 @@ function removeRaw(){
   fit=null
   $('#xterm').replaceChildren()
   freeze(false)
-  $('#term').hidden=true
+  $('#term').hidden=$('#termHead').hidden=$('#termStatus').hidden=true
   $('#chat').hidden=false
   lastResize=''
 }
@@ -281,7 +281,7 @@ export async function setRaw(enable,automatic=false) {
   const context=active
   mode=true
   $('#chat').hidden=true
-  $('#term').hidden=false
+  $('#term').hidden=$('#termHead').hidden=$('#termStatus').hidden=false
   status()
   listeners.onView()
   try{
@@ -481,7 +481,7 @@ $('#copyPanel').onclick=()=>{
   if(value)copy(value)
 }
 $('#copyText').onselect=updateCopy
-$('#term').addEventListener('keydown',e=>{
+$('#thread').addEventListener('keydown',e=>{
   if(!$('#copyText').hidden&&e.key==='Escape'){e.preventDefault();freeze(false)}
 })
 document.addEventListener('selectionchange',()=>{

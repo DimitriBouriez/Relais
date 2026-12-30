@@ -224,6 +224,20 @@ async function terminalCopy(){
   const typed=()=>fs.existsSync(file)?fs.readFileSync(file,'utf8'):''
   const clipboard=()=>page.evaluate(()=>navigator.clipboard.readText())
   const tools=['codex','cc','agy','opencode']
+  async function checkBar(frozen=false){
+    const bar=page.locator('#threadBar')
+    assert(await bar.locator(frozen?'#termBack':'#termSelect').isVisible())
+    assert.equal(await bar.locator('#termStatus').isVisible(),!frozen)
+    if(!frozen)assert(await bar.locator('#termReset').isVisible())
+    assert(await bar.evaluate(el=>{
+      const bounds=el.getBoundingClientRect()
+      const surface=document.querySelector('#termSurface').getBoundingClientRect()
+      const tools=el.querySelector('#termHead').getBoundingClientRect()
+      const toggle=el.querySelector('[data-act=raw]').getBoundingClientRect()
+      return el.scrollWidth<=el.clientWidth&&Math.abs(surface.top-bounds.bottom)<1&&
+        tools.bottom>toggle.top&&tools.top<toggle.bottom&&toggle.right<=bounds.right
+    }))
+  }
   try{
     for(const [i,tool] of tools.entries())await demoApp.workspace.start({tool,id:demoApp.ids[i]})
     await page.goto(demoApp.origin+'/#ouvrir='+await ticket(demoApp))
@@ -233,6 +247,7 @@ async function terminalCopy(){
       await page.goto(demoApp.origin+'/#'+id)
       await page.locator('#termSelect:enabled').waitFor()
       assert(await page.locator('#chat').isHidden())
+      await checkBar()
       assert(t.owner)
       const control=protocol?'\x1b[?'+protocol+'h\x1b[?1006h':''
       const text='Résumé '+tools[i]
@@ -287,6 +302,10 @@ async function terminalCopy(){
     await page.locator('#termSelect:enabled').waitFor()
     assert.equal(await page.locator('#termReset').textContent(),'16')
     await page.setViewportSize({width:360,height:365})
+    // The merged bar now leaves enough room for eight rows at full size.
+    await page.waitForFunction(()=>document.querySelector('.xterm-screen').clientWidth<360)
+    assert.equal(await page.locator('#termReset').textContent(),'16')
+    await page.setViewportSize({width:360,height:285})
     await page.waitForFunction(()=>Number(document.querySelector('#termReset').textContent)<16)
     assert(await tty.locator(':scope > div').count()>=8)
     assert(await page.locator('#xterm').evaluate(el=>el.querySelector('.xterm-screen').clientHeight<=el.clientHeight))
@@ -295,6 +314,10 @@ async function terminalCopy(){
     await page.locator('#termReset').click()
     await page.setViewportSize({width:320,height:590})
     await page.waitForFunction(()=>document.querySelector('.xterm-screen').clientWidth<320)
+    await display(term,'Waiting for input')
+    await page.locator('#termStatus[data-state=waiting]').waitFor()
+    await checkBar()
+    assert(await page.locator('#termStatus').evaluate(el=>el.getBoundingClientRect().right<=document.querySelector('#termHead').getBoundingClientRect().left))
     const value='Long chemin avec des espaces/'+'dossier/'.repeat(12)+'image.png\n  texte indenté'
     await display(term,'\x1b[?1049h'+value)
     await tty.filter({hasText:'indenté'}).waitFor()
@@ -302,7 +325,7 @@ async function terminalCopy(){
     const before=typed(),box=page.locator('#copyText')
     await page.locator('#termSelect').click()
     assert.equal(await box.inputValue(),value)
-    assert(await page.locator('#termHead').evaluate(el=>el.scrollWidth<=el.clientWidth))
+    await checkBar(true)
     await display(term,'Calcul terminé')
     await box.evaluate(el=>el.setSelectionRange(5,11))
     await page.locator('#termCopy').click()
@@ -315,9 +338,14 @@ async function terminalCopy(){
     assert.equal(await box.inputValue(),'')
     assert.equal(typed(),before)
     await page.locator('#termSelect').click()
+    await page.locator('#termBack').click()
+    await checkBar()
+    await page.locator('#termSelect').click()
     await page.locator('#threadBar [data-act=raw]').click()
     assert.equal(await box.inputValue(),'')
     assert.equal(await page.locator('.xterm-screen').count(),0)
+    assert(await page.locator('#termHead').isHidden())
+    assert(await page.locator('#termStatus').isHidden())
     assert.deepEqual(errors,[])
     console.log('Terminal par défaut, sélection, raccourcis, copie stable, zoom et deuxième écran validés')
   }finally{await context.close();await demoApp.close()}

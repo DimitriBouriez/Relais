@@ -52,7 +52,7 @@ Open the sidebar and tap **Active terminals**. Choose a session marked **Needs i
 - **DeepSeek Harness.** Read the command in chat. Choose **Deny** or **Allow once** when offered. If Relais cannot show the full request, only **Deny** is available. [Watch the DSH example](demo/phone.gif)
 - **Other tools.** Follow the prompt in the interactive terminal. The keys are at the bottom of the screen
 
-To copy a passage, tap **Select text**, press and hold a word, then adjust the handles. Tap **Copy** and **Back to live**. In the DSH activity view, press and hold the text directly.
+To copy a passage, tap the text cursor icon next to the font size. Press and hold a word, then adjust the handles. Tap **Copy**, then the back arrow to return to the live terminal. In the DSH activity view, press and hold the text directly.
 
 The computer runs the work and both browsers display the saved messages. Unsent drafts stay in the browser where you typed them. Revoking a device from the PC ends its access without stopping the terminals.
 
@@ -103,7 +103,7 @@ Active terminals open in full view. Click **Chat** to read the tool’s saved me
 - Click or tap an underlined link to open a web page, PDF, image or video in a new tab. ZIP archives download directly. Local HTML previews show static content only
 - Right-click a link to copy the web address or full path on the PC. A text selection takes priority. Relative paths start in the working folder used to launch the terminal. The [same folder limits](#images-and-videos) apply to local files
 - If the output is scrolling, click **Select text**. The program keeps running. You can copy text still in the active terminal buffer. **Back to live** or `Esc` clears the temporary view from the browser
-- Use **-** and **+** to adjust the text size. Click the number to reset it. This preference stays in this browser
+- Use **-** and **+** in the conversation title bar to adjust the text size. Click the number to reset it. This preference stays in this browser
 - DSH expands its activity view as soon as it has output. You can still type and respond to permission requests
 
 ### Conversation details

@@ -253,11 +253,12 @@ main{min-width:0;min-height:0;display:flex;flex-direction:column}
 .empty>button{margin-top:8px;color:var(--ink)}
 .empty.intro{min-height:285px}
 #thread{min-height:0;display:flex;flex-direction:column;background:var(--surface);flex:1}
-#threadBar{flex:none;display:flex;align-items:center;gap:12px;padding:14px 26px;border-bottom:1px solid var(--rule)}
+#threadBar{flex:none;display:flex;align-items:center;gap:12px;padding:14px 26px;border-bottom:1px solid var(--rule);container-type:inline-size}
 .threadTitle{min-width:0;flex:1}
 .threadTitle b,.threadTitle small{display:block}
 .threadTitle b{font-size:15px;letter-spacing:-.02em}
-.threadTitle small{color:var(--sub);font-size:12px;margin-top:4px}
+.threadMeta{display:flex;align-items:center;gap:12px;color:var(--sub);margin-top:4px;font-size:12px}
+.threadTitle small{font-size:inherit}
 .threadActions{display:flex;align-items:center;gap:3px;flex-shrink:0}
 .threadActions .lightBtn{margin-left:7px;min-height:33px;padding:7px 10px;font-size:12.5px}
 .ellipsis,.back{display:none}
@@ -426,20 +427,29 @@ main{min-width:0;min-height:0;display:flex;flex-direction:column}
 #interaction.trust .keys button:not([data-key=escape],[data-key=up],[data-key=down],[data-key=enter]){display:none}
 .keys button.special{color:var(--mint);border-color:#628c7c;background:#25403b}
 #term{background:#14191e;color:#eaefef}
-#termHead{display:flex;gap:10px;align-items:center;flex:none;padding:7px 15px;color:#dbe5e8;font-size:12.5px;background:#1a2228;border-bottom:1px solid #2c363c}
-#termHead button,#termZoom{background:#2b363e;border-radius:7px}
-#termHead button{padding:5px 10px;min-height:32px;gap:6px;font-weight:500}
-#termHead button:hover:not(:disabled){color:white;background:#41505b}
-#termStatus{display:flex;align-items:center;gap:8px;margin-right:auto;min-width:0;line-height:1.15}
-#termStatus:before{content:"";flex:none;width:7px;height:7px;background:var(--mint);border-radius:50%}
-#termStatus[data-state=waiting]:before{background:#ffbf6b}
-#termStatus[data-state=connecting]:before{background:#91a1ac}
-#termHead #termCopy{background:#95eac3;color:#12382d}
-#termHead #termCopy:hover:not(:disabled){background:#b4f7d8}
-#termHead #termBack{margin-right:auto;background:none;color:var(--mint);padding-left:0}
-#termZoom{display:flex}
+#termStatus{display:flex;align-items:center;gap:6px;white-space:nowrap;flex:none;color:var(--accent)}
+#termStatus:before{content:"";width:6px;height:6px;background:currentColor;border-radius:50%}
+#termStatus[data-state=waiting]{color:var(--warning)}
+#termStatus[data-state=connecting]{color:var(--sub)}
+#termHead{display:flex;align-items:center;gap:8px;flex:none;padding-right:14px;border-right:1px solid var(--rule);font-size:12.5px}
+#termHead button{border-radius:7px;padding:5px 9px;min-height:33px;gap:6px;font-weight:550}
+#termHead button:hover:not(:disabled){background:var(--pale);color:var(--accent)}
+#termHead #termCopy{background:var(--accent);color:var(--surface)}
+#termHead #termCopy:hover:not(:disabled){background:var(--accentHover)}
+#termBack{color:var(--accent)}
+#termZoom{display:flex;background:var(--soft);border-radius:8px}
 #termZoom button{padding:0;min-width:32px;font-variant-numeric:tabular-nums}
 #termHead .i{width:16px;height:16px}
+@container (max-width:975px){
+  #termHead:not([hidden])+.threadActions [data-act=handoff] span{display:none}
+}
+@container (max-width:900px){
+  #termHead:has(#termCopy:not([hidden])) #termZoom{display:none}
+}
+@container (max-width:760px){
+  #termHead #termSelect span,#termHead #termBack span{display:none}
+  #termHead #termSelect,#termHead #termBack{min-width:34px}
+}
 #termSurface{display:flex;flex-direction:column;flex:1;min-height:0;position:relative}
 /* xterm mesure lui-même chaque cellule, y compris pour la sélection. */
 #xterm{margin:12px 6px 6px 15px;flex:1;min-height:0;min-width:0;overflow:hidden;letter-spacing:normal}
@@ -731,11 +741,11 @@ main{min-width:0;min-height:0;display:flex;flex-direction:column}
   .row .pin{width:28px;height:37px;opacity:.72}
   .day{font-size:10px;padding:9px 13px}
   #threadBar{padding:9px 9px;gap:6px}
-  #threadBar>.badge,.threadActions .lightBtn span{display:none}
+  #threadBadge,.threadActions .lightBtn span{display:none}
   .threadActions .terminalBtn span{display:inline}
   .threadActions{gap:0}
   .threadTitle b{font-size:14px}
-  .threadTitle small{font-size:11px}
+  .threadMeta{font-size:11px;gap:6px}
   .threadActions .lightBtn{margin:0;padding:6px;min-width:34px;background:none;border:none;box-shadow:none}
   .back{display:flex;width:29px}
   .reading{width:calc(100% - 28px)}
@@ -780,12 +790,11 @@ main{min-width:0;min-height:0;display:flex;flex-direction:column}
   .keys{gap:5px;padding:7px;max-height:96px}
   .keys button{min-width:36px;min-height:34px;font-size:12px}
   #xterm{margin-left:5px}
-  #termHead{padding:5px 8px;gap:5px;font-size:12px}
+  #termHead{padding-right:5px;gap:4px;font-size:12px}
   #termHead button{padding:5px 8px;min-height:36px}
   #termZoom button{padding:0}
   #termStatus{gap:5px}
-  #termHead:has(#termCopy:not([hidden])) #termZoom{display:none}
-  #termHead #termBack .i,#termHead #termCopy .i{display:none}
+  #termHead #termCopy .i{display:none}
   #copyText{padding:10px}
   #interaction.dsh #plainScreen{font-size:12px}
   #term .keys{justify-content:flex-start;padding:8px 8px max(8px,env(safe-area-inset-bottom))}
@@ -816,11 +825,20 @@ main{min-width:0;min-height:0;display:flex;flex-direction:column}
   .accessChoices .bindChoice small{margin-top:2px}
   .accessNote{padding:6px 12px}
 }
-@media(max-width:375px){
-  #termHead{font-size:11.5px;gap:4px}
-  #termHead button{padding:4px 6px}
+@media(max-width:540px){
+  #threadBar:has(#termHead:not([hidden])){gap:4px;padding-inline:6px}
+  .threadMeta:has(#termStatus:not([hidden])) small,#termHead:not([hidden])+.threadActions :is([data-act=handoff],.terminalBtn span){display:none}
+  #threadBar:has(#termBack:not([hidden])) :is(.threadTitle,.back){display:none}
+  #termHead:has(#termBack:not([hidden])){flex:1}
+  #termBack{margin-right:auto}
+  #termHead{padding-right:0;border:0}
+}
+@media(max-width:360px){
+  #termHead button{padding-inline:6px}
   #termZoom button{min-width:29px;padding:0}
-  #termHead #termSelect .i{display:none}
+}
+@media(max-width:351px){
+  #threadBar:has(#termHead:not([hidden])) .back{display:none}
 }
 @media(max-height:730px){#promptDock{overflow:auto;overscroll-behavior:contain}#promptDock:before{display:none}#chat:has(#interaction:not([hidden])) .toEnd{display:none}}
 @media(max-width:445px){
@@ -860,7 +878,7 @@ main{min-width:0;min-height:0;display:flex;flex-direction:column}
   #dialog form:has(#permissions:not([hidden])) :is(input,select){margin-top:4px}
 }
 @media(max-height:490px){.top{height:39px}#threadBar{padding-top:5px;padding-bottom:5px}.threadTitle small{display:none}.editor #draft{min-height:32px;max-height:19dvh}#promptDock{padding:3px 0}#term .keys{flex-wrap:nowrap;justify-content:flex-start}#plainScreen{max-height:22dvh}#interaction{margin-bottom:4px}#promptDock:focus-within #plainScreen{max-height:19dvh}}
-@media(max-height:345px){#xterm{margin-block:2px}#termHead{padding-block:2px}#term .keys{padding-block:4px}}
+@media(max-height:345px){#xterm{margin-block:2px}#term .keys{padding-block:4px}}
 @media(min-width:540px) and (max-height:430px){
   #dialog:has(.saveTabChoice){width:min(660px,calc(100% - 18px));max-height:calc(100dvh - 10px);border-radius:13px}
   #dialog:has(.saveTabChoice) header,#dialog:has(.saveTabChoice) footer{padding:4px 14px}

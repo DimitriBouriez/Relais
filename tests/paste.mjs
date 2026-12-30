@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import {chromium} from 'playwright'
 import {strict as assert} from 'node:assert'
-import {demo,ticket,otherCodex} from './fixture.mjs'
+import {demo,ticket,otherCodex,preference} from './fixture.mjs'
 
 const a=await demo()
 const browser=await chromium.launch()
@@ -33,7 +33,7 @@ try{
   const capture2=await page.locator('.prose pre').first().screenshot()
   const external=await otherCodex(a,{args:['resume',a.ids[0].split(':')[1]]})
   try{
-    await act('refresh')
+    await preference(page,'refresh')
     await page.locator('#actionHint').filter({hasText:'PID '+external.pid}).waitFor()
     assert(await page.locator('[data-act=send]').isDisabled())
   }finally{await external.close()}

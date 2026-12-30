@@ -1,9 +1,10 @@
 import {strict as assert} from 'node:assert'
 import {chromium} from 'playwright'
-import {demo,ticket,display,showChat} from './fixture.mjs'
+import {demo,ticket,display,showChat,preference} from './fixture.mjs'
 
 const a=await demo(),browser=await chromium.launch()
-const page=await browser.newPage({locale:'fr-FR',viewport:{width:1366,height:840}})
+const context=await browser.newContext({locale:'fr-FR',viewport:{width:1366,height:840}})
+const page=await context.newPage()
 const errors=[]
 page.setDefaultTimeout(5800)
 page.on('pageerror',err=>errors.push(err.message))
@@ -16,8 +17,16 @@ const shot=async label=>{
   await page.screenshot({path:'.artifacts/'+label+'.png',style:'#toast{display:none!important}'})
 }
 try{
-  await page.addInitScript(()=>{
+  await context.addInitScript(()=>{
     window.alerts=[]
+    window.tones=0
+    window.AudioContext=class {
+      state='running'
+      currentTime=0
+      createOscillator(){return {frequency:{},connect:g=>g,start(){window.tones++},stop(){}}}
+      createGain(){return {gain:{setValueAtTime(){},linearRampToValueAtTime(){},exponentialRampToValueAtTime(){}},connect(){}}}
+      async close(){}
+    }
     window.Notification=class {
       static permission='default'
       static async requestPermission(){return this.permission='granted'}
@@ -70,7 +79,7 @@ try{
   await page.setViewportSize({width:360,height:720})
   await page.locator('#scroll').evaluate(el=>{el.scrollTop=el.scrollHeight})
   await shot('17-activite-mobile')
-  await act('theme')
+  await preference(page,'theme')
   await shot('18-activite-sombre')
   await page.emulateMedia({reducedMotion:'reduce'})
   assert.equal(await page.locator('#activity .wave i').first().evaluate(n=>getComputedStyle(n).animationName),'none')
@@ -109,22 +118,61 @@ try{
   await mode('ready')
   assert(await clock.isHidden())
   assert.equal(await page.locator('#activity .wave,.selected .wave,.runLink .wave').count(),0)
-  await act('notifications')
+  await preference(page,'sound')
+  assert.equal(await page.evaluate(()=>Notification.permission),'default')
+  assert.equal(await page.locator('[data-act=sound]').getAttribute('aria-pressed'),'true')
+  await display(term,'Waiting for input')
+  await page.waitForFunction(()=>window.tones===1)
+  // Opening the same local workspace again must not replay a pending alert.
+  const other=await context.newPage()
+  other.setDefaultTimeout(7500)
+  await other.goto(a.origin+'/#historique')
+  await other.locator('#query').click()
+  await other.locator('#questionCount:not([hidden])').waitFor({state:'attached'})
+  await display(term,'Waiting for input\nUpdated')
+  await page.waitForTimeout(1500)
+  assert.equal(await page.evaluate(()=>window.tones),1)
+  assert.equal(await other.evaluate(()=>window.tones),0)
+  await display(term,'Prêt')
+  await page.locator('#questionCount[hidden]').waitFor({state:'attached'})
+  await other.locator('#questionCount[hidden]').waitFor({state:'attached'})
+  // A transient prompt and a completed job are silent. Only one tab chimes
+  // when the next question stays open on both screens.
+  await display(term,'Waiting for input')
+  await page.locator('#questionCount:not([hidden])').waitFor({state:'attached'})
+  await display(term,'Worked for 3s\n›')
+  await page.locator('#questionCount[hidden]').waitFor({state:'attached'})
+  await page.waitForTimeout(1550)
+  const tones=async()=>await page.evaluate(()=>window.tones)+await other.evaluate(()=>window.tones)
+  assert.equal(await tones(),1)
+  await display(term,'Waiting for input')
+  for(const tab of [page,other])await tab.locator('#questionCount:not([hidden])').waitFor({state:'attached'})
+  await page.waitForTimeout(1800)
+  assert.equal(await tones(),2)
+  await other.close()
+  await page.bringToFront()
+  await display(term,'Prêt')
+  await page.locator('#questionCount[hidden]').waitFor({state:'attached'})
+  const total=await page.evaluate(()=>window.tones)
+  await preference(page,'sound')
+  assert.equal(await page.evaluate(()=>localStorage.getItem('relais.questionSound')),null)
+  await preference(page,'notifications')
   assert.equal(await page.evaluate(()=>Notification.permission),'default')
   await page.locator('#dialog [type=submit]').click()
-  await page.locator('.bell.enabled').waitFor()
+  await page.locator('.bell.enabled').waitFor({state:'attached'})
   await display(term,'Question 1 sur 2\nEntrée pour valider')
-  await page.locator('#questionCount').waitFor()
+  await page.locator('#questionCount:not([hidden])').waitFor({state:'attached'})
   await page.waitForTimeout(1500)
   assert.equal(await page.evaluate(()=>window.alerts.length),0)
+  assert.equal(await page.evaluate(()=>window.tones),total)
   await display(term,'Prêt')
-  await page.locator('#questionCount').waitFor({state:'hidden'})
+  await page.locator('#questionCount[hidden]').waitFor({state:'attached'})
   await act('home')
   await display(term,'Waiting for input')
   await page.waitForFunction(()=>window.alerts.length===1)
   assert.equal(await page.evaluate(()=>window.alerts[0].options.body),'Un terminal attend ta réponse.')
   await display(term,'Waiting for input\nUpdated')
-  await act('notifications')
+  await preference(page,'notifications')
   assert.equal(await page.locator('.questions button').count(),1)
   await page.locator('#dialog header button').click()
   await page.evaluate(()=>window.alerts[0].onclick())
@@ -133,9 +181,9 @@ try{
   assert.equal(await page.locator('#draft').inputValue(),'Suite à envoyer')
   await page.waitForTimeout(1500)
   assert.equal(await page.evaluate(()=>window.alerts.length),1)
-  await act('notifications')
+  await preference(page,'notifications')
   await page.locator('#dialog [type=submit]').click()
-  assert(await page.locator('.bell.enabled').isHidden())
+  assert.equal(await page.locator('.bell.enabled').count(),0)
   assert.equal(await page.evaluate(()=>localStorage.getItem('relais.notifications')),null)
   assert.deepEqual(errors,[])
   console.log('Activité, compteur, silence, onglets, terminal, attente, fin et mouvements réduits validés')

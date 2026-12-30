@@ -72,13 +72,13 @@ Relais reconnaît les chemins absolus, ceux qui commencent par `~/` et les liens
 
 ### Notifications
 
-La cloche liste les sessions qui attendent votre réponse. Sur le PC, **Activer** permet de recevoir des alertes tant que Relais reste ouvert dans un onglet.
+En bas du volet gauche, ouvrez **Réglages**. Sur le PC, cochez **Son si réponse attendue** pour entendre un signal quand un terminal attend votre réponse. Un travail terminé reste silencieux. Gardez un onglet Relais ouvert et cliquez dans la page après l’avoir chargée pour autoriser le son.
 
-Sur le téléphone associé, ouvrez la cloche, touchez **Activer** et autorisez les notifications du navigateur. Rouvrez la cloche et touchez **Tester**. Les alertes peuvent arriver même si la page est fermée. Laissez Relais tourner sur le PC. La livraison dépend du navigateur et des réglages du téléphone.
+**Réglages > Notifications** liste les questions en attente. Choisissez **Activer** pour recevoir aussi les alertes du navigateur. Sur le PC, gardez un onglet ouvert.
 
-Si le service du navigateur invalide l’abonnement, la cloche se désactive. Sur cet appareil, choisissez **Activer** pour renouveler l’abonnement.
+Sur le téléphone associé, activez les notifications dans ce même menu et autorisez le navigateur à les afficher. Rouvrez **Notifications** et touchez **Tester**. Les alertes peuvent arriver page fermée si Relais tourne sur le PC. Leur livraison dépend du navigateur et des réglages du téléphone. Si l’abonnement expire, choisissez à nouveau **Activer**.
 
-Touchez une alerte pour retrouver la question si elle est encore en attente. Tailscale et le déverrouillage habituel restent nécessaires. Pour une session réservée au PC, "Réponse attendue sur le PC" ne donne aucun accès au terminal. Verrouiller Relais laisse les alertes actives. Pour les arrêter, choisissez **Désactiver** dans la cloche ou révoquez l’appareil depuis le PC.
+Touchez une alerte pour retrouver la question si elle est encore en attente. Tailscale et le déverrouillage habituel restent nécessaires. Pour une session réservée au PC, "Réponse attendue sur le PC" ne donne aucun accès au terminal. Verrouiller Relais laisse les alertes actives. Pour les arrêter, choisissez **Désactiver** dans **Notifications** ou révoquez l’appareil depuis le PC.
 
 ## Travailler avec les fils
 
@@ -96,6 +96,10 @@ L’arrêt automatique exige un fil enregistré et un terminal au repos. Relais 
 
 Les terminaux actifs s’ouvrent en grand. Cliquez sur **Fil HTML** pour lire les messages enregistrés. Vous pouvez y coller ou joindre jusqu’à quatre images PNG, JPEG ou WebP, dans la limite de 16 Mio au total et selon l’outil.
 
+Sur le PC, les commandes du fil sont à droite des onglets. Utilisez le clavier pour piloter le terminal. Sur écran tactile, les touches spéciales restent en bas de l’écran.
+
+Le terminal affiche le texte envoyé par l’outil. Quand Relais reconnaît une phrase dans les réponses enregistrées, il reprend la police et le gras du fil. Le code, les liens et les lignes incertaines gardent leur alignement.
+
 - Un fil fermé ou un brouillon à relire s’ouvre dans le fil HTML. Si le terminal est déjà affiché ailleurs, cliquez sur **Terminal** pour en prendre la main ici
 - Utilisez la molette ou faites glisser le doigt vers le bas pour remonter dans le terminal. En plein écran, certains outils gèrent eux-mêmes le défilement et limitent les lignes accessibles
 - Sélectionnez du texte à la souris puis faites un clic droit sur la sélection et choisissez **Copier**. Vous pouvez aussi utiliser le bouton **Copier** ou `Ctrl+C` (`Cmd+C` sur Mac). Sans sélection, `Ctrl+C` reste la commande d’interruption du terminal
@@ -103,12 +107,12 @@ Les terminaux actifs s’ouvrent en grand. Cliquez sur **Fil HTML** pour lire le
 - Cliquez ou appuyez sur un lien souligné pour ouvrir une page web, un PDF, une image ou une vidéo dans un nouvel onglet. Les archives ZIP se téléchargent directement. Les pages HTML locales s’ouvrent en aperçu statique
 - Un clic droit sur un lien copie l’adresse web ou le chemin complet sur le PC. Une sélection de texte reste prioritaire. Les chemins relatifs partent du dossier de lancement du terminal. Les fichiers restent soumis aux [limites de la visionneuse](#images-et-vidéos)
 - Si le texte défile, cliquez sur **Sélectionner**. Le programme continue de tourner. Vous pouvez copier le texte encore présent dans le tampon actif. **Retour au direct** ou `Échap` efface cette copie temporaire du navigateur
-- Dans la barre du titre, ajustez la taille du texte avec **-** et **+**. Cliquez sur le nombre pour revenir à la taille par défaut. Ce réglage reste dans ce navigateur
+- Ajustez la taille du texte avec **-** et **+**. Cliquez sur le nombre pour revenir à la taille par défaut. Ce réglage reste dans ce navigateur
 - DSH affiche son activité en grand dès la première sortie. La saisie et les demandes d’autorisation restent disponibles
 
 ### Détails de la conversation
 
-Cliquez sur l’icône d’information du fil ou ouvrez le menu **…** sur mobile. Vous pouvez copier l’ID utilisé par l’outil et actualiser les compteurs. Relais lit les relevés locaux du fil à la demande. Les colonnes comparent le cumul au dernier appel enregistré. Un message peut déclencher plusieurs appels.
+Ouvrez **… > Détails de la conversation**. Vous pouvez copier l’ID utilisé par l’outil et actualiser les compteurs. Relais lit les relevés locaux du fil à la demande. Les colonnes comparent le cumul au dernier appel enregistré. Un message peut déclencher plusieurs appels.
 
 Les jetons lus et écrits en cache sont inclus dans l’entrée. Le taux de cache indique la part de l’entrée relue depuis le cache. La sortie inclut le raisonnement. La fenêtre de contexte indique la capacité du modèle, indépendamment du cumul du fil. Les compteurs varient selon l’outil. Le coût affiché par OpenCode est une estimation locale.
 

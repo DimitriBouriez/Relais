@@ -1,12 +1,14 @@
 import {tr} from './locale.js'
 import { $, keys, notify, copy } from './ui.js'
 import {cleanCopy,linkLayer,linkedText} from './terminal-text.js'
+import {answerStyle,styleActivity,terminalReading} from './terminal-reading.js'
 
 let socket, active, terminal, fit, observer, reconnect, currentProof, listeners
 let mode=false, showPanel=false, screen='', lastWait='', lastResize='', n=0
 let autoView=false,subscribed=false,ready=false,events
 let pending=null,preferredSize,followPanel=true
 let links=[],paintLinks,panelLinks=''
+let reading,activityStyle
 try{
   const saved=Number(localStorage.getItem('relais.terminalSize'))
   if(Number.isInteger(saved)&&saved>=10&&saved<=22)preferredSize=saved
@@ -124,9 +126,17 @@ function drawScreen(){
   if((area.textContent!==screen||panelLinks!==signature)&&!panelSelection()){
     const near=area.scrollHeight-area.clientHeight-area.scrollTop<32
     linkedText(area,screen||tr('Le terminal démarre…'),links,terminalLink)
+    if(active.dsh&&activityStyle)styleActivity(area,activityStyle)
     panelLinks=signature
     if(near||active.state==='waiting')area.scrollTop=area.scrollHeight
   }
+}
+export function historyChanged(){
+  if(active?.dsh){
+    activityStyle=answerStyle($('#messages'),true)
+    panelLinks=''
+    drawScreen()
+  }else reading?.history()
 }
 function status(){
   if(!mode)return
@@ -232,6 +242,7 @@ function removeRaw(){
   events?.abort()
   events=null
   paintLinks=null
+  reading=null
   observer?.disconnect()
   observer=null
   mode=ready=false
@@ -251,6 +262,7 @@ export function detach(){
   removeRaw()
   lastWait=''
   screen=''
+  activityStyle=null
   links=[]
   panelLinks=''
   active=null
@@ -285,7 +297,8 @@ export async function setRaw(enable,automatic=false) {
   status()
   listeners.onView()
   try{
-    const [{Terminal},{FitAddon}]=await Promise.all([import('/xterm.js'),import('/fit.js'),document.fonts.load('14px Mono')])
+    const [{Terminal},{FitAddon}]=await Promise.all([import('/xterm.js'),import('/fit.js'),document.fonts.load('14px Mono'),
+      document.fonts.load('700 14px Mono').catch(()=>{}),document.fonts.load('14px Inter').catch(()=>{})])
     if(active!==context||!mode||terminal)return
     mount(Terminal,FitAddon)
   }catch{
@@ -299,13 +312,14 @@ function mount(Terminal,FitAddon){
   terminal=new Terminal({fontSize:fontSize(),fontFamily:'Mono,monospace',
     scrollback:3000,lineHeight:1.22,cursorBlink:true,minimumContrastRatio:4.5,allowProposedApi:false,allowTransparency:false,
     altClickMovesCursor:false,macOptionClickForcesSelection:true,
-    theme:{background:'#14191e',foreground:'#e6ebf0',cursor:'#86e9ba',selectionBackground:'#93edc8',selectionForeground:'#101e23',selectionInactiveBackground:'#73c3aa',blue:'#7daff9',cyan:'#6ed5ed',green:'#98d990',red:'#ff8d8d',brightBlack:'#93a2b3'}})
+    theme:{background:'#191f23',foreground:'#d6e0e1',cursor:'#86e9ba',selectionBackground:'#93edc8',selectionForeground:'#101e23',selectionInactiveBackground:'#73c3aa',blue:'#96bffc',cyan:'#85d5d9',green:'#95eac3',brightGreen:'#a6f1c8',yellow:'#f2c682',brightYellow:'#ffd396',red:'#ff9d98',brightBlack:'#9eafb3'}})
   fit=new FitAddon()
   terminal.loadAddon(fit)
   // Use one clickable area for both OSC 8 and plain text links.
   terminal.parser.registerOscHandler(8,()=>true)
   terminal.open($('#xterm'))
-  paintLinks=linkLayer(terminal,terminalLink,offset=>push({op:'links',offset}),events.signal)
+  reading=terminalReading(terminal,$('#messages'),events.signal)
+  paintLinks=linkLayer(terminal,terminalLink,offset=>push({op:'links',offset}),events.signal,reading?.linked)
   paintLinks(links)
   selectOnDrag(terminal,events.signal)
   scrollOnTouch(terminal,events.signal)
@@ -481,7 +495,7 @@ $('#copyPanel').onclick=()=>{
   if(value)copy(value)
 }
 $('#copyText').onselect=updateCopy
-$('#thread').addEventListener('keydown',e=>{
+$('main').addEventListener('keydown',e=>{
   if(!$('#copyText').hidden&&e.key==='Escape'){e.preventDefault();freeze(false)}
 })
 document.addEventListener('selectionchange',()=>{

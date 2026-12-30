@@ -12,7 +12,7 @@ import http from 'node:http'
 import https from 'node:https'
 import {chromium} from 'playwright'
 import {serve} from '../app/server.mjs'
-import {ticket,privateFixture,display,showChat} from './fixture.mjs'
+import {ticket,privateFixture,display,showChat,preference} from './fixture.mjs'
 
 const f=privateFixture()
 const key=join(f.cfg.home,'test.key'),cert=join(f.cfg.home,'test.pem')
@@ -124,6 +124,8 @@ try{
   await act()
   await visible(phone,'a.record')
   await isPrivate()
+  await phone.locator('.reveal').click()
+  await visible(phone,'#linkLabel')
   assert(await phone.locator(devicePanel).isHidden())
   assert.equal(await phone.locator('#linkLabel').innerText(),'Tailscale')
   const cookie=(await phone.context().cookies()).find(c=>c.name==='__Host-relais')
@@ -149,16 +151,17 @@ try{
     }
   },{endpoint:'https://fcm.googleapis.com/fcm/send/'+randomUUID(),
     keys:{p256dh:generateVAPIDKeys().publicKey,auth:randomBytes(16).toString('base64url')}})
-  await phone.locator('.bell').click()
+  await preference(phone,'notifications')
+  assert(await phone.locator('[data-act=sound]').evaluate(el=>el.hidden))
   await isPrivate()
   assert.equal(await phone.evaluate(()=>Notification.permission),'default')
   await phone.locator('#dialog [type=submit]').click()
-  await phone.locator('.bell.enabled,.formError:not([hidden])').first().waitFor()
+  await phone.locator('.bell.enabled,.formError:not([hidden])').first().waitFor({state:'attached'})
   assert.equal(await phone.locator('.formError').textContent(),'')
   assert.equal(await phone.evaluate(()=>Notification.permission),'granted')
   assert.equal(await phone.evaluate(()=>window.retired),true)
   assert.equal(phone.context().serviceWorkers().length,1)
-  await phone.locator('.bell').click()
+  await preference(phone,'notifications')
   await phone.locator('#dialog footer .lightBtn').click()
   assert.deepEqual(await nextNotification(),{test:true})
   await phone.locator('#dialog header button').click()
@@ -229,7 +232,7 @@ try{
   await act()
   await visible(phone,'#threadBar .threadTitle')
   assert.equal(phone.url(),thread)
-  await visible(phone,'.bell.enabled')
+  await phone.locator('.bell.enabled').waitFor({state:'attached'})
   await openPC()
   await visible(desktop,'[data-remove]')
   const t=await app.workspace.rpc({op:'start',tool:'codex',id:f.ids[0],full:true,confirmFull:true})
@@ -237,7 +240,7 @@ try{
   assert(await phone.locator('#compose').isHidden())
   assert.equal(await check({op:'stop',key:t.key,confirm:true}),400)
   assert.deepEqual(await nextNotification(),{pc:true})
-  assert(await phone.locator('#questionCount').isHidden())
+  assert(await phone.locator('#questionCount').evaluate(el=>el.hidden))
   const elevated={op:'start',tool:'codex',id:f.ids[0],full:true,confirmFull:true}
   assert.equal(await check({op:'confirmExtended',action:'begin',request:elevated}),400)
   const changeDevice=async()=>{
@@ -331,7 +334,7 @@ try{
   await display(normal,'Prêt')
   expired=true
   assert.equal(await check({op:'push',action:'test',confirm:true}),400)
-  await phone.locator('.bell.enabled').waitFor({state:'hidden'})
+  await phone.locator('.bell.enabled').waitFor({state:'detached'})
   expired=false
   await desktop.locator('[data-remove]').click()
   await desktop.locator('[data-confirm]').click()

@@ -5,13 +5,57 @@ import {modal} from './dialogs.js'
 export function notifications({remote,rpc,store,open}){
   const allowed=()=>window.Notification?.permission==='granted'
   const desktop=()=>!remote&&allowed()&&store.get('notifications',false)
+  const sound=()=>!remote&&!!window.AudioContext&&store.get('questionSound',false)
+  const soundButton=$('[data-act=sound]')
   const shown=new Map()
-  let subscribed=false,waiting=[],ready=false
+  let subscribed=false,waiting=[],ready=false,audio
+  // Unlock audio on a local gesture, without requesting notification permission.
+  function arm(){
+    if(!ready||audio?.state==='running'||soundButton.getAttribute('aria-pressed')!=='true')return
+    try{
+      audio??=new AudioContext()
+      if(audio.state==='suspended')audio.resume().catch(()=>{})
+    }catch{}
+  }
+  function soundSetting(){
+    soundButton.hidden=remote||!window.AudioContext
+    soundButton.setAttribute('aria-pressed',String(sound()))
+    if(!sound()){audio?.close().catch(()=>{});audio=null}
+  }
+  function toggleSound(){
+    store.set('questionSound',sound()?null:true)
+    soundSetting()
+    arm()
+  }
+  if(!remote){
+    for(const event of ['pointerdown','keydown'])document.addEventListener(event,arm,{capture:true})
+    window.addEventListener('storage',e=>{if(e.key==='relais.questionSound')soundSetting()})
+  }
+  function tone(id,item){
+    if(!sound()||audio?.state!=='running')return
+    function play(){
+      const start=audio.currentTime,osc=audio.createOscillator(),gain=audio.createGain()
+      osc.frequency.value=740
+      gain.gain.setValueAtTime(0,start)
+      gain.gain.linearRampToValueAtTime(.09,start+.012)
+      gain.gain.exponentialRampToValueAtTime(.0001,start+.24)
+      osc.connect(gain).connect(audio.destination)
+      osc.start(start)
+      osc.stop(start+.25)
+    }
+    // Keep a single owner while the question is open, including in background tabs.
+    if(!navigator.locks)return play()
+    navigator.locks.request('relais-sound-'+id,{ifAvailable:true},lock=>{
+      if(!lock||shown.get(id)!==item||!sound()||audio?.state!=='running')return
+      play()
+      return new Promise(resolve=>{item.release=resolve})
+    }).catch(()=>{})
+  }
   const enabled=()=>remote?subscribed:desktop()
   const bell=()=>$('.bell').classList.toggle('enabled',enabled())
   function local(question){
     const body=question?tr('Un terminal attend ta réponse.'):tr('Les notifications fonctionnent.')
-    const alert=new Notification('Relais',{body,icon:'/logo.svg',tag:'relais-'+(question||'test')})
+    const alert=new Notification('Relais',{body,icon:'/logo.svg',tag:'relais-'+(question||'test'),silent:!!question&&sound()})
     alert.onclick=()=>{alert.close();window.focus();if(question)open(question)}
     return alert
   }
@@ -35,19 +79,22 @@ export function notifications({remote,rpc,store,open}){
     bell()
     if(before.length!==waiting.length||waiting.some((t,i)=>t.question!==before[i]?.question))drawList()
     for(const [id,item] of shown){
-      if(desktop()&&waiting.some(t=>t.question===id))continue
+      if(waiting.some(t=>t.question===id))continue
       clearTimeout(item.timer)
+      item.release?.()
       item.alert?.close()
       shown.delete(id)
     }
-    if(desktop())for(const t of waiting){
+    if(!remote)for(const t of waiting){
       const id=t.question
       if(shown.has(id))continue
       const item={}
       shown.set(id,item)
-      if(!ready||t.id===active&&document.hasFocus())continue
+      if(!ready||!desktop()&&!sound())continue
+      const reading=t.id===active&&document.hasFocus()
       item.timer=setTimeout(()=>{
-        if(!desktop()||location.hash==='#'+t.id&&document.hasFocus())return
+        tone(id,item)
+        if(!desktop()||reading||location.hash==='#'+t.id&&document.hasFocus())return
         try{item.alert=local(id)}catch{notify(tr('Envoi impossible. Vérifie les notifications du navigateur.'),true)}
       },1400)
     }
@@ -88,8 +135,7 @@ export function notifications({remote,rpc,store,open}){
       }catch{}
     }else{
       store.set('notifications',null)
-      for(const entry of shown.values()){clearTimeout(entry.timer);entry.alert?.close()}
-      shown.clear()
+      for(const entry of shown.values())entry.alert?.close()
     }
     bell()
     notify(on?tr('Notifications activées sur cet appareil.'):tr('Notifications désactivées.'))
@@ -132,5 +178,7 @@ export function notifications({remote,rpc,store,open}){
   if(remote)navigator.serviceWorker?.addEventListener('message',e=>{
     if(e.data?.type==='relais-question'&&/^[0-9a-f-]{36}$/.test(e.data.question))open(e.data.question)
   })
-  return {update,show,desktop,init(cfg){subscribed=!!cfg.pushEnabled;bell()},clear(){update([],null,new Map());ready=false}}
+  return {update,show,toggleSound,watch:()=>desktop()||sound(),
+    init(cfg){subscribed=!!cfg.pushEnabled;bell();soundSetting()},
+    clear(){update([],null,new Map());ready=false;audio?.close().catch(()=>{});audio=null}}
 }

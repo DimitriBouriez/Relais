@@ -64,7 +64,7 @@ try{
   assert(await page.locator('#termHead').isHidden())
   assert(await page.locator('#termStatus').isHidden())
   assert(await page.locator('#draft').isVisible())
-  await panel.evaluate(el=>{
+  await panel.locator('.answerText').filter({hasText:'Reply from DSH'}).evaluate(el=>{
     const text=el.firstChild
     const i=text.data.indexOf('Reply')
     getSelection().setBaseAndExtent(text,i,text,i+5)

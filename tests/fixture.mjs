@@ -126,6 +126,11 @@ export async function showChat(page){
   await page.locator('#threadBar [data-act=raw]').click()
   await page.locator('#chat').waitFor()
 }
+export async function preference(page,action){
+  if(!await page.locator('#side:not([inert])').isVisible())await page.locator('.reveal').click()
+  await page.locator('button.preferences').click()
+  await page.locator('#preferences [data-act="'+action+'"]').click()
+}
 export function launchFile(app) {
   return new Promise((ok,fail)=>{
     const client=net.createConnection(app.pipe)

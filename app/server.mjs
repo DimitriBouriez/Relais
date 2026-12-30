@@ -26,6 +26,7 @@ const assets={
   '/images.js':'public/images.js',
   '/media.js':'public/media.js',
   '/terminal-text.js':'public/terminal-text.js',
+  '/terminal-reading.js':'public/terminal-reading.js',
   '/dialogs.js':'public/dialogs.js',
   '/remote.js':'public/remote.js',
   '/notifications.js':'public/notifications.js',
@@ -34,6 +35,7 @@ const assets={
   '/icons.svg':'node_modules/lucide-static/sprite.svg',
   '/inter.woff2':'node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2',
   '/mono.woff2':'node_modules/@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-400-normal.woff2',
+  '/mono-bold.woff2':'node_modules/@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-700-normal.woff2',
   '/xterm.js':'node_modules/@xterm/xterm/lib/xterm.mjs','/fit.js':'node_modules/@xterm/addon-fit/lib/addon-fit.mjs',
   '/xterm.css':'node_modules/@xterm/xterm/css/xterm.css','/marked.js':'node_modules/marked/lib/marked.esm.js','/purify.js':'node_modules/dompurify/dist/purify.es.mjs'
 }

@@ -1,6 +1,6 @@
 import {strict as assert} from 'node:assert'
 import {chromium} from 'playwright'
-import {demo,ticket,demoUsage} from './fixture.mjs'
+import {demo,ticket,demoUsage,preference} from './fixture.mjs'
 
 const app=await demo(),browser=await chromium.launch()
 demoUsage(app)
@@ -87,7 +87,7 @@ try{
   assert(await page.locator('.usageBody').evaluate(el=>el.scrollWidth<=el.clientWidth))
   assert(await page.locator('#dialog header').evaluate(el=>el.scrollWidth<=el.clientWidth))
   await act('cancel')
-  await act('theme')
+  await preference(page,'theme')
   await page.setViewportSize({width:1366,height:890})
   await act('usage')
   await loaded()

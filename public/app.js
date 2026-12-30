@@ -66,7 +66,7 @@ const tabSteps={ArrowLeft:-1,ArrowRight:1}
 const tabShortcuts=Object.keys(tabSteps).map(key=>'Alt+Shift+'+key).join(' ')
 function updateTheme(dark) {
   document.documentElement.dataset.theme=dark?'dark':'light'
-  $('[data-act=theme]').innerHTML=icon(dark?'sun':'moon')
+  $('[data-act=theme]').setAttribute('aria-pressed',String(dark))
 }
 async function rpc(payload,path='rpc',signal){
   if(remote&&(payload.op==='start'&&payload.full===true||payload.op==='permissions'&&payload.mode==='full')){
@@ -96,12 +96,14 @@ function lockScreen(reason='') {
   if(store.get('proof',null)===proof)store.set('proof',null)
   proof=null
   currentMessages=[];drafts.clear();posted.clear();readingCache.clear();rows=[];byId.clear()
+  $('#preferences').hidePopover?.()
+  $('#threadBar').hidden=true
   $('#shell').hidden=true
   $('#gate').hidden=false
   $('#dialog').close()
   $('#dialog').replaceChildren()
   $('#draft').value=''
-  for(const id of ['history','quick','messages','tabs','currentRuns','threadBadge','threadActions','settings','actionHint','tabCount','toast'])$('#'+id).replaceChildren()
+  for(const id of ['history','quick','messages','tabs','currentRuns','threadBadge','threadActions','settings','actionHint','toast'])$('#'+id).replaceChildren()
   threadLabels('','')
   $('#query').value=''
   $('#gateText').textContent=reason||tr('Ce navigateur est verrouillé.')
@@ -121,8 +123,7 @@ function connection(isOffline){
   const changed=offline!==isOffline
   offline=isOffline
   if(changed)drawActivity()
-  $('#linkLabel').textContent=isOffline?tr('Hors ligne'):remote?'Tailscale':'Local'
-  $('#linkState').classList.toggle('bad',isOffline)
+  $('#linkLabel').textContent=isOffline?tr('Hors ligne'):remote?'Tailscale':tr('Poste local')
   $('#alert').hidden=!isOffline
   $('#alert').textContent=isOffline?tr('Connexion interrompue. Le navigateur réessaie automatiquement.'):''
 }
@@ -156,16 +157,14 @@ function drawTabs(follow=activeID){
   if($('#tabs').classList.contains('reordering'))return
   const present=tabs.filter(id=>byId.has(id))
   const choice=tabChoice()
-  const count=$('#tabCount')
-  count.hidden=!present.length
-  count.textContent=String(present.length)
-  $('#tabs').innerHTML='<button data-act="home" class="tab homeTab '+(!activeID?'selected':'')+'" title="'+tr('Historique')+'">'+icon('panels-top-left',17)+'<span>'+tr('Historique')+'</span></button>'+
-    present.map(id=>{
+  $('.homeTab').classList.toggle('selected',!activeID)
+  $('#tabs').innerHTML=present.map(id=>{
       const r=byId.get(id),t=live(id)
       const close=!t?tr('Fermer l’onglet'):choice==='keep'?tr('Fermer l’onglet sans arrêter le terminal'):
         choice==='stop'?tr('Fermer l’onglet et arrêter le terminal'):tr('Fermer l’onglet')
       const draft=id!==activeID&&(drafts.get(id)?.trim()||pictures?.get(id).length)
-      return '<div class="tab '+(id===activeID?'selected':'')+'"><a class="openTab" draggable="false" aria-keyshortcuts="'+tabShortcuts+'" title="'+h(r.title)+(draft?' '+tr('(brouillon)'):'')+'" '+destination(id)+'>'+badge(r.tool,'tiny')+'<span>'+h(r.title)+'</span>'+(draft?icon('pencil',12):'')+(t?activityMark(t):'')+'</a>'+btn('closeTab','x',close,'data-target="'+h(id)+'"')+'</div>'
+      const title=r.title+(draft?' '+tr('(brouillon)'):'')+'\n'+label(r)+' / '+pathLabel(r.folder,cfg.home)
+      return '<div class="tab '+(id===activeID?'selected':'')+'"><a class="openTab" draggable="false" aria-keyshortcuts="'+tabShortcuts+'" title="'+h(title)+'" '+destination(id)+'>'+badge(r.tool,'tiny')+'<span>'+h(r.title)+'</span>'+(draft?icon('pencil',12):'')+(t?activityMark(t):'')+'</a>'+btn('closeTab','x',close,'data-target="'+h(id)+'"')+'</div>'
     }).join('')
   if(follow)$('#tabs').querySelectorAll('.openTab')[present.indexOf(follow)]?.parentElement.scrollIntoView({block:'nearest',inline:'nearest'})
 }
@@ -224,6 +223,7 @@ function gotoHome(next='all'){
 }
 function setSide(show){
   if(mobile()){
+    if(!show)$('#preferences').hidePopover?.()
     $('#shell').classList.toggle('openSide',show)
     $('#veil').hidden=!show
     $('#side').inert=!show
@@ -289,10 +289,10 @@ function bindTabOrder(){
     if(!e.isPrimary||e.button!==0)return
     suppressClick=false
     if(e.ctrlKey||e.altKey||e.shiftKey||e.metaKey)return
-    const item=e.target.closest('.tab:not(.homeTab)')
+    const item=e.target.closest('.tab')
     if(!item||e.target.closest('button'))return
     // Measure once, before the other tabs slide out of the way.
-    const nodes=[...bar.querySelectorAll('.tab:not(.homeTab)')]
+    const nodes=[...bar.querySelectorAll('.tab')]
     if(nodes.length<2||!nodes.every(el=>el.offsetWidth))return
     const items=nodes.map(node=>{
       const left=node.offsetLeft,width=node.offsetWidth
@@ -416,12 +416,11 @@ function drawHeader(){
   const info=label(row)+(row.shortcut?' / '+tr('Bureau'):'')+' / '+folder
   $('#threadBadge').innerHTML=badge(row.tool)
   threadLabels(row.title,info)
-  $('#threadActions').innerHTML=btn('rename','pencil',tr('Renommer'))+btn('star','pin',row.star?tr('Désépingler'):tr('Épingler'),'aria-pressed="'+!!row.star+'"')+btn('copyLink','link',tr('Copier le lien local'))+
-    btn('metrics','info',tr('Détails de la conversation'),'aria-haspopup="dialog"')+
-    '<button data-act="handoff" class="lightBtn" title="'+tr('Passer le relais')+'" aria-label="'+tr('Passer le relais')+'">'+icon('arrow-left-right',16)+'<span>'+tr('Passer le relais')+'</span></button>'+
+  $('#threadActions').innerHTML=btn('rename','pencil',tr('Renommer'))+btn('star','pin',row.star?tr('Désépingler'):tr('Épingler'),'aria-pressed="'+!!row.star+'"')+
+    btn('handoff','arrow-left-right',tr('Passer le relais'))+
     (t?.dsh?'<button data-act="keys" class="lightBtn terminalBtn" aria-expanded="'+terminal.isPanel()+'">'+icon(terminal.isPanel()?'messages-square':'activity',17)+'<span>'+(terminal.isPanel()?tr('Fil HTML'):tr('Activité DSH'))+'</span></button>':
       t?'<button data-act="raw" class="lightBtn terminalBtn" aria-label="'+tr('Basculer entre le terminal et le fil')+'">'+icon(terminal.isRaw()?'messages-square':'square-terminal',17)+'<span>'+(terminal.isRaw()?tr('Fil HTML'):'Terminal')+'</span></button>':'')+
-    '<button class="iBtn ellipsis" data-act="details" aria-label="Options">'+icon('ellipsis')+'</button>'
+    '<button class="iBtn ellipsis" data-act="details" title="'+tr('Options du fil')+'" aria-label="'+tr('Options du fil')+'">'+icon('ellipsis')+'</button>'
   drawSettings()
 }
 function drawSettings(){
@@ -625,6 +624,7 @@ function showMessages(keep='end',expanded=expandedSteps(),start=0){
   }
   if(start)area.append(fragment)
   else area.replaceChildren(fragment)
+  terminal.historyChanged()
   drawPosted()
   if(keep==='end')bottom()
   else if(keep==='earlier')scroll.scrollTop=scroll.scrollHeight-old
@@ -660,7 +660,7 @@ function confirmPost(id,messages){
   if(!pending.items.length)posted.delete(id)
 }
 async function loadMessages(mode='initial') {
-  if(!thread()||mode==='sync'&&terminal.isRaw())return
+  if(!thread())return
   const id=activeID, seq=++requested
   if(mode==='initial')$('#messages').innerHTML='<div class="loading">'+tr('Lecture du fil…')+'</div>'
   reading=seq
@@ -675,7 +675,6 @@ async function loadMessages(mode='initial') {
     return
   }
   if(mode==='sync'){
-    if(terminal.isRaw())return
     if(!p.messages.length){
       // An idle event can finish before the first read of a new, empty thread.
       if(!currentMessages.length&&$('#messages .loading'))showMessages('return')
@@ -729,7 +728,8 @@ const callbacks={
       else drawActivity(target)
     }
     if(t.id!==activeID||!target)sync()
-    else if((reply||t.state==='idle')&&t.linked)loadMessages('sync').catch(showError)
+    // In the terminal, only refresh formatting when the history index changes.
+    else if(!terminal.isRaw()&&(reply||t.state==='idle')&&t.linked)loadMessages('sync').catch(showError)
   },
   onExit(event){
     drawActivity(null)
@@ -818,7 +818,7 @@ async function route(){
   before=null
   requested++
   activeID=id
-  $('#home').hidden=!!id;$('#thread').hidden=!id
+  $('#home').hidden=!!id;$('#threadBar').hidden=$('#thread').hidden=!id
   setSide(false)
   if(id) {
     if(!tabs.includes(id))tabs.push(id)
@@ -1017,7 +1017,8 @@ async function handle(act,element){
     }
     case 'home':go('historique');break
     case 'usage':usageDialog(rpc,cfg);break
-    case 'notifications':alerts.show();break
+    case 'notifications':setSide(false);alerts.show();break
+    case 'sound':alerts.toggleSound();break
     case 'metrics':{
       const current=launchSettings(r,live(id))
       conversationDialog(current,current.model?normalModel(current):'',rpc)
@@ -1066,7 +1067,7 @@ async function handle(act,element){
       element.disabled=true
       element.setAttribute('aria-busy','true')
       try{
-        // Le fil HTML ne se rafraîchit pas pendant l'affichage du terminal.
+        // Relire la dernière réponse avant un transfert, même entre deux actualisations.
         const messages=handoff&&terminal.isRaw()?(await rpc({op:'messages',id,before:null})).messages:currentMessages
         if(!proof||activeID!==id||$('#dialog').open)return
         const m=handoff?messages.findLast(msg=>!msg.partial):
@@ -1118,6 +1119,11 @@ async function handle(act,element){
 function bind(){
   $('#veil').onclick=()=>setSide(false)
   bindTabOrder()
+  // The tool buttons share this row and can change the width left for tabs.
+  const tabsBar=$('#tabs')
+  new ResizeObserver(()=>{
+    if(!tabsBar.classList.contains('reordering'))tabsBar.querySelector('.selected')?.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'})
+  }).observe(tabsBar)
   // La molette et la croix utilisent le même choix, y compris sur un onglet en arrière-plan.
   for(const name of ['mousedown','auxclick'])$('#tabs').addEventListener(name,e=>{
     if(e.button!==1)return
@@ -1146,6 +1152,10 @@ function bind(){
     }
     const button=event.target.closest('button')
     if(!button||button.disabled)return
+    if(button.closest('#preferences')){
+      $('#preferences').hidePopover()
+      setSide(false)
+    }
     if(button.dataset.nav)return gotoHome(button.dataset.nav)
     if(button.dataset.id)return jump(button.dataset.id)
     if(button.dataset.key)return terminal.keypress(button.dataset.key)
@@ -1230,8 +1240,6 @@ async function boot(){
   if(remote){
     if(!config.remoteUntil||config.remoteUntil<=Date.now())return lockScreen()
     lockTimer=setTimeout(()=>lockScreen(),config.remoteUntil-Date.now())
-    $('.identity small').textContent=tr('Accès privé')
-    $('#linkState').title=tr('Accès privé')+' · Tailscale'
     connection(false)
   }
   if(cfg.imageLimits){
@@ -1249,7 +1257,7 @@ async function boot(){
   let tick=0
   pollTimer=setInterval(()=>{
     ++tick
-    if(document.hidden?alerts.desktop()&&tick%3===0:lives.length||thread()?.external||remote&&activeID||tick%5===0||offline)sync()
+    if(document.hidden?alerts.watch()&&tick%3===0:lives.length||thread()?.external||remote&&activeID||tick%5===0||offline)sync()
   },1750)
 }
 window.addEventListener('storage',e=>{

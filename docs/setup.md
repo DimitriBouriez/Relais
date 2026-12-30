@@ -72,13 +72,13 @@ Relais recognizes absolute paths, `~/` paths and local `file:///` links to PNG, 
 
 ### Notifications
 
-The bell lists sessions that need your input. On the PC, choose **Enable** to get alerts while a Relais tab stays open.
+Open **Settings** at the bottom of the sidebar. On the PC, turn on **Play a sound for questions** to hear a chime when a terminal needs your input. Completed tasks stay silent. Leave a Relais tab open and click in the page after loading it to allow sound.
 
-On a paired phone, tap the bell, choose **Enable** and allow notifications in your browser. Open the bell again and tap **Test**. Alerts can arrive even when the page is closed. Keep Relais running on the PC. Delivery depends on your browser and phone settings.
+**Settings > Notifications** lists pending questions. Choose **Enable** for browser alerts. On the PC, keep a Relais tab open.
 
-If the browser’s push service retires the subscription, the bell turns off. Select **Enable** on that device to create a fresh subscription.
+On a paired phone, enable notifications in the same menu and allow them in your browser. Open **Notifications** again and tap **Test**. Alerts can arrive with the page closed if Relais is running on the PC. Delivery depends on your browser and phone settings. If the subscription expires, select **Enable** again.
 
-Tap an alert to return to a pending question. You still need Tailscale and the usual sign-in. For a PC-only terminal, "Reply needed on your PC" gives no access to the terminal. Locking Relais keeps alerts on. Choose **Disable** under the bell or revoke the device from the PC to stop them.
+Tap an alert to return to a pending question. You still need Tailscale and the usual sign-in. For a PC-only terminal, "Reply needed on your PC" gives no access to the terminal. Locking Relais keeps alerts on. Choose **Disable** under **Notifications** or revoke the device from the PC to stop them.
 
 ## Working with threads
 
@@ -96,6 +96,10 @@ Automatic stops require a saved thread and an idle terminal. Relais asks before 
 
 Active terminals open in full view. Click **Chat** to read the tool’s saved messages. You can paste or attach up to four PNG, JPEG or WebP images there, up to 16 MiB combined, where supported by the tool.
 
+On desktop, conversation controls sit to the right of the tabs. Use your keyboard to control the terminal. On touchscreens, special keys stay at the bottom.
+
+The terminal shows the text the tool sends. When Relais matches a line to a saved reply, it uses the chat font and restores bold text. Code, links and uncertain matches keep their fixed spacing.
+
 - Closed threads and unsent drafts open in chat. If another screen has control, click **Terminal** to take over here
 - Scroll up with the mouse wheel or swipe down to see earlier lines. Some full-screen tools handle scrolling themselves and limit how far back you can go
 - Drag to select text, right-click the selection and choose **Copy**. You can also use the **Copy** button or press `Ctrl+C` (`Cmd+C` on Mac). With no selection, `Ctrl+C` still interrupts the terminal
@@ -103,12 +107,12 @@ Active terminals open in full view. Click **Chat** to read the tool’s saved me
 - Click or tap an underlined link to open a web page, PDF, image or video in a new tab. ZIP archives download directly. Local HTML previews show static content only
 - Right-click a link to copy the web address or full path on the PC. A text selection takes priority. Relative paths start in the working folder used to launch the terminal. The [same folder limits](#images-and-videos) apply to local files
 - If the output is scrolling, click **Select text**. The program keeps running. You can copy text still in the active terminal buffer. **Back to live** or `Esc` clears the temporary view from the browser
-- Use **-** and **+** in the conversation title bar to adjust the text size. Click the number to reset it. This preference stays in this browser
+- Use **-** and **+** to adjust the text size. Click the number to reset it. This preference stays in this browser
 - DSH expands its activity view as soon as it has output. You can still type and respond to permission requests
 
 ### Conversation details
 
-Click the information icon in the thread or open the **…** menu on mobile. Copy the tool’s own conversation ID or refresh the counters. Relais reads the local records for this thread on demand. The columns compare cumulative usage with the latest recorded call. One message can trigger several calls.
+Open **… > Conversation details**. Copy the tool’s own conversation ID or refresh the counters. Relais reads the local records for this thread on demand. The columns compare cumulative usage with the latest recorded call. One message can trigger several calls.
 
 Input includes cache reads and writes. The hit rate is the share of input read from cache. Output includes reasoning. The context window is the model’s capacity, independent of cumulative usage. Available counters vary by tool. OpenCode costs are local estimates.
 

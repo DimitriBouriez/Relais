@@ -32,7 +32,7 @@ function columns(line,{start,end,label}){
   }
 }
 
-export function linkLayer(term,makeLink,scroll,signal){
+export function linkLayer(term,makeLink,scroll,signal,linkedRows){
   const layer=document.createElement('div')
   layer.className='terminalLinks'
   term.element.querySelector('.xterm-screen').append(layer)
@@ -48,6 +48,7 @@ export function linkLayer(term,makeLink,scroll,signal){
     const signature=JSON.stringify([term.cols,term.rows,boxes])
     if(signature===last)return
     last=signature
+    linkedRows?.(new Set(boxes.map(([item])=>item.row)))
     layer.replaceChildren(...boxes.map(([item,x,width])=>{
       const el=makeLink(item)
       el.style.left=100*x/term.cols+'%'

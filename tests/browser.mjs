@@ -1,5 +1,5 @@
 import {chromium} from 'playwright'
-import {demo,ticket,showChat,display} from './fixture.mjs'
+import {demo,ticket,showChat,display,preference} from './fixture.mjs'
 import {strict as assert} from 'node:assert'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -177,12 +177,12 @@ async function test(){
     assert.equal(a.workspace.terms.size,2)
     assert(!fs.readFileSync(path.join(a.cfg.home,'keys'),'utf8').includes('Reprends le travail'))
     await action('home')
-    await action('theme')
+    await preference(page,'theme')
     await shot('07-sombre')
-    await action('theme')
+    await preference(page,'theme')
     await page.setViewportSize({width:390,height:844})
     await shot('08-telephone')
-    await action('switcher')
+    await preference(page,'switcher')
     await page.locator('.match').first().waitFor()
     await shot('13-mobile-selecteur')
     await page.locator('.match').filter({hasText:'Boutique - Refonte'}).first().click()
@@ -224,17 +224,63 @@ async function terminalCopy(){
   const typed=()=>fs.existsSync(file)?fs.readFileSync(file,'utf8'):''
   const clipboard=()=>page.evaluate(()=>navigator.clipboard.readText())
   const tools=['codex','cc','agy','opencode']
+  async function checkMixed(t,i,control){
+    const [sentence,part]=[
+      ['Tu peux sélectionner cette phrase ou copier le bloc de code.','sélectionner cette phrase ou'],
+      ['Voici le dernier état de la discussion.','dernier état'],
+      ['Je prépare les fichiers de travail.','prépare les fichiers'],
+      ['La recherche fonctionne avec et sans tirets.','fonctionne avec']
+    ][i]
+    // History supplies emphasis, never words or extra lines. Select using the
+    // pixels of proportional text, including across nested spans in both directions.
+    await display(t,control+'  '+sentence+'\n  \x1b[1mTest mono\x1b[0m\n  display: grid;\n› ')
+    const row=tty.locator('.answerLine')
+    await row.waitFor()
+    assert.equal(await row.textContent(),'  '+sentence)
+    if(!i){
+      assert.equal(await row.locator('b.answerText').textContent(),'cette phrase')
+      assert(await page.locator('#chat').isHidden())
+    }
+    assert(await tty.locator('.xterm-bold').evaluate(node=>getComputedStyle(node).fontFamily.includes('Mono')))
+    const {x,end,y}=await row.evaluate((el,part)=>{
+      const start=el.textContent.indexOf(part),end=start+part.length
+      const walker=document.createTreeWalker(el,NodeFilter.SHOW_TEXT),range=document.createRange()
+      let n=0,node
+      while(node=walker.nextNode()){
+        if(start>=n&&start<n+node.length)range.setStart(node,start-n)
+        if(end<=n+node.length){range.setEnd(node,end-n);break}
+        n+=node.length
+      }
+      const rect=range.getBoundingClientRect()
+      return {x:rect.left+1,end:rect.right-1,y:rect.y+rect.height/2}
+    },part)
+    for(const reverse of [false,true]){
+      await page.mouse.move(reverse?end:x,y)
+      await page.mouse.down()
+      await page.mouse.move(reverse?x:end,y,{steps:6})
+      await page.mouse.up()
+      await page.locator('#termCopy:enabled').waitFor()
+      await page.keyboard.press('Control+c')
+      assert.equal(await clipboard(),part)
+    }
+  }
   async function checkBar(frozen=false){
     const bar=page.locator('#threadBar')
     assert(await bar.locator(frozen?'#termBack':'#termSelect').isVisible())
-    assert.equal(await bar.locator('#termStatus').isVisible(),!frozen)
+    const wide=page.viewportSize().width>880
+    assert.equal(await bar.locator('#termStatus').isVisible(),!frozen&&!wide)
+    assert(await page.locator('#termKeys').isHidden())
+    assert.equal(await page.locator('.top .bell,.top [data-act=refresh],.top [data-act=theme],.top [data-act=switcher],.top #linkLabel').count(),0)
     if(!frozen)assert(await bar.locator('#termReset').isVisible())
     assert(await bar.evaluate(el=>{
       const bounds=el.getBoundingClientRect()
       const surface=document.querySelector('#termSurface').getBoundingClientRect()
       const tools=el.querySelector('#termHead').getBoundingClientRect()
       const toggle=el.querySelector('[data-act=raw]').getBoundingClientRect()
-      return el.scrollWidth<=el.clientWidth&&Math.abs(surface.top-bounds.bottom)<1&&
+      const top=document.querySelector('.top').getBoundingClientRect()
+      const tabs=document.querySelector('#tabs').getBoundingClientRect()
+      return el.scrollWidth<=el.clientWidth+1&&Math.abs(surface.top-top.bottom)<1&&
+        (innerWidth<=880?tabs.bottom<=bounds.top:tabs.right<=bounds.left&&tabs.bottom>bounds.top)&&
         tools.bottom>toggle.top&&tools.top<toggle.bottom&&toggle.right<=bounds.right
     }))
   }
@@ -250,9 +296,18 @@ async function terminalCopy(){
       await checkBar()
       assert(t.owner)
       const control=protocol?'\x1b[?'+protocol+'h\x1b[?1006h':''
+      if(!i){
+        // A late transcript update should style the live line without a view switch.
+        await page.locator('#messages .assistant').first().waitFor({state:'attached'})
+        const source=demoApp.folders[id]
+        fs.writeFileSync(source,fs.readFileSync(source,'utf8').replace('cette phrase','**cette phrase**'))
+        await demoApp.workspace.refresh(true)
+      }
+      await checkMixed(t,i,control)
       const text='Résumé '+tools[i]
       await display(t,control+'  \x1b[32m'+text+'\x1b[0m et la suite\n'+'W'.repeat(t.buffer.cols))
       await tty.filter({hasText:text}).waitFor()
+      assert.equal(await tty.locator('.answerLine').count(),0)
       assert(await tty.locator(':scope > div').nth(1).evaluate(row=>row.scrollWidth<=row.clientWidth+1))
       const box=await page.locator('.xterm-screen').boundingBox()
       const x=col=>box.x+(col+.1)*box.width/t.buffer.cols,y=box.y+.5*box.height/t.buffer.rows
@@ -274,7 +329,7 @@ async function terminalCopy(){
         await page.keyboard.press('Control+c')
         await page.evaluate(()=>{delete navigator.clipboard.writeText})
       }else if(i===3)await page.locator('#termCopy').click()
-      else if(i===2)await page.locator('#termKeys [data-key=interrupt]').click()
+      else if(i===2)await page.locator('#termCopy').click()
       else await page.keyboard.press('Control+Shift+c')
       assert.equal(await clipboard(),text)
       if(i===1){
@@ -305,7 +360,7 @@ async function terminalCopy(){
     // The merged bar now leaves enough room for eight rows at full size.
     await page.waitForFunction(()=>document.querySelector('.xterm-screen').clientWidth<360)
     assert.equal(await page.locator('#termReset').textContent(),'16')
-    await page.setViewportSize({width:360,height:285})
+    await page.setViewportSize({width:360,height:228})
     await page.waitForFunction(()=>Number(document.querySelector('#termReset').textContent)<16)
     assert(await tty.locator(':scope > div').count()>=8)
     assert(await page.locator('#xterm').evaluate(el=>el.querySelector('.xterm-screen').clientHeight<=el.clientHeight))
@@ -385,6 +440,7 @@ async function terminalScroll(){
     await ready()
     await page.setViewportSize({width:390,height:820})
     await page.waitForFunction(()=>document.querySelector('.xterm-screen').clientWidth<390)
+    assert(await page.locator('#termKeys [data-key=enter]').isVisible())
     const cdp=await page.context().newCDPSession(page)
     const swipe=async()=>{
       const b=await screen.boundingBox()

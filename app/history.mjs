@@ -323,7 +323,10 @@ function shorten(messages){
   // chronological order, retaining the opening and substantive replies.
   let rest=contextLimit,n=0
   while(n<messages.length&&cost(messages[n])<=(n?rest-36000:rest-1000))rest-=cost(messages[n++])
-  if(!n)return [{...messages[0],text:excerpt(messages[0].text,contextLimit-24)}]
+  if(!n){
+    const m=messages[0],text=excerpt(m.text,contextLimit-24)
+    return [{...m,text,clipped:m.clipped||text!==m.text}]
+  }
   let older=messages.slice(n).reverse()
   while(older.length*200>rest){
     const next=[]
@@ -338,7 +341,7 @@ function shorten(messages){
   const excerpts=older.map((m,i)=>{
     const text=excerpt(m.text,Math.floor(rest/(older.length-i))-24)
     rest-=text.length+24
-    return {...m,text}
+    return {...m,text,clipped:m.clipped||text!==m.text}
   })
   return messages.slice(0,n).concat(excerpts.reverse())
 }
@@ -375,11 +378,10 @@ function reviewFork(messages,target){
   return {target,recent,older,split,masked}
 }
 function forkContext(records,key,review=false,handoff=false){
-  let target,checkpoint,shortened=false,size=0,messages=[]
+  let target,checkpoint,shortened=false,size=0,count=0,messages=[]
   const recent=[]
   let masked=false
   const protect=value=>{
-    if(!handoff)return value
     const text=maskCredentials(value)
     if(text!==value)masked=true
     return text
@@ -392,8 +394,9 @@ function forkContext(records,key,review=false,handoff=false){
     if(handoff&&m.partial)continue
     if(m.role==='summary'){
       const text=summaryText(m.text)
-      if(text)checkpoint??={index:messages.length,text:protect(text)}
+      if(text)checkpoint??={index:messages.length,count,text:protect(text)}
     }else{
+      count++
       const text=protect(m.text)
       messages.push({role:m.role,text,partial:!!m.partial})
       if(handoff&&!review&&recent.length<10)recent.push({role:m.role,text})
@@ -401,6 +404,7 @@ function forkContext(records,key,review=false,handoff=false){
     }
     if(checkpoint&&(shortened||size>contextLimit)){
       messages.length=checkpoint.index
+      count=checkpoint.count
       messages.push({role:'summary',text:checkpoint.text})
       size=messages.reduce((n,r)=>n+cost(r),0)
       break
@@ -422,9 +426,11 @@ function forkContext(records,key,review=false,handoff=false){
     return plan
   }
   if(size>contextLimit){messages=shorten(messages);shortened=true}
-  const result={target,shortened,messages:messages.reverse().map(({role,text})=>({role,text}))}
+  const kept=messages.filter(m=>m.role!=='summary')
+  const excerpts=kept.filter(m=>m.clipped).length
+  const coverage={full:kept.length-excerpts,excerpts,omitted:count-kept.length}
+  const result={target,shortened,masked,coverage,messages:messages.reverse().map(({role,text})=>({role,text}))}
   if(handoff){
-    result.masked=masked
     // Keep the short option independent of any earlier excerpts or checkpoint.
     if(shortened||result.messages[0]?.role==='summary'||messages.length>recent.length||size>28000){
       let room=28000

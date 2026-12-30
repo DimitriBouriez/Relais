@@ -83,6 +83,8 @@ export function localCfg(settings=process.env){
     secondImages:absolute('RELAIS_AGY_SECOND_IMAGES'),
     tailscale:settings.RELAIS_TAILSCALE==='1',
     allowExtended:settings.RELAIS_ALLOW_EXTENDED==='1',
+    preferExtended:settings.RELAIS_ALLOW_EXTENDED==='1'&&settings.RELAIS_PREFER_EXTENDED==='1',
+    preferXhigh:settings.RELAIS_PREFER_XHIGH==='1',
     deepseekSummaries:settings.RELAIS_DEEPSEEK_SUMMARIES==='1',
     billingHelper:absolute('RELAIS_BILLING_HELPER'),deepseekHelper:absolute('RELAIS_DEEPSEEK_HELPER'),usageDir:absolute('RELAIS_USAGE_DIR'),
     state:absolute('RELAIS_STATE_DIR',path.join(env.XDG_STATE_HOME||path.join(home,'.local/state'),'relais-web')),

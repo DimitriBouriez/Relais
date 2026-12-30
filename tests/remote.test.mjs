@@ -274,8 +274,14 @@ test('Extended access is local, opt-in and specific to the enrolled device',asyn
 
 test('Ordinary remote clients cannot create, control or switch to elevated terminals',async t=>{
   const {workspace:w,ids}=await setup(t)
+  assert.equal((await w.rpc({op:'config'})).preferExtended,false)
+  assert.equal((await w.remoteRpc({op:'config'},{extended:true})).preferExtended,false)
+  w.cfg.preferExtended=true
+  assert.equal((await w.rpc({op:'config'})).preferExtended,true)
   const remote=b=>w.remoteRpc(b)
   const config=await remote({op:'config'})
+  assert.equal(config.preferExtended,false)
+  assert.equal((await w.remoteRpc({op:'config'},{extended:true})).preferExtended,true)
   assert.equal(config.allowExtended,false)
   assert(!config.profiles.codex.access.includes('auto'))
   assert((await w.rpc({op:'config'})).profiles.codex.access.includes('auto'))

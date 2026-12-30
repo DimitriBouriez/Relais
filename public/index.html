@@ -114,6 +114,10 @@
                   <button class="textBtn" type="button" data-act="keys" aria-controls="interaction" aria-expanded="false"></button>
                 </div>
                 <div class="editor">
+                  <div id="draftHistory" hidden>
+                    <button type="button" class="textBtn" data-act="editHistory"><span data-icon="git-fork"></span><span class="historyLabel"></span><span data-icon="pencil"></span></button>
+                    <button type="button" class="iBtn" data-act="removeHistory" aria-label="Retirer les échanges" title="Retirer les échanges"><span data-icon="x"></span></button>
+                  </div>
                   <div id="pictures" aria-label="Images du brouillon" hidden></div>
                   <input id="pickImages" type="file" accept="image/png,image/jpeg,image/webp" multiple hidden>
                   <textarea id="draft" rows="2" placeholder="Écris ton message…" aria-label="Message" maxlength="120000"></textarea>
@@ -131,9 +135,11 @@
           <div id="term" hidden>
             <div id="termSurface">
               <div id="xterm"></div>
+              <button type="button" class="lightBtn" id="historyEdge" hidden><span data-icon="history"></span>Afficher les messages précédents</button>
               <div class="keys" id="termKeys"></div>
               <textarea id="copyText" aria-label="Texte du terminal" readonly inputmode="none" autocomplete="off" spellcheck="false" hidden></textarea>
             </div>
+            <div id="sentPictures" hidden></div>
           </div>
         </div>
       </article>

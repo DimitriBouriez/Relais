@@ -46,7 +46,7 @@ Pour retirer un appareil, même hors ligne, ouvrez **Accès à distance** sur le
 
 Ouvrez l’adresse privée dans le navigateur du téléphone. Vous pouvez ajouter l’adresse de base à l’écran d’accueil, sans le code d’association ni le lien d’un fil particulier. Le raccourci ouvre Relais. Votre clé d’accès reste nécessaire à l’expiration de la session.
 
-Ouvrez le volet latéral puis **Terminaux actifs**. Choisissez un fil marqué **À répondre**. Pour les sessions en terminal, Relais estime cet état à partir du texte affiché. En cas de doute, ouvrez **Terminal**.
+Ouvrez le volet latéral puis **Terminaux actifs**. Choisissez un fil marqué **À répondre**. Pour les sessions en terminal, Relais estime cet état à partir du texte affiché. En cas de doute, vérifiez l’écran en direct.
 
 - **Codex.** Si le terminal indique une question en attente avec `Maj + ←`, touchez ce raccourci sur le téléphone. Utilisez les flèches pour sélectionner une réponse, vérifiez votre choix et touchez **Entrée**. [Voir l’exemple Codex](demo/codex-phone.fr.gif)
 - **DeepSeek Harness.** Lisez la commande dans le fil. Choisissez **Refuser** ou **Autoriser une fois** selon les options proposées. Si Relais ne peut pas afficher la demande complète, seul le refus est possible. [Voir l’exemple DSH](demo/phone.fr.gif)
@@ -94,14 +94,16 @@ L’arrêt automatique exige un fil enregistré et un terminal au repos. Relais 
 
 ### Terminal et copie
 
-Les terminaux actifs s’ouvrent en grand. Cliquez sur **Fil HTML** pour lire les messages enregistrés. Vous pouvez y coller ou joindre jusqu’à quatre images PNG, JPEG ou WebP, dans la limite de 16 Mio au total et selon l’outil.
+Un fil actif s’ouvre en direct. L’icône **Relire les messages** affiche les échanges enregistrés. Pour reprendre la main, cliquez sur **Retour au direct**. Un fil fermé s’ouvre directement sur ses messages.
+
+Vous pouvez coller une capture en direct. Cliquez sur sa miniature pour l’agrandir ou sur la croix pour la retirer avant envoi. Si l’outil accepte les images, vous pouvez joindre jusqu’à quatre fichiers PNG, JPEG ou WebP dans la limite de 16 Mio au total. Après l’envoi en direct, l’aperçu reste visible dans cet onglet jusqu’à ce que vous le masquiez, ajoutiez une autre image, quittiez le fil ou rechargiez la page.
 
 Sur le PC, les commandes du fil sont à droite des onglets. Utilisez le clavier pour piloter le terminal. Sur écran tactile, les touches spéciales restent en bas de l’écran.
 
 Le terminal affiche le texte envoyé par l’outil. Quand Relais reconnaît une phrase dans les réponses enregistrées, il reprend la police et le gras du fil. Le code, les liens et les lignes incertaines gardent leur alignement.
 
-- Un fil fermé ou un brouillon à relire s’ouvre dans le fil HTML. Si le terminal est déjà affiché ailleurs, cliquez sur **Terminal** pour en prendre la main ici
-- Utilisez la molette ou faites glisser le doigt vers le bas pour remonter dans le terminal. En plein écran, certains outils gèrent eux-mêmes le défilement et limitent les lignes accessibles
+- Avec la molette ou le doigt, remontez jusqu’en haut du terminal. Après une pause, remontez encore pour relire les échanges au même endroit si Relais reconnaît un message à l’écran
+- Si l’outil gère lui-même le défilement ou si le texte ne correspond à aucun message unique, utilisez **Relire les messages**. Si un autre écran a la main, cliquez sur **Retour au direct** pour la reprendre ici
 - Sélectionnez du texte à la souris puis faites un clic droit sur la sélection et choisissez **Copier**. Vous pouvez aussi utiliser le bouton **Copier** ou `Ctrl+C` (`Cmd+C` sur Mac). Sans sélection, `Ctrl+C` reste la commande d’interruption du terminal
 - Relais retire la marge commune du texte copié dans le terminal et conserve les retraits supplémentaires du code
 - Cliquez ou appuyez sur un lien souligné pour ouvrir une page web, un PDF, une image ou une vidéo dans un nouvel onglet. Les archives ZIP se téléchargent directement. Les pages HTML locales s’ouvrent en aperçu statique
@@ -118,18 +120,20 @@ Les jetons lus et écrits en cache sont inclus dans l’entrée. Le taux de cach
 
 ### Passer le relais
 
-Choisissez **Passer le relais** et l’outil de destination. Relais prépare localement un brouillon à partir des messages enregistrés jusqu’au dernier échange visible. Par défaut, il conserve jusqu’à dix messages récents dans la limite de 28 000 caractères. Pour remonter plus loin, utilisez **Historique**. Le menu indique ce qui tient dans le brouillon. Selon la longueur du fil, vous obtenez tout le fil, le dernier résumé lisible et sa suite ou des extraits.
+Choisissez **Passer le relais** et l’outil de destination. Relais propose jusqu’à dix messages récents dans la limite de 28 000 caractères. Pour remonter plus loin, ouvrez le menu sous le dernier échange enregistré. Vous verrez si tout le fil tient dans le brouillon ou si Relais propose un résumé enregistré ou des extraits.
 
-Relisez le texte, retirez les données sensibles et vérifiez le dossier de travail. **Préparer le relais** ouvre le nouveau fil sans envoyer le brouillon. Ajoutez votre demande avant de l’envoyer. Les pièces jointes et les autorisations du fil d’origine ne sont pas transférées. Pour les fils très longs, le [résumé facultatif](#résumer-le-début-dun-long-fil) demande une confirmation séparée.
+Cliquez sur **Voir et modifier le texte** pour retirer les données sensibles. Vérifiez le dossier dans **Nom et dossier** puis cliquez sur **Préparer le fil**. Les pièces jointes, les étapes intermédiaires et les droits du fil d’origine restent dans ce fil. Le [résumé facultatif](#résumer-le-début-dun-long-fil) demande une confirmation distincte.
 
 ### Créer un fork à partir d’un message
 
-Cliquez sur **Fork** à côté d’un message enregistré. Vérifiez l’extrait, choisissez le même modèle ou un autre puis cliquez sur **Créer le fork**. Les deux fils partagent par défaut le dossier de travail. Le terminal et le brouillon d’origine restent ouverts. Relais prépare une demande de second avis que vous pouvez modifier avant l’envoi.
+Cliquez sur **Nouveau fil** à côté d’un message enregistré. L’extrait en haut indique le dernier message repris, inclus dans la copie. Les échanges suivants restent dans l’original. Choisissez le modèle et l’outil de destination. Le terminal d’origine et son brouillon restent ouverts.
 
 - Sur une réponse terminée de Codex, **Copier le fil avec Codex** utilise [la copie native de Codex](https://developers.openai.com/codex/app-server/#fork-a-thread) jusqu’à cette réponse. Codex garde aussi le contexte que Relais ne peut pas lire sous forme de texte. Utilisez Codex CLI 0.179.0 ou une version ultérieure. Décochez cette option pour préparer un brouillon texte
-- Pour les autres messages et outils, le brouillon contient le texte visible jusqu’au message choisi, y compris les pages précédentes. Les pièces jointes restent dans le fil d’origine. Pour un long fil, Relais peut reprendre un résumé déjà enregistré avant ce point et les messages suivants. Si le texte reste trop long, Relais sélectionne des extraits sur votre ordinateur et signale les coupures. Relisez le texte pour retirer les données sensibles, surtout si vous changez de fournisseur
+- Pour une copie texte, Relais compte les messages repris, y compris ceux des pages précédentes. Les pièces jointes sont exclues. Pour un long fil, Relais privilégie le dernier résumé enregistré avant le message choisi et sa suite. Si le texte reste trop long, il indique le nombre de messages entiers, d’extraits et de messages écartés. **Voir et modifier le texte** permet de vérifier le contenu exact avant de changer de fournisseur
 
-La création du fork ne déclenche aucun envoi du brouillon. Le modèle choisi peut avoir une limite de contexte plus basse. Les deux fils travaillent sur les mêmes fichiers sauf si vous changez de dossier pour un brouillon texte. Aucune branche Git n’est créée.
+Cliquez sur **Préparer le fil**. L’historique texte apparaît au-dessus de votre question. Le crayon permet de le modifier et la croix de le retirer. Relais le joint une seule fois, à l’envoi de votre première demande. Le modèle choisi peut avoir une limite de contexte plus basse.
+
+Les deux fils travaillent sur les mêmes fichiers. Pour une copie texte, vous pouvez choisir un autre dossier dans **Nom et dossier**. Aucune branche Git n’est créée.
 
 ### Résumer le début d’un long fil
 
@@ -146,10 +150,10 @@ La répartition dépend de la longueur du texte. Le calcul réserve de la place 
 
 ## Changer les droits en cours de discussion
 
-Cliquez sur le bouclier sous la zone de saisie du fil HTML. Survolez le bouton pour lire une explication ou ouvrez le sélecteur pour comparer les modes sur téléphone. Le choix reste en attente jusqu’à votre confirmation. Attendez la fin du travail et répondez aux questions dans le fil avant de continuer.
+Cliquez sur **Relire les messages** puis sur le bouclier sous la zone de saisie. Survolez le bouton pour lire une explication ou ouvrez le sélecteur pour comparer les modes sur téléphone. Le choix reste en attente jusqu’à votre confirmation. Attendez la fin du travail et répondez aux questions dans le fil avant de continuer.
 
 - **DSH** applique le mode au prochain message sans redémarrage si son profil prend en charge le changement. Le fil conserve ce réglage
-- **Les quatre autres outils** reprennent le même fil enregistré dans un nouveau terminal après confirmation. Relais conserve le dossier, le profil, les options de lancement et le brouillon HTML. Une saisie non envoyée dans le terminal sera perdue
+- **Les quatre autres outils** reprennent le même fil enregistré dans un nouveau terminal après confirmation. Relais conserve le dossier, le profil, les options de lancement et le brouillon de Relais. Une saisie non envoyée dans le terminal sera perdue
 - Le bouton indique le mode demandé au lancement pour ces quatre outils. La version, le compte, les règles du projet et les changements effectués directement dans le terminal peuvent modifier les droits effectifs. Vérifiez le terminal avant de continuer
 
 **Profil habituel** réutilise les réglages de l’outil. Ils peuvent déjà autoriser certaines actions. L’examen automatique dans Codex peut valider une demande à votre place. Avec OpenCode, **Accord automatique** accepte toute demande sans interdiction explicite. Les droits étendus peuvent supprimer les confirmations et l’isolation.
@@ -209,6 +213,8 @@ Définissez ces variables dans votre environnement ou un service utilisateur pri
 | `RELAIS_DEEPSEEK_HELPER` | Exécutable privé pour consulter le solde DeepSeek, facultatif |
 | `RELAIS_DEEPSEEK_SUMMARIES` | Mettre à `1` pour proposer le résumé payant des longs fils avec la même clé, désactivé par défaut |
 | `RELAIS_ALLOW_EXTENDED` | La valeur `1` ajoute les droits étendus au lancement et déverrouille les modes d’approbation automatique et les droits étendus dans le fil. Laissez cette variable absente pour conserver les protections par défaut de Relais |
+| `RELAIS_PREFER_XHIGH` | Avec `1`, les nouveaux fils proposent l’effort **Très élevé** si disponible puis, à défaut, le premier niveau compatible parmi `high`, `medium` et `low`. Les reprises conservent leurs réglages |
+| `RELAIS_PREFER_EXTENDED` | Avec `1` et `RELAIS_ALLOW_EXTENDED=1`, les nouveaux fils proposent les droits étendus sur le PC et les appareils déjà autorisés à les utiliser. Vérifiez le mode avant le lancement. À distance, la confirmation par clé d’accès reste obligatoire. La préférence ne change ni les reprises ni les droits des appareils |
 
 Pour proposer des dossiers de travail, indiquez la racine au lancement.
 

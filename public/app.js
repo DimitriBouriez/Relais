@@ -19,6 +19,7 @@ let activeID='',pageSize=45,order='date',terminalOrder='tabs',currentMessages=[]
 let selectionScroll=0,remotePending=false,initial=true,pollTimer,offline=false,queryTimer
 let deferredMessages='',deferredHome=false,activityTimer
 const drafts=new Map(),gone=new Map(),scrolls=new Map(),posted=new Map()
+const histories=new Map()
 const readingCache=new Map()
 const resolve=id=>aliases[id]||id
 const thread=()=>byId.get(activeID)
@@ -96,6 +97,8 @@ function lockScreen(reason='') {
   if(store.get('proof',null)===proof)store.set('proof',null)
   proof=null
   currentMessages=[];drafts.clear();posted.clear();readingCache.clear();rows=[];byId.clear()
+  histories.clear()
+  drawHistory()
   $('#preferences').hidePopover?.()
   $('#threadBar').hidden=true
   $('#shell').hidden=true
@@ -162,7 +165,7 @@ function drawTabs(follow=activeID){
       const r=byId.get(id),t=live(id)
       const close=!t?tr('Fermer l’onglet'):choice==='keep'?tr('Fermer l’onglet sans arrêter le terminal'):
         choice==='stop'?tr('Fermer l’onglet et arrêter le terminal'):tr('Fermer l’onglet')
-      const draft=id!==activeID&&(drafts.get(id)?.trim()||pictures?.get(id).length)
+      const draft=id!==activeID&&(drafts.get(id)?.trim()||pictures?.get(id).length||histories.has(id))
       const title=r.title+(draft?' '+tr('(brouillon)'):'')+'\n'+label(r)+' / '+pathLabel(r.folder,cfg.home)
       return '<div class="tab '+(id===activeID?'selected':'')+'"><a class="openTab" draggable="false" aria-keyshortcuts="'+tabShortcuts+'" title="'+h(title)+'" '+destination(id)+'>'+badge(r.tool,'tiny')+'<span>'+h(r.title)+'</span>'+(draft?icon('pencil',12):'')+(t?activityMark(t):'')+'</a>'+btn('closeTab','x',close,'data-target="'+h(id)+'"')+'</div>'
     }).join('')
@@ -341,6 +344,7 @@ function jump(id) {
 function switcher(){
   setSide(false)
   const withImages=new Map(drafts)
+  for(const id of histories.keys())withImages.set(id,tr('Historique'))
   if(pictures)for(const id of pictures.drafts.keys())withImages.set(id,'Image')
   pickThread({rows,tabs,activeID,lives,drafts:withImages,home:cfg.home,open:jump})
 }
@@ -370,7 +374,7 @@ async function closeTab(id){
     if(!activeID&&state==='active')drawHome()
   }
   if(choice==='keep')return finish('keep')
-  const hasDraft=!!((id===activeID?$('#draft').value:drafts.get(id))?.trim()||pictures?.get(id).length)
+  const hasDraft=!!((id===activeID?$('#draft').value:drafts.get(id))?.trim()||pictures?.get(id).length||histories.has(id))
   let busy=t.state!=='idle'||!!(t.trust||t.work||t.attention||t.direct||!t.linked)
   const stopThis=()=>{
     if(!tabs.includes(resolve(id))||live(resolve(id))?.key!==t.key)throw Error(tr('Le terminal a changé. Vérifie le fil avant de réessayer.'))
@@ -412,14 +416,17 @@ function drawHeader(){
   const row=thread()
   if(!row)return
   const t=live(activeID)
+  const direct=t?.dsh?terminal.isPanel():terminal.isRaw()
+  const action=t?.dsh?'keys':'raw'
+  const back=tr('Retour au direct')
   const folder=pathLabel(row.folder,cfg.home)
   const info=label(row)+(row.shortcut?' / '+tr('Bureau'):'')+' / '+folder
   $('#threadBadge').innerHTML=badge(row.tool)
   threadLabels(row.title,info)
   $('#threadActions').innerHTML=btn('rename','pencil',tr('Renommer'))+btn('star','pin',row.star?tr('Désépingler'):tr('Épingler'),'aria-pressed="'+!!row.star+'"')+
     btn('handoff','arrow-left-right',tr('Passer le relais'))+
-    (t?.dsh?'<button data-act="keys" class="lightBtn terminalBtn" aria-expanded="'+terminal.isPanel()+'">'+icon(terminal.isPanel()?'messages-square':'activity',17)+'<span>'+(terminal.isPanel()?tr('Fil HTML'):tr('Activité DSH'))+'</span></button>':
-      t?'<button data-act="raw" class="lightBtn terminalBtn" aria-label="'+tr('Basculer entre le terminal et le fil')+'">'+icon(terminal.isRaw()?'messages-square':'square-terminal',17)+'<span>'+(terminal.isRaw()?tr('Fil HTML'):'Terminal')+'</span></button>':'')+
+    (!t?'':direct?btn(action,'history',tr('Relire les messages'),'aria-controls="messages"'):
+      '<button data-act="'+action+'" class="lightBtn terminalBtn" aria-label="'+back+'" title="'+back+'">'+icon('activity',17)+'<span>'+back+'</span></button>')+
     '<button class="iBtn ellipsis" data-act="details" title="'+tr('Options du fil')+'" aria-label="'+tr('Options du fil')+'">'+icon('ellipsis')+'</button>'
   drawSettings()
 }
@@ -449,6 +456,7 @@ function drawSettings(){
   if(failure){hint.hidden=false;hint.textContent=tr(failure)}
   if(row.external&&!t)hint.insertAdjacentHTML('beforeend','<button class="textBtn" data-act="refresh">'+icon('refresh-cw',14)+' '+tr('Revérifier')+'</button>')
   $('#draft').disabled=!!disabled&&!t
+  drawHistory()
   pictures?.draw()
   const button=$('[data-act=send]')
   button.classList.toggle('resumeBtn',!t)
@@ -558,7 +566,7 @@ function drawRuntime(){
   drawActivity(t)
   $('#runtime').innerHTML=t?accessButton(t)+
     (t.dsh&&t.work?'<button type="button" class="textBtn" data-key="interrupt" '+(t.dsh.cancelling?'disabled':'')+'>'+icon('circle-stop',14)+' '+tr('Interrompre')+'</button>':'')+
-    (!t.linked?'<button class="textBtn" data-act="link" title="'+tr('Rattacher au fil HTML')+'">'+icon('link',13)+' '+tr('Rattacher')+'</button>':'')+
+    (!t.linked?'<button class="textBtn" data-act="link" title="'+tr('Rattacher à une conversation')+'">'+icon('link',13)+' '+tr('Rattacher')+'</button>':'')+
     '<button data-act="stop" class="textBtn stop" title="'+tr('Arrêter le terminal')+'">'+icon('square',12)+' '+tr('Arrêter')+'</button>':
     icon('history',14)+' '+tr('Lecture de l’historique')
 }
@@ -710,9 +718,45 @@ function resizeDraft(){
   d.style.height='auto'
   d.style.height=Math.max(54,Math.min(innerHeight*.23,d.scrollHeight+3))+'px'
 }
+function drawHistory(){
+  const history=histories.get(activeID)
+  const block=$('#draftHistory')
+  block.hidden=!history
+  block.querySelector('.historyLabel').textContent=history?.label||''
+  block.querySelector('[data-act=editHistory]').title=tr('Voir et modifier le texte')
+}
+function editHistory(){
+  const id=activeID,history=histories.get(id)
+  if(!history||$('#draft').readOnly)return
+  const body='<label>'+tr('Ce texte précédera ta demande.')+
+    '<textarea rows="12" maxlength="110000" name="context" spellcheck="false" autocomplete="off" translate="no"></textarea></label>'
+  const form=modal(tr('Échanges repris'),body,tr('Appliquer'),data=>{
+    if(activeID!==resolve(id)||histories.get(activeID)!==history)return
+    const text=data.get('context')
+    if(!text.trim())histories.delete(activeID)
+    else if(text!==history.text)histories.set(activeID,{text,label:tr('Texte modifié')})
+    drawHistory()
+    placeComposer()
+  })
+  form.elements.context.value=history.text
+}
+function placeComposer(){
+  const composer=$('#compose')
+  const inTerm=terminal.isRaw()&&(!$('#pictures').hidden||histories.has(activeID)||$('#draft').value.length>0)
+  const dock=$(inTerm?'#term':'#promptDock')
+  if(composer.parentElement===dock)return
+  dock.append(composer)
+  resizeDraft()
+  if(!inTerm&&terminal.isRaw())terminal.focusTerminal()
+}
+function focusInput(){
+  if(terminal.isRaw()&&!$('#term #compose'))terminal.focusTerminal()
+  else $('#draft').focus({preventScroll:true})
+}
 function rememberDraft(){
   if(!activeID)return
   drafts.set(activeID,$('#draft').value)
+  placeComposer()
   resizeDraft()
 }
 const callbacks={
@@ -739,17 +783,24 @@ const callbacks={
   onLock(){lockScreen()},
   onRestricted(){sync(true).catch(showError)},
   onView(){drawHeader()},
-  onChat(){
-    if($('.toEnd').hidden)bottom()
+  onChat(anchor){
+    if(anchor?.isConnected){
+      const scroll=$('#scroll')
+      scroll.scrollTop+=anchor.getBoundingClientRect().top-scroll.getBoundingClientRect().top-scroll.clientHeight*.65
+      $('.toEnd').hidden=atEnd()
+    }else if($('.toEnd').hidden)bottom()
     loadMessages('sync').catch(showError)
   },
   offline(){drawActivity()},
-  onSent(target,text,images=[]){
+  onSent(target,text,images=[],draft){
     const id=resolve(target.id)
-    if(images.length)pictures?.remove(id,images)
-    if(drafts.get(id)===text)drafts.delete(id)
+    const question=draft?.question??text
+    if(draft?.history&&histories.get(id)===draft.history)histories.delete(id)
+    if(images.length)pictures?.remove(id,images,terminal.isRaw()&&target.key===terminal.terminalKey())
+    if(drafts.get(id)===question)drafts.delete(id)
     if(!proof||activeID!==id)return
-    if($('#draft').value===text)$('#draft').value=''
+    drawHistory()
+    if($('#draft').value===question)$('#draft').value=''
     if(target.state!=='waiting'&&!text.startsWith('/')){
       const prefix=images.length?images.length===1?tr('[Image jointe]')+'\n':'['+images.length+' '+tr('images jointes]')+'\n':''
       const msg={key:'sending',text:prefix+text,at:Date.now(),role:'user',prompt:text.trim(),image:!!images.length}
@@ -773,14 +824,14 @@ const callbacks={
     }
     rememberDraft()
     bottom()
-    $('#draft').focus({preventScroll:true})
+    focusInput()
     setTimeout(()=>sync(),600)
   }
 }
 function connectLive(){
   const t=live(activeID)
   if(terminal.terminalKey()!==t?.key){
-    const draft=$('#draft').value||pictures?.get(activeID).length
+    const draft=$('#draft').value||pictures?.get(activeID).length||histories.has(activeID)
     terminal.connect(t,proof,callbacks,!draft&&!restricted(activeID))
   }
 }
@@ -810,6 +861,7 @@ async function route(){
   if(id&&location.hash!=='#'+id)history.replaceState(null,'','#'+id)
   if(activeID===id&&id){setSide(false);return}
   if(!activeID&&id)selectionScroll=$('#home').scrollTop
+  pictures?.dismiss()
   terminal.detach()
   drawPermission()
   deferredMessages=''
@@ -852,7 +904,9 @@ function ingest(result){
   const signature=()=>JSON.stringify([localOnly,lives.map(r=>[r.key,r.state,r.question,r.work,r.since,r.id,r.title,r.model,r.effort,r.dsh,r.trust,r.access,r.direct])])
   const beforeLive=signature()
   const oldRow=thread()
+  const previousKey=live(activeID)?.key
   lives=result.live
+  if(previousKey!==live(activeID)?.key)pictures?.dismiss()
   localOnly=result.localOnly||[]
   const statusChanged=beforeLive!==signature()
   if(result.rows){
@@ -865,7 +919,7 @@ function ingest(result){
       byId.set(r.id,r)
     }
     for(const [old,id] of Object.entries(aliases)){
-      for(const map of [drafts,posted,scrolls,readingCache,pictures?.drafts])if(map?.has(old)){map.set(id,map.get(old));map.delete(old)}
+      for(const map of [drafts,histories,posted,scrolls,readingCache,pictures?.drafts])if(map?.has(old)){map.set(id,map.get(old));map.delete(old)}
       if(activeID===old){activeID=id;history.replaceState(null,'','#'+id)}
     }
     remember()
@@ -915,8 +969,9 @@ function showError(e){notify(e.message||tr('Cette action n’a pas abouti.'),tru
 function launch(params={}){
   const source=params.source
   launchDialog({cfg,rows,api:rpc,...params,
-    onStart:async (t,draft)=>{
+    onStart:async (t,draft,context)=>{
       if(source||draft)drafts.set(t.id,draft)
+      if(context)histories.set(t.id,context)
       const same=t.id===activeID
       const result=await rpc({op:'state'})
       loads++;remotePending=false
@@ -928,8 +983,8 @@ function launch(params={}){
         if(!terminal.isRaw())$('#draft').focus({preventScroll:true})
       }
       notify(source?tr('Brouillon préparé. Rien n’a été envoyé.'):same?tr('Terminal repris.'):tr('Terminal ouvert.'))
-      if(params.fork&&!same)await route()
-      if(params.fork&&activeID===t.id){
+      if(source&&!same)await route()
+      if(source&&activeID===t.id){
         const draftBox=$('#draft')
         draftBox.setSelectionRange(draftBox.value.length,draftBox.value.length)
         draftBox.scrollTop=draftBox.scrollHeight
@@ -991,10 +1046,13 @@ function send(){
     return notify(tr('Choisis avec ↑ ou ↓ puis valide avec Entrée.'))
   }
   if(t.dsh&&t.work)return notify(tr('Attends la fin de la demande DSH ou interromps-la.'))
-  const text=$('#draft').value
+  const question=$('#draft').value,history=histories.get(activeID)
   const files=pictures?.get(activeID)||[]
-  if(!text.trim()&&!files.length){ $('#draft').focus();return }
-  terminal.post(text,files)
+  if(!question.trim()&&!files.length){ $('#draft').focus();return }
+  if(history&&t.state==='waiting')return notify(tr('Réponds d’abord à la question affichée.'),true)
+  const text=history?history.text.trimEnd()+'\n'+question:question
+  if(text.length>120000)return notify(tr('Le texte dépasse 120 000 caractères.'),true)
+  terminal.post(text,files,{question,history})
 }
 function details(){
   const r=thread()
@@ -1046,6 +1104,10 @@ async function handle(act,element){
       drawHome();break
     case 'clear':$('#query').value='';drawHome();$('#query').focus();break
     case 'earlier':await loadMessages('earlier');break
+    case 'editHistory':editHistory();break
+    case 'removeHistory':
+      if(!$('#draft').readOnly){histories.delete(activeID);drawHistory();placeComposer();focusInput()}
+      break
     case 'copyMediaPath':
     case 'media':{
       const m=currentMessages.find(msg=>msg.key===element.closest('.msg')?.dataset.mid)
@@ -1078,9 +1140,10 @@ async function handle(act,element){
         if(!proof||activeID!==id||$('#dialog').open)return
         const {target}=fork
         if(target.at!==m.at||target.role!==m.role||target.length!==m.text.length)
-          throw Error(handoff?tr('Le fil a changé. Relance le passage de relais.'):tr('Le message de départ a changé. Rouvre le fork.'))
+          throw Error(handoff?tr('Le fil a changé. Relance le passage de relais.'):tr('Le message de départ a changé. Sélectionne-le à nouveau.'))
         fork.key=key
-        fork.quote=m.text.replace(/\s+/g,' ').slice(0,170)
+        const quote=fork.messages.at(-1).text.replace(/\*\*([^*\n]+)\*\*/g,'$1').replace(/\s+/g,' ')
+        fork.quote=quote.length>150?quote.slice(0,149)+'…':quote
         launch({source:launchSettings(r,live(id)),...(handoff?{handoff:fork}:{fork})})
       }finally{
         element.disabled=false
@@ -1244,7 +1307,7 @@ async function boot(){
   }
   if(cfg.imageLimits){
     const {imageBox}=await import('/images.js')
-    pictures=imageBox({limits:cfg.imageLimits,current:()=>activeID,showChat:()=>terminal.setRaw(false),
+    pictures=imageBox({limits:cfg.imageLimits,current:()=>activeID,changed:placeComposer,focus:focusInput,
       canAttach:()=>thread()?.tool!=='dsh'||!!live(activeID)?.dsh?.images})
   }
   ingest(result)

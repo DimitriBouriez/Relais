@@ -2,33 +2,57 @@ import {tr} from './locale.js'
 import {$,h,icon,btn,notify} from './ui.js'
 
 const accepted=new Set(['image/png','image/jpeg','image/webp'])
-export function imageBox({limits,current,showChat,canAttach}){
+export function imageBox({limits,current,changed,canAttach,focus}){
   const drafts=new Map()
   const holder=$('#pictures'), picker=$('#pickImages'), attach=$('[data-act=attach]')
+  const receipt=$('#sentPictures')
+  let sent
   const editor=$('.editor')
   let chooserID
   const get=id=>drafts.get(id)||[]
   const busy=()=>$('#draft').readOnly||$('#draft').disabled
-  function remove(id,chosen){
+  function dismiss(){
+    if(sent)for(const item of sent)URL.revokeObjectURL(item.url)
+    sent=null
+    receipt.replaceChildren()
+    receipt.hidden=true
+  }
+  function remove(id,chosen,keepPreview=false){
+    if(keepPreview&&current()===id&&chosen.every(item=>get(id).includes(item))){
+      dismiss()
+      // The first reply can replace the temporary ID. The app dismisses
+      // this preview when leaving the thread or changing the live terminal.
+      sent=chosen
+      receipt.innerHTML='<span>'+tr('Dernier envoi')+'</span>'+chosen.map(thumb).join('')+
+        btn('dismissImages','x',tr('Masquer l’aperçu'))
+    }
     const keep=[]
     for(const entry of get(id)) {
-      if(chosen.includes(entry))URL.revokeObjectURL(entry.url)
+      if(chosen.includes(entry)){
+        if(!sent?.includes(entry))URL.revokeObjectURL(entry.url)
+      }
       else keep.push(entry)
     }
     if(keep.length)drafts.set(id,keep)
     else drafts.delete(id)
     if(current()===id)draw()
   }
+  function thumb({url},i){
+    const label='Image '+(i+1)
+    return '<button type="button" class="thumb" title="'+tr('Agrandir')+' '+label.toLowerCase()+'" data-zoom="'+i+'">'+
+      '<img src="'+h(url)+'" alt="'+label+'"></button>'
+  }
   function draw(){
     const items=get(current())
+    if(sent&&items.length)dismiss()
+    receipt.hidden=!sent
     holder.hidden=!items.length
     attach.hidden=!canAttach()
     attach.disabled=$('#draft').disabled||items.length>=limits.count
-    holder.innerHTML=items.map(({url,file},i)=>{
-      const label='Image '+(i+1)
-      return '<div class="picture"><button type="button" class="thumb" title="'+tr('Agrandir')+' '+label.toLowerCase()+'" data-zoom="'+i+'">'+
-        '<img src="'+h(url)+'" alt="'+label+'"></button>'+btn('detachImage','x',tr('Retirer')+' '+label.toLowerCase(),'data-remove="'+i+'"')+'</div>'
-    }).join('')
+    if(holder.children.length!==items.length||items.some(({url},i)=>holder.children[i].querySelector('img').src!==url))
+      holder.innerHTML=items.map((entry,i)=>'<div class="picture">'+thumb(entry,i)+
+        btn('detachImage','x',tr('Retirer')+' image '+(i+1),'data-remove="'+i+'"')+'</div>').join('')
+    changed()
   }
   function add(files,id=current()){
     if(!id||current()!==id||!files.length)return
@@ -41,7 +65,6 @@ export function imageBox({limits,current,showChat,canAttach}){
     if(total>limits.bytes)return notify(tr('Les images dépassent')+' '+limits.bytes/1048576+' '+tr('Mo au total.'),true)
     const next=files.map(file=>({file,url:URL.createObjectURL(file)}))
     drafts.set(id,[...previous,...next])
-    showChat()
     draw()
     $('#draft').focus({preventScroll:true})
     holder.scrollIntoView({block:'nearest'})
@@ -53,13 +76,19 @@ export function imageBox({limits,current,showChat,canAttach}){
       '<div class="largePicture"><img alt="'+tr('Aperçu de la capture')+'" src="'+h(item.url)+'"></div>'
     d.showModal()
   }
+  receipt.onclick=e=>{
+    const button=e.target.closest('button')
+    if(!sent||!button)return
+    if(button.dataset.zoom!==undefined)zoom(sent[+button.dataset.zoom],+button.dataset.zoom)
+    else {dismiss();focus()}
+  }
   holder.onclick=e=>{
     const button=e.target.closest('button')
     if(!button||busy())return
     const id=current()
     if(button.dataset.remove!==undefined){
       remove(id,[get(id)[+button.dataset.remove]])
-      $('#draft').focus({preventScroll:true})
+      focus()
     }
     if(button.dataset.zoom!==undefined)zoom(get(id)[+button.dataset.zoom],+button.dataset.zoom)
   }
@@ -86,7 +115,8 @@ export function imageBox({limits,current,showChat,canAttach}){
     e.preventDefault()
     if(current()&&!$('#dialog').open&&$('#copyText').hidden&&!$('#shell').hidden)add([...e.dataTransfer.files])
   })
-  return {draw,get,remove,drafts,clear(){
+  return {draw,get,remove,drafts,dismiss,clear(){
+    dismiss()
     for(const entries of drafts.values())for(const item of entries)URL.revokeObjectURL(item.url)
     drafts.clear()
     holder.replaceChildren()

@@ -142,6 +142,7 @@ function status(){
   if(!mode)return
   const el=$('#termStatus')
   el.dataset.state=ready?active.state:'connecting'
+  $('#term').classList.toggle('waiting',active.state==='waiting')
   const caption=!ready?tr('Démarrage…'):active.state==='waiting'?tr('Réponse attendue'):tr('En direct')
   if(el.textContent!==caption)el.textContent=caption
   $('#termSelect').disabled=!ready
@@ -164,7 +165,7 @@ function attach(){
     const m=JSON.parse(e.data)
     if(m.event==='ack'&&ws.posted?.seq===m.seq){
       if(ws===socket&&pending===m.seq)hideClear()
-      listeners.onSent(context,ws.posted.text,ws.posted.pictures)
+      listeners.onSent(context,ws.posted.text,ws.posted.pictures,ws.posted.draft)
       ws.posted=null
       return
     }
@@ -250,6 +251,7 @@ function removeRaw(){
   terminal=null
   fit=null
   $('#xterm').replaceChildren()
+  $('#historyEdge').hidden=true
   freeze(false)
   $('#term').hidden=$('#termHead').hidden=$('#termStatus').hidden=true
   $('#chat').hidden=false
@@ -278,7 +280,7 @@ export const isPanel=()=>showPanel
 export const refreshScreen=drawScreen
 export const connected=()=>!!active&&open()
 export const terminalKey=()=>active?.key
-export async function setRaw(enable,automatic=false) {
+export async function setRaw(enable,automatic=false,anchor=null) {
   if(active?.dsh){if(enable)toggleScreen();return}
   autoView=automatic
   if(enable===mode)return
@@ -286,7 +288,7 @@ export async function setRaw(enable,automatic=false) {
     push({op:'view',raw:false})
     removeRaw()
     listeners?.onView()
-    listeners?.onChat()
+    listeners?.onChat(anchor)
     return
   }
   if(!active)return
@@ -352,8 +354,8 @@ function mount(Terminal,FitAddon){
   observer=new ResizeObserver(()=>requestAnimationFrame(recalc))
   observer.observe($('#xterm'))
 }
-function focusTerminal(){
-  if(ready&&$('#copyText').hidden&&!$('#dialog').open&&!matchMedia('(pointer:coarse)').matches)terminal.focus()
+export function focusTerminal(){
+  if(ready&&$('#copyText').hidden&&!$('#dialog').open&&!$('#term #compose')&&!matchMedia('(pointer:coarse)').matches)terminal.focus()
 }
 function zoom(by){
   if(!terminal)return
@@ -368,9 +370,43 @@ function zoom(by){
 
 function scrollOnTouch(term,signal){
   const area=term.element.querySelector('.xterm-screen')
-  let start,y
+  const edge=$('#historyEdge')
+  const atTop=()=>ready&&term.buffer.active.type==='normal'&&term.modes.mouseTrackingMode==='none'&&
+    term.buffer.active.baseY>0&&!term.buffer.active.viewportY&&active.state!=='waiting'&&
+    !term.hasSelection()&&$('#copyText').hidden&&!$('#term #compose')&&$('#messages .msg:not(.sending)')
+  let start,y,fromTop,lastScroll=0
+  term.onScroll(()=>{
+    edge.hidden=!atTop()
+    lastScroll=performance.now()
+  })
+  // Only continue across the boundary if a visible line unambiguously
+  // identifies a saved message. Never scroll an application's own menus.
+  function earlier(explicit){
+    if(!atTop()){edge.hidden=true;return false}
+    const normalize=s=>s.replace(/\s+/g,' ').trim()
+    const saved=[...document.querySelectorAll('#messages .msg:not(.sending) .prose')].map(el=>[el,normalize(el.textContent)])
+    for(let i=0;i<Math.min(term.rows,10);i++){
+      const line=normalize(term.buffer.active.getLine(i).translateToString(true)).replace(/^[●\u2022⏺›❯>-] +/,'')
+      if(line.length<18)continue
+      const found=saved.filter(([,text])=>text.includes(line))
+      if(found.length!==1)continue
+      const item=found[0][0]
+      setRaw(false,false,item.closest('details:not([open])')||item.closest('.msg'))
+      return true
+    }
+    if(explicit)setRaw(false)
+    return explicit
+  }
+  edge.addEventListener('click',()=>earlier(true),{signal})
+  term.element.addEventListener('wheel',e=>{
+    const now=performance.now(),again=now-lastScroll>260
+    lastScroll=now
+    if(e.deltaY>=0||e.ctrlKey||e.altKey||e.shiftKey||e.metaKey||!again||edge.hidden)return
+    if(earlier(false)){e.preventDefault();e.stopPropagation()}
+  },{capture:true,passive:false,signal})
   area.addEventListener('touchstart',e=>{
     start=e.touches.length===1?e.touches[0]:null
+    fromTop=!edge.hidden&&atTop()
     y=start?.clientY
   },{passive:true,signal})
   area.addEventListener('touchmove',e=>{
@@ -378,6 +414,10 @@ function scrollOnTouch(term,signal){
     const finger=e.touches[0]
     if(Math.abs(finger.clientY-start.clientY)<6)return
     if(e.cancelable)e.preventDefault()
+    if(fromTop&&finger.clientY-start.clientY>54){
+      fromTop=false
+      if(earlier(false))return
+    }
     const mouse=['vt200','drag','any'].includes(term.modes.mouseTrackingMode)
     const step=area.clientHeight/term.rows
     if(!step)return
@@ -526,11 +566,11 @@ export function keypress(key){
   if(mode)focusTerminal()
   else if(key!=='interrupt')$('#plainScreen').focus({preventScroll:true})
 }
-export function post(text,pictures=[]) {
+export function post(text,pictures=[],draft) {
   if(pending)return
   if(!connected()){notify(tr('Connexion en cours. Ton texte a été conservé.'),true);return}
   pending=++n
-  socket.posted={text,seq:pending,pictures}
+  socket.posted={text,seq:pending,pictures,draft}
   $('#draft').readOnly=true
   const data={op:'message',text,seq:pending}
   if(pictures.length){

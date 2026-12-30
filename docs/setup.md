@@ -46,7 +46,7 @@ Use **Remote access** on the desktop to revoke a device, including a device that
 
 Open the private address in your phone browser. You can add the root address to your home screen. Leave out the invitation code and any conversation link. The shortcut opens Relais and you still need your passkey when the session expires.
 
-Open the sidebar and tap **Active terminals**. Choose a session marked **Needs input**. For terminal sessions, Relais estimates this status from the screen. Check **Terminal** if you are unsure.
+Open the sidebar and tap **Active terminals**. Choose a session marked **Needs input**. For terminal sessions, Relais estimates this status from the screen. Check the live screen if you are unsure.
 
 - **Codex.** If the terminal shows a pending question with `Shift + ←`, tap that key on your phone. Use the arrows to select an answer, check the selection and tap **Enter**. [Watch the Codex example](demo/codex-phone.gif)
 - **DeepSeek Harness.** Read the command in chat. Choose **Deny** or **Allow once** when offered. If Relais cannot show the full request, only **Deny** is available. [Watch the DSH example](demo/phone.gif)
@@ -94,14 +94,16 @@ Automatic stops require a saved thread and an idle terminal. Relais asks before 
 
 ### Terminal and copying
 
-Active terminals open in full view. Click **Chat** to read the tool’s saved messages. You can paste or attach up to four PNG, JPEG or WebP images there, up to 16 MiB combined, where supported by the tool.
+An active session opens live. Click the **Read earlier messages** icon to browse saved exchanges. **Back to live** returns to the running session. A closed conversation opens straight to its saved messages.
+
+Paste a screenshot during a live session. Click the thumbnail to enlarge it or the cross to remove it before sending. If the tool supports images, you can attach up to four PNG, JPEG or WebP files, up to 16 MiB combined. After you send an image in a live terminal, its preview stays in this tab until you dismiss it, add another image, leave the conversation or reload.
 
 On desktop, conversation controls sit to the right of the tabs. Use your keyboard to control the terminal. On touchscreens, special keys stay at the bottom.
 
 The terminal shows the text the tool sends. When Relais matches a line to a saved reply, it uses the chat font and restores bold text. Code, links and uncertain matches keep their fixed spacing.
 
-- Closed threads and unsent drafts open in chat. If another screen has control, click **Terminal** to take over here
-- Scroll up with the mouse wheel or swipe down to see earlier lines. Some full-screen tools handle scrolling themselves and limit how far back you can go
+- Scroll to the top of the terminal with the wheel or swipe down. Pause and scroll up again. If Relais recognizes a message on screen, it opens the saved conversation at that message
+- If the tool handles scrolling itself or there is no unique match, use **Read earlier messages**. If another screen has control, click **Back to live** to take over here
 - Drag to select text, right-click the selection and choose **Copy**. You can also use the **Copy** button or press `Ctrl+C` (`Cmd+C` on Mac). With no selection, `Ctrl+C` still interrupts the terminal
 - Relais removes the common left margin when copying terminal text. Extra indentation inside a code block stays in place
 - Click or tap an underlined link to open a web page, PDF, image or video in a new tab. ZIP archives download directly. Local HTML previews show static content only
@@ -118,18 +120,20 @@ Input includes cache reads and writes. The hit rate is the share of input read f
 
 ### Hand off
 
-Choose **Hand off** and pick the next tool. Relais builds a draft locally from saved messages through the last visible exchange. By default it includes up to ten recent messages within 28,000 characters. For more context, use **History**. The menu shows what fits in the draft, either the whole conversation, the latest readable summary and later messages or excerpts.
+Choose **Hand off** and pick the next tool. Relais offers up to ten recent messages within 28,000 characters. For more context, open the menu under the last saved exchange. It shows whether the whole conversation fits in the draft or if Relais can include a saved summary or excerpts.
 
-Review the text, remove sensitive details and check the folder. **Prepare handoff** opens a new thread with an unsent draft. Add your request before sending. Attachments and permissions from the original session stay behind. The [optional summary](#summarize-earlier-messages) for long threads needs separate confirmation.
+Click **Review and edit text** to remove sensitive details. Check **Name and folder** and click **Prepare draft**. Attachments, progress updates and permissions stay with the original session. The [optional summary](#summarize-earlier-messages) requires separate confirmation.
 
 ### Fork from a message
 
-Click **Fork** beside a saved message. Check the quoted starting point, choose the same model or another one and select **Create fork**. Both conversations share the working folder by default. The original terminal and its draft stay open. Relais prepares a request for a second opinion. Edit it before sending.
+Click **New chat** beside a saved message. The quote at the top shows the last message included in the copy. Later messages stay in the original conversation. Choose the destination tool and model. The original terminal and its draft stay open.
 
 - For a completed Codex answer, **Copy this conversation with Codex** uses [Codex’s native fork](https://developers.openai.com/codex/app-server/#fork-a-thread) through that turn. This also preserves native context that Relais cannot read as text. Use Codex CLI 0.179.0 or later. Clear the checkbox to use a text draft
-- For other messages and tools, the draft includes the visible text through the selected message, including earlier pages. It excludes attachment files. A long draft can use a saved summary from before that point plus subsequent messages. If the context still exceeds the draft budget, Relais selects excerpts locally and marks the omission. Review the text for private details, especially when switching providers
+- For a text copy, Relais counts the messages it includes, even those on earlier pages. It leaves out attachments. For a long conversation it prefers the latest saved summary before the selected message and the messages since then. If the text is still too long, it counts full messages, excerpts and omitted messages separately. Use **Review and edit text** to check exactly what you will share before switching providers
 
-Creating a fork does not send the draft. The destination model can have a smaller context limit. A fork shares files with the original thread unless you choose a separate folder for a text draft. It does not create a Git branch.
+Click **Prepare draft**. The text history appears above your question. Click the pencil to edit it or the cross to remove it. Relais includes it once, when you send your first request. The destination model can have a smaller context limit.
+
+Both conversations work on the same files. For a text copy, you can choose a different folder under **Name and folder**. No Git branch is created.
 
 ### Summarize earlier messages
 
@@ -146,10 +150,10 @@ The split depends on text length. These limits allow space for speaker labels. T
 
 ## Switching permissions in a conversation
 
-Click the shield below the message box in the HTML view. Hover for a short explanation or open the selector to compare modes on a phone. Selecting a mode changes nothing until you confirm. Wait for the tool to finish and answer any pending questions first.
+Click **Read earlier messages** and then the shield below the message box. Hover for a short explanation or open the selector to compare modes on a phone. Selecting a mode changes nothing until you confirm. Wait for the tool to finish and answer any pending questions first.
 
 - **DSH** applies the new mode to the next message without restarting when its profile supports switching. The conversation keeps this setting
-- **The other four tools** restart just this terminal and resume the same saved conversation after confirmation. Relais keeps the folder, profile, launch options and HTML draft. Unsent input in the terminal will be lost
+- **The other four tools** restart just this terminal and resume the same saved conversation after confirmation. Relais keeps the folder, profile, launch options and Relais draft. Unsent input in the terminal will be lost
 - For those four tools the button shows the mode requested at launch. Tool version, account, project rules and changes made directly in the terminal can affect actual permissions. Check the terminal before continuing
 
 **Profile settings** uses the tool's own defaults, which may already allow some actions. Automatic review in Codex can approve requests on your behalf. In OpenCode, **Auto-approve** allows requests unless explicitly denied. Extended permissions can disable approval prompts and isolation.
@@ -209,6 +213,8 @@ Set these in your own shell or a private user service, outside the checkout. Use
 | `RELAIS_DEEPSEEK_HELPER` | Private executable for the optional DeepSeek account balance |
 | `RELAIS_DEEPSEEK_SUMMARIES` | Set to `1` to offer paid summaries of long conversations using the same key. Off by default |
 | `RELAIS_ALLOW_EXTENDED` | Setting `1` adds extended permissions at launch and enables automatic approvals and extended permissions in the conversation. Leave unset to keep the default Relais safeguards |
+| `RELAIS_PREFER_XHIGH` | Set to `1` to suggest `xhigh` for new conversations. If unavailable, Relais tries `high`, `medium` and `low` in order. Resumed sessions keep their own settings |
+| `RELAIS_PREFER_EXTENDED` | Set to `1` with `RELAIS_ALLOW_EXTENDED=1` to preselect extended permissions for new conversations on the PC and devices already allowed to use them. Check the mode before launch. Remote launches still require a passkey. This preference leaves resumed sessions and device permissions unchanged |
 
 To suggest folders from a project directory, set the variable at launch.
 

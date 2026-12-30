@@ -57,7 +57,7 @@ Lisez la commande `npm run test:checkout` et touchez **Refuser** ou **Autoriser 
 
 ## Demander un second avis
 
-Vous souhaitez un autre avis sur la première correction ? Cliquez sur **Fork** à côté de cette réponse. Gardez le même modèle ou changez d’outil. Pour passer à un autre outil, Relais prépare un brouillon modifiable qui s’arrête au message choisi. Retirez les passages confidentiels et ajoutez votre question avant l’envoi. Le fil d’origine reste ouvert.
+Pour demander un second avis, cliquez sur **Nouveau fil** à côté de la réponse qui vous intéresse. Choisissez le même modèle ou un autre outil. Relais indique quels messages il reprend et s’arrête à la réponse choisie. Relisez le texte et ajoutez votre question avant l’envoi. Le fil d’origine reste ouvert.
 
 Le guide explique [comment créer un fork](docs/setup.fr.md#créer-un-fork-à-partir-dun-message) et [comment raccourcir les longues discussions](docs/setup.fr.md#résumer-le-début-dun-long-fil), y compris avec le résumé payant facultatif.
 
@@ -93,8 +93,8 @@ Votre navigateur s’ouvre et s’appaire localement. **Laissez le serveur tourn
 
 ## Sur le PC
 
-- **Terminal.** Les sessions actives s’ouvrent en grand. Sélectionnez un passage et appuyez sur `Ctrl+C`. Si le texte défile, **Sélectionner** fige l’affichage pendant la copie
-- **Fil HTML.** Retrouvez les messages enregistrés, copiez un bloc de code ou joignez une capture d’écran
+- **En direct.** Suivez le travail en cours et collez une capture pour la vérifier avant l’envoi. Si le texte défile, **Sélectionner** fige l’affichage pendant la copie
+- **Relire les messages.** Retrouvez les échanges enregistrés, copiez un bloc de code puis cliquez sur **Retour au direct** pour reprendre la main
 - **[Passer le relais](docs/setup.fr.md#passer-le-relais).** Continuez dans un autre outil à partir des derniers échanges ou de l’historique complet s’il tient dans le brouillon
 - **Onglets.** Cliquez sur la croix ou appuyez sur la molette. Gardez le terminal ouvert ou fermez les deux. Relais peut mémoriser votre choix
 - **Usages.** Consultez les quotas et le nombre de jetons utilisés. Le [guide des usages](docs/setup.fr.md#usages-et-coûts) détaille les estimations, le solde DeepSeek et les coûts Baseten
@@ -103,7 +103,7 @@ Votre navigateur s’ouvre et s’appaire localement. **Laissez le serveur tourn
 
 [Autorisation sur le téléphone](docs/demo/phone-approve.fr.png) · [Aperçu du résumé](docs/demo/summary.fr.png) · [Exemple de solde DeepSeek](docs/demo/deepseek.fr.png)
 
-| [Historique commun](docs/demo/inbox.png) | [Fil HTML](docs/demo/chat.png) |
+| [Historique commun](docs/demo/inbox.png) | [Messages enregistrés](docs/demo/chat.png) |
 | --- | --- |
 | [![Historique](docs/demo/inbox.png)](docs/demo/inbox.png) | [![Échanges et code](docs/demo/chat.png)](docs/demo/chat.png) |
 | [Terminal interactif](docs/demo/terminal.png) | [Passage de relais](docs/demo/handoff.png) |

@@ -57,7 +57,7 @@ Read the command `npm run test:checkout` and tap **Deny** or **Allow once**. The
 
 ## Get a second opinion
 
-Want another agent to review the first fix? Click **Fork** beside that answer. Keep the same model or switch tools. When switching tools, you get an editable draft up to the selected message. Remove anything private and add your question before sending. Later messages stay out of the draft and the original thread stays open.
+For a second opinion, click **New chat** beside the answer you want to check. Keep the same model or switch tools. Relais shows how much history it will carry over, up to and including that answer. Review the text and add your question before sending. The original conversation stays open.
 
 See [how forks work](docs/setup.md#fork-from-a-message) and [how long conversations are shortened](docs/setup.md#summarize-earlier-messages), including the optional paid summary.
 
@@ -93,8 +93,8 @@ Your default browser opens and pairs locally. **Keep the server running.** Stopp
 
 ## On the desktop
 
-- **Terminal.** Active sessions open in the full terminal. Drag to select text and press `Ctrl+C`. If the output is scrolling, use **Select text** to hold it still while you copy
-- **Chat.** Read saved messages, copy a code block or attach a screenshot
+- **Live sessions.** Follow the work as it happens and preview pasted screenshots before sending. If the output is scrolling, use **Select text** to hold it still while you copy
+- **Read earlier messages.** Browse saved exchanges, copy a code block and click **Back to live** to return to the running session
 - **[Hand off](docs/setup.md#hand-off).** Continue in another tool with recent messages or the whole conversation if it fits in the draft
 - **Tabs.** Click the close button or middle-click a tab. Keep the terminal running or stop it too. Relais can remember your choice
 - **Usage.** Check available quotas and token counts. The [usage guide](docs/setup.md#usage-and-costs) covers estimates, DeepSeek balances and Baseten costs
@@ -103,7 +103,7 @@ Your default browser opens and pairs locally. **Keep the server running.** Stopp
 
 [Phone approval](docs/demo/phone-approve.png) · [Summary preview](docs/demo/summary.png) · [Sample DeepSeek balance](docs/demo/deepseek.png)
 
-| [Shared history](docs/demo/inbox.png) | [Readable chat](docs/demo/chat.png) |
+| [Shared history](docs/demo/inbox.png) | [Saved messages](docs/demo/chat.png) |
 | --- | --- |
 | [![Conversation history](docs/demo/inbox.png)](docs/demo/inbox.png) | [![Chat and code](docs/demo/chat.png)](docs/demo/chat.png) |
 | [Live terminal](docs/demo/terminal.png) | [Editable handoff](docs/demo/handoff.png) |

@@ -101,6 +101,7 @@ fs.writeFileSync(join(f.directory,'tour.webm'),Buffer.from(clip))
 const mediaText='[Affiche](file://'+encodeURI(poster)+') et ~/Projects/atlas/tour.webm\n\n[Visuel absent](file://'+f.directory+'/missing.png)'
 fs.appendFileSync(f.folders[f.ids[0]],JSON.stringify({type:'response_item',payload:{
   type:'message',role:'assistant',content:[{type:'output_text',text:mediaText}]}})+'\n')
+f.cfg.preferExtended=true
 let app=await serve(f.cfg)
 async function openPC(){
   await desktop.goto(app.origin+'/#ouvrir='+await ticket(app))
@@ -254,6 +255,23 @@ try{
   await changeDevice()
   await showChat(phone)
   await visible(phone,'#compose .hotkey')
+  await phone.locator('[data-act=new]:visible').first().click()
+  await visible(phone,'#dialog [name=rights]')
+  assert.equal(await phone.locator('#dialog [name=rights]').inputValue(),'full')
+  assert.match(await phone.locator('#rightText').innerText(),/clé d’accès/)
+  const cancelPasskey=()=>phone.evaluate(()=>{
+    const real=navigator.credentials.get.bind(navigator.credentials)
+    navigator.credentials.get=async()=>{
+      navigator.credentials.get=real
+      throw new DOMException('Canceled','NotAllowedError')
+    }
+  })
+  await cancelPasskey()
+  await phone.locator('#dialog [type=submit]').click()
+  await visible(phone,'.formError:not([hidden])')
+  assert.equal(app.workspace.terms.size,1)
+  assert.equal(app.workspace.term(f.ids[0]).key,t.key)
+  await phone.keyboard.press('Escape')
   assert.equal(await check({op:'devices',action:'extended',enabled:true,confirm:true}),400)
   assert.equal(await check({...elevated,approved:true,extended:true}),400)
   assert.equal(await check({op:'confirmExtended',action:'begin',request:{op:'stop',confirmFull:true}}),400)
@@ -303,15 +321,10 @@ try{
   assert.equal(await check(approvals[0]),400)
   assert.equal(await check({op:'stop',key:app.workspace.term(f.ids[0]).key,confirm:true}),200)
   await phone.locator('#compose .resumeBtn').click()
+  assert.equal(await phone.locator('select[name=rights]').inputValue(),'normal')
   await phone.locator('select[name=rights]').selectOption('full')
   assert.match(await phone.locator('#rightText').innerText(),/clé d’accès/)
-  await phone.evaluate(()=>{
-    const real=navigator.credentials.get.bind(navigator.credentials)
-    navigator.credentials.get=async()=>{
-      navigator.credentials.get=real
-      throw new DOMException('Canceled','NotAllowedError')
-    }
-  })
+  await cancelPasskey()
   await phone.locator('#dialog [type=submit]').click()
   await visible(phone,'.formError:not([hidden])')
   assert.equal(app.workspace.terms.size,0)

@@ -255,7 +255,8 @@ export class Term extends EventEmitter {
   }
   checkReady(){
     if(this.dead||this.closing)throw Error('Le terminal est fermé.')
-    if(this.options.tool==='cc'&&this.sampleTimer)this.inspect()
+    // The browser can already show a fresh prompt before the next screen sample.
+    if(this.sampleTimer)this.inspect()
     if(this.trust)throw Error('Réponds d’abord à la question affichée.')
   }
   checkMessage(input,attached=false) {

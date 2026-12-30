@@ -1,5 +1,5 @@
 import {tr,locale} from './locale.js'
-import {$, $$, h, icon, badge, btn, names, engines, label, model, agyModel, effortNames, transferText, forkDraft, quotedMessages, pathLabel, fold, status, stamp, copy} from './ui.js'
+import {$, $$, h, icon, badge, btn, names, engines, label, model, agyModel, effortNames, transferText, forkDraft, forkQuestion, quotedMessages, pathLabel, fold, status, stamp, copy} from './ui.js'
 
 const dialog=$('#dialog')
 export function modal(title,body,button=tr('Valider'),action=null,danger=false){
@@ -221,7 +221,7 @@ export function usageDialog(api,{profiles,billing,deepseekBalance}){
 export function linkDialog(items,link) {
   const body='<p class="explain">'+tr('Choisis le fil créé par ce terminal. Seuls les nouveaux fils du même outil, du même profil et du même dossier sont proposés.')+'</p>'+
     items.map(r=>'<label class="bindChoice"><input name="id" type="radio" required value="'+h(r.id)+'"><span><b>'+h(r.title)+'</b><small>'+h(stamp(r.at,'all'))+' / '+h(r.id.slice(-8))+'</small></span></label>').join('')
-  modal(tr('Rattacher au fil HTML'),body,tr('Rattacher'),data=>link(data.get('id')))
+  modal(tr('Rattacher à une conversation'),body,tr('Rattacher'),data=>link(data.get('id')))
 }
 export function pickThread({rows,tabs,activeID,lives,drafts,home,open}) {
   if(dialog.open)return
@@ -330,7 +330,7 @@ function enableSummary(form,api,source,fork,showFork,handoff){
       const plan=await api({op:'forkReview',id:source.id,key:fork.key,handoff:!!handoff},'rpc',request.signal)
       if(!form.isConnected||!dialog.open||request.signal.aborted||offer.hidden||context.value!==initial)return
       if(['at','length','role','turn'].some(k=>plan.target[k]!==fork.target[k]))
-        throw Error(handoff?tr('Le fil a changé. Relance le passage de relais.'):tr('Le message de départ a changé. Rouvre le fork.'))
+        throw Error(handoff?tr('Le fil a changé. Relance le passage de relais.'):tr('Le message de départ a changé. Sélectionne-le à nouveau.'))
       review(plan)
     }catch(e){
       if(!request.signal.aborted){error.hidden=false;error.textContent=e.message}
@@ -416,9 +416,10 @@ function enableSummary(form,api,source,fork,showFork,handoff){
         }
         const messages=[{role:'deepseek',text:previous},...plan.recent]
         context.value=handoff?transferText(source,messages):forkDraft({messages})
-        fork.summaryReady=true
+        fork.summaryReady={recent:plan.recent.length-Number(plan.split),split:plan.split}
         leave()
         showFork()
+        context.closest('details').open=true
         context.setSelectionRange(0,0)
         context.scrollTop=0
         context.scrollIntoView({block:'center'})
@@ -438,44 +439,68 @@ function enableSummary(form,api,source,fork,showFork,handoff){
   }
 }
 
+function historyLabel(pack,recent){
+  const count=(n,one,many)=>n.toLocaleString(locale)+' '+tr(n===1?one:many)
+  const messages=n=>count(n,'message','messages')
+  if(pack.summaryReady){
+    const {recent,split}=pack.summaryReady
+    return tr('Résumé DeepSeek')+' + '+(split?tr('fin du message'):messages(recent))
+  }
+  if(recent)return pack.recentClipped?tr('Extrait du dernier message'):
+    pack.recent.length===1?tr('Dernier message'):pack.recent.length+' '+tr('derniers messages')
+  const saved=pack.messages[0]?.role==='summary'
+  const {full,excerpts,omitted}=pack.coverage
+  const parts=[]
+  if(saved)parts.push(tr('Résumé enregistré'))
+  if(!saved&&!pack.shortened)parts.push(tr('Depuis le début'))
+  if(full)parts.push(pack.shortened?count(full,'message entier','messages entiers'):messages(full))
+  if(excerpts)parts.push(count(excerpts,'extrait','extraits'))
+  if(omitted)parts.push(count(omitted,'message écarté','messages écartés'))
+  return parts.join(' · ')
+}
 export function launchDialog({cfg,rows,row,source,handoff,fork,api,onStart,onModel,onlyModel=false,defaultFolder}) {
   const resume=!!row
+  const defaultSuffix=matchMedia('(max-width:445px)').matches?'':' '+tr('(par défaut)')
+  let preferFull=!resume&&cfg.allowExtended&&cfg.preferExtended
+  let manualEffort=false
+  const preferredLevel=levels=>!resume&&cfg.preferXhigh&&!manualEffort&&
+    ['xhigh','high','medium','low'].find(level=>levels.includes(level))
   const preferred=fork?source.tool:source?.tool==='codex'?'agy':'codex'
   let tool=row?.tool||(cfg.profiles[preferred]?.installed?preferred:engines.find(k=>cfg.profiles[k]?.installed&&k!==source?.tool)||source?.tool||preferred)
   if(!cfg.profiles[tool]?.installed)tool=engines.find(k=>cfg.profiles[k].installed)||'codex'
   const folder=defaultFolder||row?.folder||source?.folder||cfg.home
-  const heading=fork?tr('Créer un fork'):onlyModel?tr('Modèle et effort'):resume?tr('Reprendre la discussion'):source?tr('Passer le relais'):tr('Nouvelle discussion')
-  const title=source?(fork?'Fork - ':tr('Suite de')+' ')+source.title:''
+  const heading=fork?tr('Nouveau fil à partir d’ici'):onlyModel?tr('Modèle et effort'):resume?tr('Reprendre la discussion'):source?tr('Passer le relais'):tr('Nouvelle discussion')
+  const title=source?tr('Suite de')+' '+source.title:''
   const accounts=cfg.profiles.agy?.accounts||{}
-  const canSummarize=cfg.deepseekSummaries&&(fork||handoff)?.shortened
-  const forkHead=fork?'<div class="forkPoint">'+icon('git-fork',19)+'<div><b>'+tr('Jusqu’à ce message inclus')+'</b><p>'+h(fork.quote)+'</p>'+
-    '<label id="forkChoice" hidden><input type="checkbox" name="nativeFork" checked> '+tr('Copier le fil avec Codex')+'</label>'+
-    '<small id="forkInfo"></small></div></div>':''
+  const pack=fork||handoff
+  const canSummarize=cfg.deepseekSummaries&&pack?.shortened
   const summary=canSummarize?'<button type="button" class="summaryOffer" hidden>'+badge('dsh','mini')+'<span><b>'+tr('Résumer le début')+
       '</b><small>DeepSeek Flash · Low</small></span>'+icon('chevron-right',17)+'</button>':''
-  const range=handoff?.recent?'<label>'+tr('Historique')+'<select name="range"><option value="recent">'+
-    (handoff.recentClipped?tr('Extrait du dernier message'):
-      handoff.recent.length===1?tr('Dernier message'):handoff.recent.length+' '+tr('derniers messages'))+
-    '</option><option value="full">'+(handoff.shortened?tr('Extraits du fil entier'):
-      handoff.messages[0]?.role==='summary'?tr('Dernier résumé et suite du fil'):tr('Tout le fil')+' ('+handoff.messages.length+')')+'</option></select></label>':''
-  const review=(handoff?.masked?tr('Certains secrets ont été remplacés par [***].')+' ':'')+
-    tr('Retire les données sensibles avant l’envoi au modèle choisi. Les pièces jointes restent dans le fil d’origine.')
-  const body=forkHead+(fork?summary:'')+(resume?'<div class="contextLine">'+badge(tool)+'<div><b>'+h(row.title)+'</b><small>'+h(label(row))+'</small></div></div>':
-    '<fieldset><legend>'+(source?tr('Outil de destination'):tr('Outil'))+'</legend><div class="agentChoices">'+engines.map(id=>
-      '<button type="button" data-choice="'+id+'" '+(id==='dsh'?'title="DeepSeek Harness (DSH)" ':'')+(!cfg.profiles[id]?.installed?'disabled':'')+'>'+badge(id)+'<span>'+names[id]+'</span></button>').join('')+'</div></fieldset>'+
+  const range=handoff?.recent?'<select name="range" aria-label="'+tr('Historique')+'"><option value="recent">'+
+    h(historyLabel(pack,true))+'</option><option value="full">'+h(pack.shortened?tr('Extraits du fil entier'):historyLabel(pack,false))+'</option></select>':''
+  const forkHead=source?'<div class="forkPoint">'+badge(source.tool,'mini')+'<div><b>'+
+    (fork?tr('Jusqu’à ce message inclus'):tr('Dernier échange enregistré'))+'</b><p>'+h(pack.quote)+'</p>'+
+    (fork?.target.turn?'<label id="forkChoice" hidden><input type="checkbox" name="nativeFork" checked> '+tr('Copier le fil avec Codex')+'</label>':'')+
+    range+'<strong id="forkInfo" aria-live="polite"></strong><small id="forkHint"></small>'+
+    '<details class="handoff"><summary>'+tr('Voir et modifier le texte')+icon('chevron-down',14)+'</summary>'+
+    '<textarea rows="7" name="context" aria-label="'+tr('Contexte à transmettre')+'" maxlength="110000" autocomplete="off" spellcheck="false" translate="no"></textarea>'+
+    '<div class="note">'+tr('Retire les données sensibles avant l’envoi.')+'</div></details></div></div>'+summary:''
+  const body=forkHead+(resume?'<div class="contextLine">'+badge(tool)+'<div><b>'+h(row.title)+'</b><small>'+h(label(row))+'</small></div></div>':
+    '<fieldset><legend>'+(source?tr('Outil de destination'):tr('Outil'))+'<span class="pickedName"></span></legend><div class="agentChoices">'+engines.map(id=>
+      '<button type="button" data-choice="'+id+'" aria-label="'+names[id]+'" title="'+(id==='dsh'?'DeepSeek Harness (DSH)':names[id])+'" '+(!cfg.profiles[id]?.installed?'disabled':'')+'>'+badge(id)+'<span>'+names[id]+'</span></button>').join('')+'</div></fieldset>'+
     '<label id="proRow" hidden>'+tr('Compte Antigravity')+'<select name="pro"><option value="">'+h(accounts.agy||tr('Profil principal'))+'</option><option value="pro">'+h(accounts.pro||tr('Profil 2'))+'</option></select></label>'+
+    (source?'<details class="destination"><summary>'+icon('folder',15)+'<span></span>'+icon('chevron-down',14)+'</summary>':'')+
     '<label>'+tr('Nom du fil')+' <span class="optional">'+tr('facultatif')+'</span><input name="name" maxlength="100" placeholder="'+tr('Nom automatique')+'" value="'+h(title.slice(0,100))+'"></label>')+
     (!onlyModel?'<label>'+tr('Dossier de travail')+'<input required name="folder" list="folders" aria-describedby="folderNote" autocomplete="off" spellcheck="false" value="'+h(folder)+'"></label>'+
       '<p class="note" id="folderNote"></p>'+
       '<datalist id="folders">'+[...new Set([...cfg.projects,...rows.map(r=>r.folder).filter(f=>f?.startsWith(cfg.home+'/'))])].map(p=>'<option value="'+h(p)+'">'+h(pathLabel(p,cfg.home))+'</option>').join('')+'</datalist>':'')+
+    (source?'</details>':'')+
     '<div class="fields"><label>'+tr('Modèle')+'<select name="model" id="model"></select></label><label>Effort<select name="effort" id="effort"></select></label></div>'+
     '<label id="ownModel" hidden>'+tr('Identifiant du modèle')+'<input name="customModel" spellcheck="false" autocomplete="off" maxlength="150"></label>'+
     '<p class="note" id="nativeNote"></p>'+
     (!onlyModel&&(cfg.allowExtended||cfg.profiles.dsh?.installed)?'<label id="accessRow">'+tr('Droits au lancement')+'<select name="rights" required></select></label>'+
-      '<div class="warning" id="permissions" hidden>'+icon('shield-alert',19)+'<div id="rightText"></div></div>':'')+
-    range+(handoff?summary:'')+
-    (source?'<div class="handoff"><label>'+tr('Contexte à transmettre')+' <span class="optional">'+tr('modifiable')+'</span><textarea rows="7" name="context" maxlength="110000"></textarea></label><p class="note">'+review+'</p></div>':'')
-  let form=modal(heading,body,fork?tr('Créer le fork'):onlyModel?tr('Appliquer'):resume?tr('Reprendre'):source?tr('Préparer le relais'):tr('Ouvrir'),async data=>{
+      '<div class="warning" id="permissions" hidden>'+icon('shield-alert',19)+'<div id="rightText"></div></div>':'')
+  let form=modal(heading,body,source?tr('Préparer le fil'):onlyModel?tr('Appliquer'):resume?tr('Reprendre'):tr('Ouvrir'),async data=>{
     const pick=data.get('model')
     let selected=pick==='__custom'?data.get('customModel').trim():pick||forkModel||row?.presetModel||(!row&&tool==='opencode'?cfg.profiles.opencode.model:'')
     const inheritedEffort=forkEffort||row?.presetEffort||(onlyModel?row?.effort:'')
@@ -491,16 +516,22 @@ export function launchDialog({cfg,rows,row,source,handoff,fork,api,onStart,onMod
     const readOnly=tool==='dsh'&&inputs.rights?.value==='read'
     const dir=data.get('folder').trim().replace(/^~(?=\/|$)/,cfg.home)
     const native=nativeFork()
-    const draft=native?forkDraft(fork,true):source?data.get('context'):''
+    const history=source&&!native&&data.get('context').trim()?{text:data.get('context'),label:coverage()}:null
     const result=await api({op:'start',tool,id:row?.id,folder:dir,model:selected,effort,pro:row?!!row.pro:tool==='agy'&&!!data.get('pro'),
       full,confirmFull:full,readOnly,title:data.get('name')||'',source:source?.id,
       fork:native?{key:fork.key,turn:fork.target.turn}:undefined})
-    await onStart(result,draft)
+    await onStart(result,fork?forkQuestion():'',history)
   })
   const inputs=form.elements
   let editedFolder=false
   function folderHint(){
-    if(resume||source)return
+    if(resume)return
+    if(source){
+      const label=form.querySelector('.destination summary span')
+      label.title=inputs.folder.value
+      label.textContent=tr('Nom et dossier')+' · '+pathLabel(inputs.folder.value,cfg.home)
+      return
+    }
     const dir=inputs.folder.value.trim().replace(/^~(?=\/|$)/,cfg.home).replace(/\/+$/,'')
     $('#folderNote').textContent=tool==='cc'&&dir===cfg.home?tr('Choisis un dossier de projet pour éviter de confirmer à chaque lancement.'):''
   }
@@ -508,7 +539,7 @@ export function launchDialog({cfg,rows,row,source,handoff,fork,api,onStart,onMod
   const pro=()=>tool==='agy'&&(row?!!row.pro:!!inputs.pro?.value)
   let request=0,initial,forkModel='',forkEffort='',dshModels=[]
   const match=()=>fork&&tool===source.tool&&pro()===!!source.pro
-  const nativeFork=()=>fork?.target.turn&&tool==='codex'&&inputs.nativeFork.checked
+  const nativeFork=()=>fork?.target.turn&&tool==='codex'&&!inputs.nativeFork.disabled&&inputs.nativeFork.checked
   const families=new Map()
   const confirm=form.querySelector('button[type=submit]')
   const actionText=confirm.textContent
@@ -516,51 +547,69 @@ export function launchDialog({cfg,rows,row,source,handoff,fork,api,onStart,onMod
   if(fork)inputs.context.value=forkDraft(fork)
   if(handoff)inputs.context.value=transferText(source,handoff.messages,handoff.shortened)
   if(fork&&source.pro&&cfg.profiles.agy?.pro)inputs.pro.value='pro'
+  let edited=false
+  const recentRange=()=>inputs.range?.value==='recent'
+  const coverage=()=>edited?(inputs.context.value.trim()?tr('Texte modifié'):tr('Aucun historique')):
+    historyLabel(pack,recentRange())
   function showFork(){
-    if(handoff?.summaryReady){
-      form.querySelector('.summaryOffer').hidden=true
-      inputs.range.disabled=true
-      inputs.range.selectedOptions[0].textContent=tr('Résumé DeepSeek Flash · Low')+' + '+tr('Messages récents')
-      return
+    if(!pack)return
+    // Never switch back to the original after a redaction or a summary,
+    // even if the native option was checked before changing tools.
+    if(inputs.nativeFork){
+      inputs.nativeFork.disabled=edited||!!pack.summaryReady
+      if(inputs.nativeFork.disabled)inputs.nativeFork.checked=false
+      $('#forkChoice').hidden=tool!=='codex'||inputs.nativeFork.disabled
     }
-    if(!fork)return
     const native=!!nativeFork()
-    $('#forkChoice').hidden=!(fork.target.turn&&tool==='codex')
     $('.handoff').hidden=inputs.context.disabled=native
     inputs.folder.readOnly=native
     if(native)inputs.folder.value=folder
-    if(canSummarize)form.querySelector('.summaryOffer').hidden=native||!!fork.summaryReady
-    $('#forkInfo').textContent=native?tr('Codex garde son contexte. La suite reste dans le fil d’origine.'):
-      fork.summaryReady?tr('Résumé DeepSeek Flash · Low et suite du fil. Relis le brouillon.'):
-      fork.shortened?tr('Fil trop long. Le brouillon contient des extraits.'):
-      fork.messages[0]?.role==='summary'?tr('Dernier résumé enregistré et messages suivants.'):tr('Tous les messages visibles jusqu’ici.')
+    folderHint()
+    if(canSummarize)form.querySelector('.summaryOffer').hidden=native||!!pack.summaryReady||recentRange()
+    if(inputs.range){
+      inputs.range.disabled=!!pack.summaryReady||edited
+      inputs.range.hidden=edited
+      if(pack.summaryReady)inputs.range.selectedOptions[0].textContent=coverage()
+    }
+    const info=$('#forkInfo')
+    info.hidden=!!inputs.range&&!edited&&(recentRange()||!pack.shortened||!!pack.summaryReady)
+    info.textContent=native?tr('Copie directe par Codex'):coverage()
+    $('#forkHint').textContent=native?tr('Codex garde son contexte jusqu’ici. La suite reste dans l’original.'):
+      (pack.masked?tr('Certains secrets ont été remplacés par [***].')+' ':'')+
+      (fork?tr('Sans la suite ni les pièces jointes.'):tr('Texte seul, sans les pièces jointes ni les étapes intermédiaires.'))
+    confirm.title=tr('Le fil d’origine reste intact. Tu décideras quand envoyer ta demande.')
   }
   inputs.nativeFork?.addEventListener('change',showFork)
-  if(canSummarize)enableSummary(form,api,source,fork||handoff,showFork,handoff)
-  if(handoff?.recent){
-    const full=inputs.context.value,recent=transferText(source,handoff.recent,handoff.recentClipped)
-    const original=()=>inputs.range.value==='recent'?recent:full
-    inputs.range.onchange=()=>{
+  if(canSummarize)enableSummary(form,api,source,pack,showFork,handoff)
+  if(pack){
+    const full=inputs.context.value
+    const recent=handoff?.recent&&transferText(source,handoff.recent,handoff.recentClipped)
+    const original=()=>recentRange()?recent:full
+    if(inputs.range){
       inputs.context.value=original()
-      if(canSummarize)form.querySelector('.summaryOffer').hidden=inputs.range.value!=='full'
+      inputs.range.onchange=()=>{
+        inputs.context.value=original()
+        showFork()
+      }
     }
-    inputs.range.onchange()
-    // A range change must never undo a redaction.
+    // A range change or native copy must never undo a manual redaction.
     inputs.context.addEventListener('input',()=>{
-      inputs.range.disabled=!!handoff.summaryReady||inputs.context.value!==original()
+      edited=!!pack.summaryReady||inputs.context.value!==original()
+      showFork()
     })
+    inputs.folder.addEventListener('invalid',()=>{form.querySelector('.destination').open=true})
   }
   function dshLevels(preferred){
     const selected=dshModels.find(m=>m.id===inputs.model.value)
     const levels=selected?.efforts||[]
-    const value=levels.includes(preferred)?preferred:selected?.effort
+    const value=preferredLevel(levels)||(levels.includes(preferred)?preferred:selected?.effort)
     inputs.effort.replaceChildren()
     const needsModel=!selected&&dshModels.some(m=>m.efforts?.length)
     inputs.effort.disabled=!levels.length
     inputs.effort.parentElement.hidden=!levels.length&&!needsModel
     if(!value)inputs.effort.add(new Option(needsModel?tr('Choisis un modèle'):tr('Par défaut'),''))
     for(const id of levels){
-      const suffix=id===selected.effort?' '+tr('(par défaut)'):''
+      const suffix=id===selected.effort?defaultSuffix:''
       inputs.effort.add(new Option((effortNames[id]||id)+suffix,id,false,id===value))
     }
     inputs.model.title=inputs.model.selectedOptions[0]?.textContent||''
@@ -572,7 +621,7 @@ export function launchDialog({cfg,rows,row,source,handoff,fork,api,onStart,onMod
     inputs.model.replaceChildren()
     if(!models.some(m=>m.preferred))inputs.model.add(new Option(tr('Par défaut'),''))
     for(const m of models){
-      const suffix=m.preferred?' '+tr('(par défaut)'):''
+      const suffix=m.preferred?defaultSuffix:''
       inputs.model.add(new Option(m.label+suffix,m.id,false,m===active))
     }
     inputs.model.disabled=false
@@ -591,10 +640,12 @@ export function launchDialog({cfg,rows,row,source,handoff,fork,api,onStart,onMod
       p.models.find(m=>m.id===(id||forkModel||row?.model||p.model))?.efforts||p.efforts
     const native=(!id&&(row?.effort||family?.effort||(match()&&source.effort)))||p.effort
     forkEffort=match()&&!id&&variants.includes(native)?native:''
-    inputs.effort.innerHTML='<option value="">'+(native&&variants.includes(native)?h(effortNames[native]||native)+' '+tr('(par défaut)'):tr('Par défaut'))+'</option>'+
-      variants.filter(k=>k!==native&&k!=='default').map(k=>'<option value="'+h(k)+'">'+h(effortNames[k]||k)+'</option>').join('')
-    if(current!==native&&variants.includes(current))inputs.effort.value=current
     const active=id||forkModel||row?.model||(pro()?p.proModel:p.model)||''
+    const wanted=!fixed&&id!=='__custom'&&(tool!=='opencode'||active)&&preferredLevel(variants)
+    const first=wanted||native
+    inputs.effort.innerHTML='<option value="'+(wanted||'')+'">'+(first&&variants.includes(first)?h(effortNames[first]||first)+defaultSuffix:tr('Par défaut'))+'</option>'+
+      variants.filter(k=>k!==first&&k!=='default').map(k=>'<option value="'+h(k)+'">'+h(effortNames[k]||k)+'</option>').join('')
+    if(!wanted&&current!==first&&variants.includes(current))inputs.effort.value=current
     inputs.model.title=tool==='cc'||tool==='agy'?inputs.model.selectedOptions[0].textContent:active
     $('#ownModel').hidden=id!=='__custom'
     inputs.customModel.required=id==='__custom'
@@ -636,7 +687,7 @@ export function launchDialog({cfg,rows,row,source,handoff,fork,api,onStart,onMod
     const current=all.get(first)||(!original?fallback:tool==='agy'?initial.label:model(original))
     all.delete(first)
     for(const [id,name] of all)if(name===current)all.delete(id)
-    inputs.model.innerHTML='<option value="">'+h(current)+' '+tr('(par défaut)')+'</option>'+[...all].map(([id,name])=>'<option value="'+h(id)+'">'+h(name)+'</option>').join('')+'<option value="__custom">'+tr('Autre modèle…')+'</option>'
+    inputs.model.innerHTML='<option value="">'+h(current)+defaultSuffix+'</option>'+[...all].map(([id,name])=>'<option value="'+h(id)+'">'+h(name)+'</option>').join('')+'<option value="__custom">'+tr('Autre modèle…')+'</option>'
     if(all.has(old)||old==='__custom')inputs.model.value=old
     levelOptions()
   }
@@ -656,7 +707,7 @@ export function launchDialog({cfg,rows,row,source,handoff,fork,api,onStart,onMod
         tr('DSH pourra agir hors du dossier de travail sans les confirmations habituelles. Le fil gardera ces droits.')
     }else{
       const text=tool==='opencode'?tr('OpenCode approuvera les demandes sauf refus explicite.'):tool==='codex'?tr('Aucune confirmation et aucune isolation du terminal.'):tr('Les demandes d’autorisation des outils seront acceptées automatiquement.')
-      $('#rightText').textContent=text+(cfg.remoteUntil?'':' '+tr('Le bouton de lancement confirme ce choix.'))
+      $('#rightText').textContent=text
     }
     if(full&&cfg.remoteUntil)$('#rightText').textContent+=' '+tr('Confirme avec ta clé d’accès.')
   }
@@ -666,7 +717,9 @@ export function launchDialog({cfg,rows,row,source,handoff,fork,api,onStart,onMod
     }
     folderHint()
     forkModel=forkEffort=''
+    manualEffort=false
     showFork()
+    if(!resume)form.querySelector('.pickedName').textContent=' · '+label({tool})
     $$('[data-choice]').forEach(x=>{x.classList.toggle('picked',x.dataset.choice===tool);x.setAttribute('aria-pressed',x.dataset.choice===tool)})
     if($('#proRow'))$('#proRow').hidden=!(tool==='agy'&&cfg.profiles.agy.pro)
     inputs.model.innerHTML=''
@@ -684,7 +737,7 @@ export function launchDialog({cfg,rows,row,source,handoff,fork,api,onStart,onMod
         field.add(new Option(acp?tr('Écriture dans le dossier de travail'):tr('Réglages habituels de l’outil'),'normal'))
         if(acp)field.add(new Option(tr('Lecture seule'),'read'))
       }
-      if(cfg.allowExtended)field.add(new Option(tr('Autorisations étendues'),'full'))
+      if(cfg.allowExtended)field.add(new Option(tr('Autorisations étendues'),'full',false,!!preferFull))
       if(acp&&row?.dshMode==='read-only')field.value='read'
       field.disabled=acp&&resume&&(!row.full||!cfg.allowExtended)
     }
@@ -730,8 +783,11 @@ export function launchDialog({cfg,rows,row,source,handoff,fork,api,onStart,onMod
     switchTool()
   }
   inputs.model.onchange=levelOptions
+  inputs.effort.onchange=()=>{manualEffort=true}
   inputs.pro?.addEventListener('change',switchTool)
   inputs.rights?.addEventListener('change',()=>{
+    // A one-off permission on one tool is not approval for another.
+    if(inputs.rights.value!=='full')preferFull=false
     permissions()
     inputs.rights.scrollIntoView({block:'nearest'})
   })
@@ -786,7 +842,7 @@ export function accessDialog(t,cfg,apply){
   const allowed=cfg.profiles[t.tool].access
   const options=Object.entries(accessOptions[t.tool]).filter(([mode])=>allowed.includes(mode)||mode===t.access)
   const note=t.dsh?tr('DSH garde ce choix pour ce fil. Il prend effet au prochain message, sans redémarrage.'):
-    tr('Relais relance uniquement ce terminal sur le même fil. Le brouillon HTML reste. Le texte non envoyé dans le terminal sera perdu.')
+    tr('Relais relance ce terminal sur le même fil. Le brouillon est conservé. Le texte non envoyé dans le terminal sera perdu.')
   const body='<fieldset class="accessChoices"><legend>'+badge(t.tool,'mini')+h(label(t))+'</legend>'+
     options.map(([mode,[name,help]])=>'<label class="bindChoice" title="'+h(help)+'">'+
       '<input type="radio" name="access" value="'+mode+'" '+(t.access===mode?'checked':'')+'>'+
@@ -809,7 +865,7 @@ export function accessDialog(t,cfg,apply){
     const reason=live?.key!==t.key?tr('Le terminal a changé. Rouvre le sélecteur.'):
       live.access!==t.access?tr('Les droits ont changé. Rouvre le sélecteur.'):
       !live.linked?tr('Le fil doit être enregistré pour relancer ce terminal.'):
-      live.direct?tr('Reviens au fil HTML dans les autres onglets avant de changer les droits.'):
+      live.direct?tr('Quitte le direct dans les autres onglets avant de changer les droits.'):
       live.state!=='idle'||live.attention?tr('Attends que le terminal soit au repos pour changer les droits.'):
       live.dsh&&!live.dsh.canSwitch?tr('Cette version de DSH ne permet pas de changer les droits dans le fil.'):
       options.length===1?tr('Les autres modes sont désactivés dans Relais.'):''
@@ -844,7 +900,7 @@ export function controlsModal(row,onControl,onStop,onOpenModel) {
     '<p class="explain">'+(row.tool==='opencode'?tr('Change le modèle et la variante de cette discussion.'):tr('Ouvre le sélecteur natif du terminal. Les choix s’appliquent à la session en cours.'))+'</p>'+
     '<button type="button" data-ctrl="model" class="menuBtn">'+icon('box')+(isCodex||row.tool==='opencode'?tr('Modèle et effort'):tr('Changer de modèle'))+icon('chevron-right')+'</button>'+
     (isCodex||row.tool==='opencode'||row.fixedEffort?'':'<button type="button" data-ctrl="effort" class="menuBtn">'+icon('gauge')+tr('Régler l’effort')+icon('chevron-right')+'</button>')+
-    '<p class="note">'+tr('Tu peux changer les droits sous la zone de saisie du fil HTML.')+'</p>'
+    '<p class="note">'+tr('Tu peux changer les droits sous la zone de saisie des messages.')+'</p>'
   const form=modal(title,body,tr('Fermer'))
   form.querySelector('[data-act=cancel].lightBtn').textContent=tr('Arrêter le terminal')
   form.querySelector('[data-act=cancel].lightBtn').removeAttribute('data-act')

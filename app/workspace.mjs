@@ -93,7 +93,7 @@ function idle(t){
 }
 function requireIdle(t){
   if(!t||t.dead||t.closing)throw Error('Le terminal est fermé.')
-  if(t.owner)throw Error('Reviens au fil HTML dans les autres onglets avant de changer les droits.')
+  if(t.owner)throw Error('Quitte le direct dans les autres onglets avant de changer les droits.')
   if(!idle(t))throw Error('Attends que le terminal soit au repos pour changer les droits.')
 }
 
@@ -228,7 +228,7 @@ export class Workspace {
         const unavailable='Copie Codex indisponible. Choisis le brouillon pour continuer.'
         if(!origin||id||origin.tool!=='codex'||opts.tool!=='codex'||opts.folder!==fs.realpathSync(origin.folder))throw Error(unavailable)
         const turn=await this.index.query('fork',source,body.fork.key,true)
-        if(!turn||turn!==body.fork.turn)throw Error('Le message de départ a changé. Rouvre le fork.')
+        if(!turn||turn!==body.fork.turn)throw Error('Le message de départ a changé. Sélectionne-le à nouveau.')
         const thread=source.slice(6)
         const copy=await codexRequest(this.cfg,{thread,turn,folder:opts.folder,model:opts.model})
         const next=copy?.thread?.id
@@ -344,7 +344,10 @@ export class Workspace {
     }
     const result=await this.rpc(b)
     if(b.op==='start'&&!this.remoteAllowed(this.terms.get(result.key),allowed))reject()
-    if(b.op==='config')result.allowExtended=allowed
+    if(b.op==='config'){
+      result.allowExtended=allowed
+      result.preferExtended=allowed&&result.preferExtended
+    }
     if(b.op==='config'||b.op==='refresh'){
       result.profiles=Object.fromEntries(Object.entries(result.profiles).map(([k,p])=>
         [k,{...p,access:allowed?[...permissionModes(k,false),'full']:permissionModes(k,false)}]))
@@ -365,6 +368,7 @@ export class Workspace {
         this.cfg.profiles=profiles(this.cfg)
         return {home:this.cfg.home,projects:projects(this.cfg.home,this.cfg.projectRoot),profiles:this.cfg.profiles,imageLimits,
           allowExtended:!!this.cfg.allowExtended,desktop:!!this.cfg.desktop,billing:!!this.cfg.billingHelper,
+          preferExtended:!!this.cfg.allowExtended&&!!this.cfg.preferExtended,preferXhigh:!!this.cfg.preferXhigh,
           deepseekBalance:!!this.cfg.deepseekHelper&&!!this.cfg.bin.dsh,
           deepseekSummaries:!!this.cfg.deepseekHelper&&!!this.cfg.deepseekSummaries}
       case 'state':return this.state(b.version)
@@ -399,7 +403,7 @@ export class Workspace {
         if(review&&(!this.cfg.deepseekHelper||!this.cfg.deepseekSummaries))throw Error('Résumé DeepSeek indisponible.')
         const result=this.rows.has(id)&&await this.index.query('fork',id,b.key,false,review,b.handoff===true)
         if(result?.tooLarge)throw Error('Historique trop volumineux. Choisis un message plus ancien.')
-        if(!result)throw Error(b.handoff===true?'Le fil a changé. Relance le passage de relais.':'Le message de départ a changé. Rouvre le fork.')
+        if(!result)throw Error(b.handoff===true?'Le fil a changé. Relance le passage de relais.':'Le message de départ a changé. Sélectionne-le à nouveau.')
         return result
       }
       case 'messages':{

@@ -135,6 +135,7 @@ test('A fork reads through a saved message across pages and rejects stale or uns
   const branch=c.fork(id,answer.key)
   const transfer=c.fork(id,answer.key,false,false,true)
   assert.equal(transfer.messages.length,83)
+  assert.deepEqual(transfer.coverage,{full:83,excerpts:0,omitted:0})
   assert.equal(transfer.recent.length,10)
   assert.equal(transfer.recent.at(-1).text,'Final')
   assert.equal(transfer.recent[0].text,'Message 71')
@@ -180,6 +181,7 @@ test('A long fork uses the last readable checkpoint before its target, excluding
     const anchor=c.messages(id).messages.find(m=>m.text==='Chosen')
     const branch=c.fork(id,anchor.key)
     assert.deepEqual(branch.messages.map(m=>m.text),['Saved','Un café','Chosen'])
+    assert.deepEqual(branch.coverage,{full:2,excerpts:0,omitted:0})
     assert.equal(branch.messages[0].role,'summary')
     assert.equal(branch.shortened,false)
   }
@@ -194,6 +196,11 @@ test('A very long history preserves the start and the last request without expos
   c.scan()
   const pack=c.fork(id,c.messages(id,null,1).messages[0].key)
   assert(pack.shortened)
+  const {full,excerpts,omitted}=pack.coverage
+  assert.equal(full+excerpts+omitted,1253)
+  assert.equal(full+excerpts,pack.messages.length)
+  assert.equal(excerpts,pack.messages.filter(m=>m.text.includes('[…]')).length)
+  assert(omitted>0&&full>0)
   assert(pack.messages[0].text.includes('Peux-tu'))
   assert.equal(pack.messages.at(-1).text,'Last request')
   assert(!JSON.stringify(pack).includes('private'))
@@ -241,6 +248,8 @@ test('Review masks common credential formats before splitting without rewriting 
   const key=c.messages(id).messages.at(-1).key
   const plan=c.fork(id,key,false,true)
   assert(plan.masked)
+  const draft=c.fork(id,key)
+  assert(draft.masked&&!JSON.stringify(draft).includes(marker))
   assert(!JSON.stringify(plan).includes(marker))
   assert.equal(plan.older.at(-1).text.split('[***]').length,6)
   assert(c.messages(id).messages.at(-2).text.startsWith(raw))
@@ -924,6 +933,24 @@ test('Le terminal bloque le texte et les images pendant la confirmation, y compr
   const file=path.join(cfg.home,'keys')
   await waitFor(()=>fs.existsSync(file))
   assert.equal(fs.readFileSync(file,'utf8'),'\x1b[200~Brouillon\x1b[201~')
+})
+test('Un collage tient compte du dernier écran déjà visible, même avant le relevé périodique',async t=>{
+  const {workspace:w,ids,cfg}=await host(t)
+  await w.start({tool:'codex',id:ids[0]})
+  const term=w.term(ids[0])
+  await waitFor(()=>term.screen)
+  const update=async text=>{
+    await new Promise(resolve=>term.buffer.write('\x1b[2J\x1b[H\x1b[?2004h'+text,resolve))
+    term.sampleTimer=setTimeout(()=>term.inspect(),140)
+  }
+  term.screen=''
+  await update('Prêt')
+  assert.equal(term.checkMessage('Capture',true).paste,true)
+  assert.equal(term.screen,'Prêt')
+  await update('Une question en attente   Maj + ←')
+  await assert.rejects(term.attachImages('Capture',[],cfg),/question/)
+  assert.equal(term.state,'waiting')
+  assert.equal(term.images,undefined)
 })
 test('Un terminal neuf conserve ses favoris et son lien après la première écriture native',async t=>{
   const {workspace:w,directory}=await host(t)

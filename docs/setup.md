@@ -15,7 +15,9 @@ npm ci
 npm start
 ```
 
-Keep the first process running. Starting again with the same settings opens the running instance. After a reload, an expired session or a server restart, run `npm start` to pair again. Keep the old browser tab open if you want to return to a specific thread.
+Keep the first process running. Starting again with the same settings opens the running instance. If the browser is locked, run `npm start` again. Leave the conversation tab open to return to the same thread.
+
+Local sessions expire after 12 hours by default. On a personal computer, start the service with `RELAIS_KEEP_LOCAL_SESSION=1 npm start` to stay signed in. Anyone using that browser profile can then control your terminals. Clicking the lock or restarting the service ends the session.
 
 - `npm start -- --server-only` runs in the foreground without opening a browser
 - `npm start -- --open` opens an existing server through the local launcher
@@ -199,6 +201,7 @@ Set these in your own shell or a private user service, outside the checkout. Use
 | Variable | Effect |
 | --- | --- |
 | `RELAIS_PORT` | Local port, default `47891`. The host stays on loopback |
+| `RELAIS_KEEP_LOCAL_SESSION` | Set to `1` to renew a paired local browser session. It expires after a year without use. Remote sessions still expire after one hour |
 | `RELAIS_TAILSCALE` | Set to `1` for the private Serve socket. Device registrations are stored in `devices.json` in the private state directory |
 | `RELAIS_STATE_DIR` | Private preferences and logs directory, owned by your account with mode `0700` |
 | `RELAIS_RUNTIME_DIR` | Private socket and temporary directory, also `0700` |

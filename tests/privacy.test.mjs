@@ -24,9 +24,12 @@ test('Only explicit desktop and CLI settings can reach an agent',t=>{
   assert.equal(cfg.allowExtended,false)
   assert.equal(cfg.preferExtended,false)
   assert.equal(cfg.preferXhigh,false)
+  assert.equal(cfg.keepLocalSession,false)
+  assert.equal(localCfg({HOME:f.cfg.home,RELAIS_KEEP_LOCAL_SESSION:'true'}).keepLocalSession,false)
   const prefs={HOME:f.cfg.home,RELAIS_PREFER_EXTENDED:'1',RELAIS_PREFER_XHIGH:'1'}
   assert.equal(localCfg(prefs).preferExtended,false)
-  const optedIn=localCfg({...prefs,RELAIS_ALLOW_EXTENDED:'1'})
+  const optedIn=localCfg({...prefs,RELAIS_ALLOW_EXTENDED:'1',RELAIS_KEEP_LOCAL_SESSION:'1'})
+  assert.equal(optedIn.keepLocalSession,true)
   assert.equal(optedIn.preferExtended,true)
   assert.equal(optedIn.preferXhigh,true)
   assert(!Object.keys(optedIn.env).some(k=>k.startsWith('RELAIS_')))
@@ -35,6 +38,48 @@ test('Only explicit desktop and CLI settings can reach an agent',t=>{
   assert.equal(cfg.env.HOME,f.cfg.home)
   assert.equal(JSON.stringify(cfg.env).includes(hidden),false)
   assert.equal(Object.keys(cfg.env).some(k=>k.startsWith('RELAIS_')),false)
+})
+
+test('Only paired local browsers can renew an opted-in session and locking revokes it',async t=>{
+  const day=86400000,clock=Date.now
+  let elapsed=0
+  t.mock.method(Date,'now',()=>clock()+elapsed)
+  for(const keepLocalSession of [false,true]){
+    const f=fixture()
+    f.cfg.keepLocalSession=keepLocalSession
+    let app=await serve(f.cfg)
+    const post=(body,headers={},path='rpc')=>fetch(app.origin+'/api/'+path,{method:'POST',
+      headers:{Origin:app.origin,'Content-Type':'application/json',...headers},body:JSON.stringify(body)})
+    try{
+      const state={op:'state'}
+      assert.equal((await post(state)).status,401)
+      const pair=await post({ticket:await ticket(app)},{},'pair')
+      const set=pair.headers.get('set-cookie')
+      assert(set.endsWith('HttpOnly; SameSite=Strict; Max-Age='+(keepLocalSession?31536000:43200)))
+      const headers={Cookie:set.split(';')[0],'X-Relais':(await pair.json()).proof}
+      elapsed+=day/3
+      const early=await post(state,headers)
+      assert.equal(early.status,200)
+      assert(!early.headers.has('set-cookie'))
+      elapsed+=day
+      const invalid=await post(state,{Cookie:headers.Cookie})
+      assert.equal(invalid.status,401)
+      assert(!invalid.headers.has('set-cookie'))
+      const next=await post(state,headers)
+      assert.equal(next.status,keepLocalSession?200:401)
+      if(!keepLocalSession)continue
+      assert.equal(next.headers.get('set-cookie'),set)
+      elapsed+=364*day
+      assert.equal((await post(state,headers)).status,200)
+      assert.equal((await post({op:'lock'},headers)).status,200)
+      assert.equal((await post(state,headers)).status,401)
+      const fresh=await post({ticket:await ticket(app)},{},'pair')
+      const prior={Cookie:fresh.headers.get('set-cookie').split(';')[0],'X-Relais':(await fresh.json()).proof}
+      await app.close()
+      app=await serve(f.cfg)
+      assert.equal((await post(state,prior)).status,401)
+    }finally{await app.close();f.remove()}
+  }
 })
 
 test('Runtime files must stay private and outside the source checkout',t=>{

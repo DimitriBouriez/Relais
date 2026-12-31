@@ -45,7 +45,7 @@ export function checkAssets(){
     if(!mime[file.split('.').pop()]||!fs.statSync(path.join(root,file)).isFile())throw Error('Ressource invalide : '+file)
   }
 }
-const expiry=12*3600*1000
+const day=24*3600*1000
 const remoteLife=3600000
 const cookie=req=>req.headers.cookie?.match(req.device?
   /(?:^|; *)__Host-relais=([a-zA-Z0-9_-]{43})(?:;|$)/:
@@ -82,6 +82,7 @@ export function localCfg(settings=process.env){
     projectRoot:absolute('RELAIS_PROJECTS_DIR'),desktop:absolute('RELAIS_DESKTOP_DIR'),
     secondImages:absolute('RELAIS_AGY_SECOND_IMAGES'),
     tailscale:settings.RELAIS_TAILSCALE==='1',
+    keepLocalSession:settings.RELAIS_KEEP_LOCAL_SESSION==='1',
     allowExtended:settings.RELAIS_ALLOW_EXTENDED==='1',
     preferExtended:settings.RELAIS_ALLOW_EXTENDED==='1'&&settings.RELAIS_PREFER_EXTENDED==='1',
     preferXhigh:settings.RELAIS_PREFER_XHIGH==='1',
@@ -138,6 +139,11 @@ export async function serve(cfg=localCfg()){
     return session
   }
   const authorized=(req,proof)=>!!proof&&sessionFor(req)?.proof===proof
+  const localLife=cfg.keepLocalSession===true?365*day:12*3600*1000
+  function localCookie(res,sid,session){
+    session.until=Date.now()+localLife
+    res.setHeader('Set-Cookie','relais_web='+sid+'; Path=/api; HttpOnly; SameSite=Strict; Max-Age='+localLife/1000)
+  }
   function logout(id) {
     const session=sessions.get(id)
     if(!session)return
@@ -305,11 +311,11 @@ export async function serve(cfg=localCfg()){
       removeTicket(b.ticket)
       if(authorized(req,req.headers['x-relais']))return send(200,{proof:req.headers['x-relais']})
       if(cookie(req))logout(cookie(req))
-      const sid=token(),proof=token()
-      sessions.set(sid,{until:Date.now()+expiry,proof})
-      res.setHeader('Set-Cookie','relais_web='+sid+'; Path=/api; HttpOnly; SameSite=Strict; Max-Age='+expiry/1000)
+      const sid=token(),session={proof:token()}
+      localCookie(res,sid,session)
+      sessions.set(sid,session)
       log('déverrouillage','200',req)
-      return send(200,{proof})
+      return send(200,{proof:session.proof})
     }
     if(summary)b.op='summary'
     if(typeof b.op!=='string')return send(400,{error:'Action inconnue.'})
@@ -329,6 +335,11 @@ export async function serve(cfg=localCfg()){
     try{
       const data=await request
       if(!authorized(req,req.headers['x-relais']))return send(401,{error:'Navigateur verrouillé.'})
+      // Only a successful authenticated local request can renew the cookie, at most once a day.
+      if(!req.device&&cfg.keepLocalSession===true){
+        const session=sessionFor(req)
+        if(session&&session.until-Date.now()<=localLife-day)localCookie(res,cookie(req),session)
+      }
       if(b.op==='forkReview')offerReview(sessionFor(req),data)
       if(b.op==='messages')linkMedia(sessionFor(req),cfg,workspace.rows.get(workspace.resolve(b.id))?.folder,data.messages)
       if(b.op==='config'){

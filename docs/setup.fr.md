@@ -15,7 +15,9 @@ npm ci
 npm start
 ```
 
-Laissez la première commande de démarrage tourner. Un second lancement avec les mêmes réglages ouvre le service existant. Après expiration ou redémarrage, utilisez à nouveau `npm start` pour déverrouiller le navigateur. Vous pouvez garder l’ancien onglet ouvert pour retrouver un fil précis.
+Laissez la première commande de démarrage tourner. Un second lancement avec les mêmes réglages ouvre le service existant. Si le navigateur est verrouillé, relancez `npm start`. Gardez l’onglet du fil ouvert pour le retrouver.
+
+Par défaut, la session locale expire après 12 heures. Sur un PC personnel, lancez le service avec `RELAIS_KEEP_LOCAL_SESSION=1 npm start` pour rester connecté. Toute personne qui utilise ce profil de navigateur peut alors piloter vos terminaux. Le cadenas et le redémarrage du service mettent fin à la session.
 
 - `npm start -- --server-only` lance le serveur au premier plan sans ouvrir le navigateur
 - `npm start -- --open` ouvre un serveur déjà lancé
@@ -199,6 +201,7 @@ Définissez ces variables dans votre environnement ou un service utilisateur pri
 | Variable | Effet |
 | --- | --- |
 | `RELAIS_PORT` | Port local, `47891` par défaut. L’écoute reste sur la boucle locale |
+| `RELAIS_KEEP_LOCAL_SESSION` | La valeur `1` renouvelle la session du navigateur local déjà associé. Elle expire après un an sans utilisation. Les sessions à distance restent limitées à une heure |
 | `RELAIS_TAILSCALE` | La valeur `1` active le socket privé pour Serve. Les appareils associés sont enregistrés dans `devices.json` dans le dossier privé des préférences |
 | `RELAIS_STATE_DIR` | Dossier privé des préférences et journaux, propriétaire du compte courant et mode `0700` |
 | `RELAIS_RUNTIME_DIR` | Dossier privé du socket et des fichiers temporaires, également en mode `0700` |

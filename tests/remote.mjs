@@ -102,6 +102,7 @@ const mediaText='[Affiche](file://'+encodeURI(poster)+') et ~/Projects/atlas/tou
 fs.appendFileSync(f.folders[f.ids[0]],JSON.stringify({type:'response_item',payload:{
   type:'message',role:'assistant',content:[{type:'output_text',text:mediaText}]}})+'\n')
 f.cfg.preferExtended=true
+f.cfg.keepLocalSession=true
 let app=await serve(f.cfg)
 async function openPC(){
   await desktop.goto(app.origin+'/#ouvrir='+await ticket(app))
@@ -131,6 +132,8 @@ try{
   assert.equal(await phone.locator('#linkLabel').innerText(),'Tailscale')
   const cookie=(await phone.context().cookies()).find(c=>c.name==='__Host-relais')
   assert(cookie?.secure&&cookie.httpOnly&&cookie.sameSite==='Strict'&&cookie.path==='/')
+  const remaining=cookie.expires-Date.now()/1000
+  assert(remaining>3500&&remaining<=3602)
   const check=op=>phone.evaluate(async op=>{
     const r=await fetch('/api/rpc',{method:'POST',headers:{'Content-Type':'application/json',
       'X-Relais':JSON.parse(localStorage.getItem('relais.proof'))},body:JSON.stringify(op)})

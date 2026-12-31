@@ -19,7 +19,9 @@ Include the version or commit, operating system, affected component and a minima
 
 ## What Relais does
 
-The HTTP and WebSocket server binds to IPv4 loopback and checks the host and browser origin. A local launcher requests a one-use file through a private Unix socket. A pairing ticket expires after 45 seconds. The browser uses an HTTP-only cookie and a separate origin-bound proof. Sessions expire after 12 hours or when the server stops. Locking revokes the current browser session and leaves running terminals in place.
+The HTTP and WebSocket server binds to IPv4 loopback and checks the host and browser origin. A local launcher requests a one-use file through a private Unix socket. A pairing ticket expires after 45 seconds. The browser uses an HTTP-only cookie and a separate origin-bound proof. Local sessions expire after 12 hours by default.
+
+On a private computer, `RELAIS_KEEP_LOCAL_SESSION=1` gives paired local browsers a 365-day session. Successful authenticated local requests renew it at most once a day. An open page can renew it in the background. Anyone with access to that browser profile can use the terminals. Locking revokes the current browser session and leaves running terminals in place. Stopping the service clears all sessions. Remote access keeps its one-hour limit.
 
 Relais reads supported local histories. It does not run desktop shortcut commands to index them. Preferences, daily activity logs and temporary files are stored outside the code directory. The server logs operational events, time, local or Tailscale address and user agent. It does not intentionally log prompts, raw terminal content or credentials. A native CLI has its own logging, history and retention rules.
 

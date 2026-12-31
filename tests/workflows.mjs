@@ -176,6 +176,30 @@ try{
       assert.deepEqual(recent,['La page est prête.','Mon brouillon','Le titre reste bleu.','Garde le titre bleu.'])
       await messages.nth(-3).locator('[data-act=copyMessage]').click()
       assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),'Mon brouillon')
+      await page.setViewportSize({width:1366,height:840})
+      await act('raw')
+      const output=page.locator('.xterm-rows')
+      await output.filter({hasText:'Garde le titre bleu.'}).waitFor()
+      // Enter must reach the native selector instead of reopening the conversation options.
+      for(const control of ['effort','model']){
+        const start=typed().length
+        if(control==='model'){
+          await act('details')
+          await page.locator('[data-detail=freeze]').click()
+        }
+        await act('details')
+        await page.locator('[data-detail=settings]').click()
+        await page.locator('[data-ctrl='+control+']').click()
+        await output.filter({hasText:'/'+control}).waitFor()
+        assert(await page.locator('#xterm textarea').evaluate(el=>el===document.activeElement))
+        await page.keyboard.press('ArrowDown')
+        await output.filter({hasText:'Seconde variante'}).waitFor()
+        await page.keyboard.press('Enter')
+        await output.filter({hasText:'Réponse 2 enregistrée'}).waitFor()
+        assert.equal(typed().slice(start),'/'+control+'\r\x1b[B\r')
+        assert(await page.locator('#dialog').isHidden())
+      }
+      await act('raw')
     }else await screen('question en attente')
     assert.equal(a.workspace.term(a.ids[i]).options.full,false)
     if(tool==='agy'){

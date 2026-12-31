@@ -354,8 +354,9 @@ function mount(Terminal,FitAddon){
   observer=new ResizeObserver(()=>requestAnimationFrame(recalc))
   observer.observe($('#xterm'))
 }
-export function focusTerminal(){
-  if(ready&&$('#copyText').hidden&&!$('#dialog').open&&!$('#term #compose')&&!matchMedia('(pointer:coarse)').matches)terminal.focus()
+export function focusTerminal(forMenu=false){
+  if(!terminal||!$('#copyText').hidden||$('#dialog').open||matchMedia('(pointer:coarse)').matches)return
+  if(forMenu||ready&&!$('#term #compose'))terminal.focus()
 }
 function zoom(by){
   if(!terminal)return
@@ -583,6 +584,11 @@ export function post(text,pictures=[],draft) {
 export async function nativeMenu(action) {
   if(!connected())return notify(tr('Terminal indisponible.'),true)
   if(active.state==='waiting') {toggleScreen(true);return notify(tr('Réponds d’abord à la question affichée.'))}
+  const target=active
   await setRaw(true)
-  if(mode&&terminal)push({op:'control',action})
+  if(active!==target||!mode||!terminal)return
+  // Closing the dialog restores focus to its opener, even when the terminal is already live.
+  if(!$('#copyText').hidden)freeze(false)
+  focusTerminal(true)
+  push({op:'control',action})
 }

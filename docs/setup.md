@@ -148,7 +148,7 @@ When the context exceeds about 106,000 characters, Relais prefers the latest sav
 3. **Send to DeepSeek** uses your credits. It sends the reviewed text in parts of up to 120,000 characters to [DeepSeek Flash](https://api-docs.deepseek.com/quick_start/pricing/) with [Low reasoning effort](https://api-docs.deepseek.com/guides/thinking_mode/). Each subsequent part includes the previous summary. You can stop at any point. Charges may apply for requests already sent
 4. Review the final summary and the recent messages in the editable draft before sending it to the destination model. You can choose a different model for this step
 
-In this [fictional example](demo/summary.png), the conversation has 454 messages. If you confirm, only the reviewed text from the first 196 messages goes to DeepSeek for summarizing. The last 258 stay in the draft in full. When you send that draft, the destination agent receives the summary and the 258 messages, including any edits you made.
+In this [fictional example](demo/summary.png), the conversation has 454 messages. Confirming the summary sends the reviewed text of the first 181 messages to DeepSeek. The last 273 stay in the draft in full. Only when you send the draft does the destination agent receive the summary and the 273 recent messages, including your edits.
 
 The split depends on text length. These limits allow space for speaker labels. The review supports up to about 8 million characters. Summarizing does not start a terminal. Relais keeps the text and summaries out of its logs.
 

@@ -148,7 +148,7 @@ Quand le contexte dépasse environ 106 000 caractères, Relais privilégie le de
 3. **Envoyer à DeepSeek** utilise vos crédits. Relais envoie le texte de l’aperçu par blocs de 120 000 caractères maximum à [DeepSeek Flash](https://api-docs.deepseek.com/quick_start/pricing/) avec [l’effort Low](https://api-docs.deepseek.com/guides/thinking_mode/). Chaque bloc après le premier inclut aussi le résumé précédent. Vous pouvez arrêter le traitement. Un bloc déjà envoyé peut être facturé
 4. Le résumé final et les messages récents forment un brouillon modifiable. Vérifiez-le avant l’envoi au modèle de destination. Celui-ci peut être différent
 
-Dans cet [exemple fictif](demo/summary.fr.png), la discussion compte 454 messages. Si vous confirmez, seul le texte relu des 234 premiers messages part chez DeepSeek pour le résumé. Les 220 derniers restent entiers dans le brouillon. Quand vous envoyez ce brouillon, l’agent choisi reçoit le résumé et les 220 messages avec vos éventuelles modifications.
+Dans cet [exemple fictif](demo/summary.fr.png), la discussion compte 454 messages. Confirmer le résumé envoie à DeepSeek le texte relu des 209 premiers messages. Les 245 derniers restent entiers dans le brouillon. C’est seulement à l’envoi de ce brouillon que l’agent choisi reçoit le résumé et les 245 messages récents avec vos modifications.
 
 La répartition dépend de la longueur du texte. Le calcul réserve de la place pour les noms des intervenants. La relecture est limitée à environ 8 millions de caractères. Les appels ne relancent aucun terminal. Relais ne sauvegarde pas le texte envoyé ni le résumé dans ses journaux.
 

@@ -1,86 +1,34 @@
 <picture>
   <source media="(max-width: 640px)" srcset="docs/demo/cover.mobile.png">
-  <img src="docs/demo/cover.png" width="100%" alt="Relais. Run coding agents on Linux. Reply from your phone.">
+  <img src="docs/demo/cover.png" width="100%" alt="Relais. Your coding agents in one browser tab.">
 </picture>
 
 <p align="center">
   <a href="#get-started">Get started</a> ·
-  <a href="docs/setup.md#private-access-with-tailscale">Connect your phone</a> ·
+  <a href="#answer-from-your-phone">Phone setup</a> ·
   <a href="#what-stays-local">Privacy</a> ·
+  <a href="https://github.com/DimitriBouriez/Relais/releases">Releases</a> ·
   <a href="README.fr.md">Français</a>
 </p>
 
-**Pick up a conversation from last week, even if you installed Relais today.**
+**Install Relais today and pick up a coding session from last week.**
 
-Search the saved conversations of Codex, Claude Code, Antigravity, OpenCode and DeepSeek Harness (DSH) in one browser. Relais runs on your Linux PC and uses your existing logins and settings. One CLI is enough to get started. No Relais account or new API key required.
+Relais reads the [histories your tools already save](docs/setup.md#local-data) on your Linux PC. Search across Codex, CC, Antigravity, OpenCode and DeepSeek Harness (DSH). One installed CLI is enough. Keep your existing logins, subscriptions and settings. There’s no Relais account or import step.
 
-Forgot which tool you used for a shop’s search filters? [Search for `filters`](docs/demo/history-search.png), open the Codex thread and click **Resume**. Ask it to keep the filters for the next visit. You can close the browser while Codex works.
-
-## Answer from your phone
-
-Leave Relais running and your PC awake. [Private access](docs/setup.md#private-access-with-tailscale) is optional. It requires Tailscale Serve on HTTPS port 443 and a passkey. You can answer prompts without enabling automatic approvals.
-
-The bell lists pending questions. [Enable notifications](docs/setup.md#notifications) on your phone to get an alert even after you close the page.
-
-When a reply links to an image or video in your project, tap its name to [preview it in the conversation](docs/setup.md#images-and-videos). You can zoom in on a screenshot or skip to the last few seconds of a video from your phone or laptop.
-
-**DSH** shows permission buttons in chat. With **Codex and the other three tools**, use the on-screen keys to answer in the live terminal.
-
-### Codex asks where to save the filters
-
-On your phone, open **Active terminals** and choose the session marked **Needs input**. In this example, tap **Shift + ←** to see the question, **↓** to select the browser and **Enter** to confirm. The reply appears on both screens.
+Can’t remember which tool you used for the search filters? [Search for `filters`](docs/demo/history-search.png), open the old thread and click **Resume**. If the terminal needs an answer while you’re away, you can reply from a paired phone.
 
 <picture>
   <source media="(max-width: 640px) and (prefers-reduced-motion: reduce)" srcset="docs/demo/codex-keys.png">
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/demo/codex-still.png">
   <source media="(max-width: 640px)" srcset="docs/demo/codex-phone.gif">
-  <img src="docs/demo/codex.gif" alt="The same Codex thread on Linux and a phone. On-screen keys confirm the choice to save the filters in this browser only.">
+  <img src="docs/demo/codex.gif" width="100%" alt="The Linux PC shows a pending Codex question. On the phone, choose where to save the filters and confirm with Enter. The tests finish on the PC.">
 </picture>
 
-*16 seconds with a simulated agent and fictional data. [Phone](docs/demo/codex-phone.gif) · [Both screens](docs/demo/codex.gif) · [Still image](docs/demo/codex-keys.png)*
-
-<details>
-<summary><strong>DeepSeek Harness asks to run the checkout tests</strong> (16-second demo)</summary>
-
-Read the command `npm run test:checkout` and tap **Deny** or **Allow once**. These buttons are specific to DSH. Here the tests pass and you ask for a landscape test from your phone.
-
-<picture>
-  <source media="(max-width: 640px) and (prefers-reduced-motion: reduce)" srcset="docs/demo/phone-approve.png">
-  <source media="(prefers-reduced-motion: reduce)" srcset="docs/demo/flow-still.png">
-  <source media="(max-width: 640px)" srcset="docs/demo/phone.gif">
-  <img src="docs/demo/flow.gif" alt="The phone shows four active sessions. A tap approves the checkout tests on Linux. A follow-up sent from the phone and its reply also appear on the desktop.">
-</picture>
-
-*Simulated agent and fictional data. [Phone](docs/demo/phone.gif) · [Both screens](docs/demo/flow.gif) · [Still image](docs/demo/phone-approve.png)*
-
-</details>
-
-## Get a second opinion
-
-For a second opinion, click **New chat** beside the answer you want to check. Keep the same model or switch tools. Relais shows how much history it will carry over, up to and including that answer. Review the text and add your question before sending. The original conversation stays open.
-
-See [how forks work](docs/setup.md#fork-from-a-message) and [how long conversations are shortened](docs/setup.md#summarize-earlier-messages), including the optional paid summary.
-
-## What stays local
-
-Relais listens on `127.0.0.1` by default. Only a paired local browser can connect until you enable private access. Keep the local port off public networks.
-
-| Where | What happens there |
-| --- | --- |
-| Your computer | Relais reads the agents' existing histories. It keeps pins, title overrides, thread links, operational logs and temporary files locally. Browser preferences and pairing data stay in your browser |
-| Your providers | Your CLI sends prompts and attachments under its own settings. Usage checks may contact providers. Optional summaries of long conversations send the reviewed text to DeepSeek after you confirm |
-| Optional phone notifications | Your browser’s push service delivers an encrypted alert without a thread title or message. It can see the destination and delivery timing |
-| Relais maintainers | We host no sessions and receive no conversation history, credentials, usage reports or telemetry from the app |
-
-**Treat an unlocked browser like an open terminal.** A paired phone can read histories and control ordinary sessions. You can revoke it from the PC without stopping those sessions.
-
-Extended permissions are off by default. You can [allow a specific device](docs/setup.md#device-permissions) to control terminals already in this mode. Starting one or switching to this mode from that device requires a fresh passkey confirmation. Each tool’s own settings can already allow commands and file changes.
-
-Relais has not had an independent security audit. Read the [security model](SECURITY.md) before pairing a device.
+*Simulated agent and fictional data. [Desktop and phone, 23s](docs/demo/codex.gif) · [Phone only, 11s](docs/demo/codex-phone.gif) · [Still image](docs/demo/codex-still.png)*
 
 ## Get started
 
-Use a regular Linux desktop account with Git, Node.js 22.13+ and npm. Install and sign in to at least one supported CLI first. If your credentials exist only in shell variables or `node-pty` needs compiling, check the [setup guide](docs/setup.md#first-launch).
+Use a **Linux desktop** with Git, Node.js 22.13+ and npm. Sign in to at least one supported tool in a terminal first.
 
 ```sh
 git clone https://github.com/DimitriBouriez/Relais.git relais
@@ -89,36 +37,54 @@ npm ci
 npm start
 ```
 
-Your default browser opens and pairs locally. **Keep the server running.** Stopping it closes the terminals it hosts. Run `npm start` again from the same directory to reopen or unlock Relais. The interface follows your browser language, English or French.
+Your browser opens and pairs locally. Keep the server running. To reopen or unlock Relais, run `npm start` again from the same directory. The [setup guide](docs/setup.md#first-launch) covers native build tools, shell credentials and the option to stay signed in on a trusted PC.
 
-## On the desktop
+## Working in a session
 
-- **Live sessions.** Follow the work as it happens and preview pasted screenshots before sending. If the output scrolls too fast, choose **… > Freeze text** to hold it still while you copy
-- **Read earlier messages.** Browse saved exchanges, copy a code block and click **Back to live** to return to the running session
-- **[Hand off](docs/setup.md#hand-off).** Continue in another tool with recent messages or the whole conversation if it fits in the draft
-- **Tabs.** Click the × or middle-click a tab to close it and stop its terminal. Saved messages stay in your history
-- **Usage.** Check available quotas and token counts. The [usage guide](docs/setup.md#usage-and-costs) covers estimates, DeepSeek balances and Baseten costs
+- **Find a thread.** Search [one history](docs/demo/inbox.png) by title, preview, project folder, tool, model or session ID. Pin the threads you keep coming back to
+- **Follow the work.** A running session opens in the [live terminal](docs/demo/terminal.png). Choose **Read earlier messages** to browse the [saved conversation](docs/demo/chat.png), then **Back to live**. The terminal keeps running while you read
+- **Copy and paste.** Select text and copy it without the common left margin. Open file links, [preview a pasted screenshot](docs/demo/dark.png) or freeze fast output while you select a passage
+- **Get a second opinion.** [Hand off](docs/demo/handoff.png) prepares a draft for another tool. To [fork from an earlier message](docs/setup.md#fork-from-a-message), click **New chat** beside it. Review what will be shared before sending. Both sessions can edit the same files
+- **Check usage.** See the [available quotas and costs](docs/demo/usage.png) or open [Conversation details](docs/setup.md#conversation-details) for the session ID and recorded token counts
 
-## Screenshots
+**Closing a tab inside Relais stops its terminal.** Closing the browser leaves the work running. Stopping the Relais server stops all the terminals it hosts.
 
-[Phone approval](docs/demo/phone-approve.png) · [Summary preview](docs/demo/summary.png) · [Sample DeepSeek balance](docs/demo/deepseek.png)
+## Answer from your phone
 
-| [Shared history](docs/demo/inbox.png) | [Saved messages](docs/demo/chat.png) |
-| --- | --- |
-| [![Conversation history](docs/demo/inbox.png)](docs/demo/inbox.png) | [![Chat and code](docs/demo/chat.png)](docs/demo/chat.png) |
-| [Live terminal](docs/demo/terminal.png) | [Editable handoff](docs/demo/handoff.png) |
-| [![Interactive terminal](docs/demo/terminal.png)](docs/demo/terminal.png) | [![Handoff draft](docs/demo/handoff.png)](docs/demo/handoff.png) |
-| [Usage](docs/demo/usage.png) | [Dark mode](docs/demo/dark.png) |
-| [![Usage with fictional figures](docs/demo/usage.png)](docs/demo/usage.png) | [![Dark mode](docs/demo/dark.png)](docs/demo/dark.png) |
+Keep your Linux PC awake. [Pair your phone or laptop](docs/setup.md#private-access-with-tailscale) using Tailscale Serve and a passkey. Optional [notifications](docs/setup.md#notifications) can reach a paired phone with the page closed.
 
-## Can I run it on macOS or Windows?
+Open **Active terminals** and choose the session marked **Needs input**. On a touchscreen, arrows and special keys sit under the terminal. In the [Codex example](docs/demo/codex-keys.png), tap **Shift + ←** to see the question, **↓** to select the browser and **Enter** to confirm.
 
-The current release runs on Linux desktops. The browser UI and [terminal library](https://github.com/microsoft/node-pty) are portable. The launcher, local access controls and checks for sessions already open elsewhere still need platform-specific work and testing on macOS and Windows.
+<details>
+<summary><strong>Watch a DeepSeek Harness approval</strong> (14 seconds)</summary>
+
+DSH shows its activity and permission requests directly in the conversation. Check the command before choosing **Deny** or **Allow once**. Here the phone authorizes one test run and asks for a landscape test.
+
+<picture>
+  <source media="(max-width: 640px) and (prefers-reduced-motion: reduce)" srcset="docs/demo/phone-approve.png">
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/demo/flow-still.png">
+  <source media="(max-width: 640px)" srcset="docs/demo/phone.gif">
+  <img src="docs/demo/flow.gif" width="100%" alt="DSH asks to run npm run test:checkout. The phone approves once and asks for another test. Both screens show the result.">
+</picture>
+
+*Simulated agent and fictional data. [Desktop and phone](docs/demo/flow.gif) · [Phone only](docs/demo/phone.gif) · [Still image](docs/demo/phone-approve.png)*
+
+</details>
+
+## What stays local
+
+Relais listens on `127.0.0.1` by default. It builds an index in memory. Pins, title changes, operational logs and temporary files stay on the PC. The project hosts no sync service and collects no telemetry.
+
+Your tools still send prompts and attachments to their providers. Usage checks can contact providers. Optional [paid summaries](docs/setup.md#summarize-earlier-messages) send the text you review to DeepSeek after confirmation. Phone alerts use the browser’s push service without conversation titles or messages.
+
+**Treat an unlocked browser like an open terminal.** A paired device can read histories and control ordinary sessions. [Extended permissions](docs/setup.md#device-permissions) are off by default. Keep the local port private. Relais has not had an independent security audit. Read the [security model](SECURITY.md) before pairing a device.
 
 ## What can I resume?
 
-Relais can resume supported saved threads and reconnect to terminals it started. It cannot take over an arbitrary existing shell. Native history formats and menus change, so the chat view can lag or omit terminal-only output. Open **Terminal** to see a CLI's interactive screen. [DeepSeek Harness](docs/setup.md#deepseek-harness) uses its ACP connection for live activity, approvals and model selection in chat.
+Relais can reconnect to terminals it started and resume saved sessions when the installed CLI supports it. Close any other terminal using the same session first. Relais cannot take over an arbitrary shell. Saved histories can omit live output. [DSH](docs/setup.md#deepseek-harness) uses its own ACP connection for live activity.
 
-[Contributing](CONTRIBUTING.md) · [MIT license](LICENSE)
+The host currently requires Linux. You can use a browser on macOS, Windows or a phone to control that host through private access. The interface is available in English and French.
+
+[Setup and updates](docs/setup.md) · [Contributing](CONTRIBUTING.md) · [MIT license](LICENSE)
 
 Relais is an independent project. Tool names identify integrations. Their owners retain their respective trademarks.

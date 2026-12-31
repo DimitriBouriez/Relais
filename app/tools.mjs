@@ -4,6 +4,7 @@ import { execFile,spawn } from 'node:child_process'
 import { promisify } from 'node:util'
 import { randomUUID } from 'node:crypto'
 import { listDshModels,openDsh } from './dsh.mjs'
+import manifest from '../package.json' with {type:'json'}
 
 const exec=promisify(execFile)
 const aliases={codex:'codex',cc:'claude',agy:'agy',opencode:'opencode',dsh:'dsh'}
@@ -222,7 +223,7 @@ export function codexRequest(cfg,fork){
         }else if(initialized&&msg?.id===2)return finish(msg.result)
       }
     })
-    send({id:1,method:'initialize',params:{clientInfo:{name:'relais',title:'Relais',version:'0.1.0'},capabilities:{experimentalApi:false}}})
+    send({id:1,method:'initialize',params:{clientInfo:{name:'relais',title:'Relais',version:manifest.version},capabilities:{experimentalApi:false}}})
   })
 }
 

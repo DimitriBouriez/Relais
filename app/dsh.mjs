@@ -5,6 +5,7 @@ import {join,dirname} from 'node:path'
 import {existsSync,readFileSync,realpathSync} from 'node:fs'
 import {fileURLToPath} from 'node:url'
 import {dshID} from './dsh-history.mjs'
+import manifest from '../package.json' with {type:'json'}
 
 const unavailable='DSH ne répond pas. Vérifie son installation et son profil ACP.'
 const privacy=fileURLToPath(new URL('./dsh-privacy.yml',import.meta.url))
@@ -104,7 +105,7 @@ class Harness extends EventEmitter {
     })
   }
   async initialize(){
-    const init=await this.call('initialize',{protocolVersion:1,clientCapabilities:{},clientInfo:{name:'relais',version:'0.1.0'}})
+    const init=await this.call('initialize',{protocolVersion:1,clientCapabilities:{},clientInfo:{name:'relais',version:manifest.version}})
     if(init.protocolVersion!==1||init.agentInfo?.name!=='deepseek-harness-acp')throw Error(unavailable)
     this.images=init.agentCapabilities?.promptCapabilities?.image===true
   }

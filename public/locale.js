@@ -549,6 +549,7 @@ const labels={
   "Agrandir le texte": "Increase text size",
   "Taille par défaut": "Default size",
   "Sélectionner": "Select text",
+  "Figer le texte": "Freeze text",
   "Figer le texte pour le sélectionner": "Freeze the text for selection",
   "Retour au direct": "Back to live",
   "Tout sélectionner": "Select all",

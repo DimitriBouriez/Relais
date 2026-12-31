@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import {chromium} from 'playwright'
 import {strict as assert} from 'node:assert'
-import {demo,ticket,otherCodex,preference} from './fixture.mjs'
+import {demo,ticket,otherCodex,preference,terminalReady} from './fixture.mjs'
 
 const a=await demo()
 const browser=await chromium.launch()
@@ -141,7 +141,7 @@ try{
   await act('new')
   await page.locator('#dialog [data-choice=codex]').click()
   await page.locator('#dialog [type=submit]').click()
-  await page.locator('#termSelect:enabled').waitFor()
+  await terminalReady(page)
   await page.locator('#xterm .xterm-rows').filter({hasText:'Prêt'}).waitFor()
   assert(page.url().includes('#draft:'))
   await imageClipboard(capture2)

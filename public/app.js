@@ -1054,15 +1054,24 @@ function send(){
   if(text.length>120000)return notify(tr('Le texte dépasse 120 000 caractères.'),true)
   terminal.post(text,files,{question,history})
 }
+function fitThreadOptions(){
+  // The sidebar and the terminal view also affect which shortcuts fit.
+  for(const item of document.querySelectorAll('#dialog[open] [data-detail]')){
+    const shortcut=$('#threadBar [data-act="'+item.dataset.detail+'"]')
+    if(shortcut)item.hidden=!!(shortcut.offsetWidth||shortcut.disabled||shortcut.closest('[hidden]'))
+  }
+}
 function details(){
   const r=thread()
   const d=$('#dialog')
   d.setAttribute('aria-label',tr('Options du fil'))
   d.innerHTML='<header><h2>'+tr('Options du fil')+'</h2>'+btn('cancel','x',tr('Fermer'))+'</header><div class="formBody">'+
-    [['rename','pencil',tr('Renommer')],['star','pin',r.star?tr('Désépingler'):tr('Épingler')],['copyLink','link',tr('Copier le lien local')],
+    [['rename','pencil',tr('Renommer')],['star','pin',r.star?tr('Désépingler'):tr('Épingler')],['freeze','text-cursor',tr('Figer le texte')],
+      ['copyLink','link',tr('Copier le lien local')],
       ['metrics','info',tr('Détails de la conversation')],['settings','sliders-horizontal',tr('Modèle et effort')],['handoff','arrow-left-right',tr('Passer le relais')],
       ...(live(r.id)?[['stop','square',tr('Arrêter le terminal')]]:[])].map(([a,i,l])=>'<button class="menuBtn" data-detail="'+a+'">'+icon(i)+h(l)+'</button>').join('')+'</div>'
   d.showModal()
+  fitThreadOptions()
   for(const b of d.querySelectorAll('[data-detail]'))b.onclick=()=>{d.close();handle(b.dataset.detail,b).catch(showError)}
 }
 async function handle(act,element){
@@ -1161,6 +1170,7 @@ async function handle(act,element){
     case 'star':await rpc({op:'set',id,star:!r.star});await sync(true);notify(r.star?tr('Conversation désépinglée.'):tr('Conversation épinglée.'));break
     case 'rename':otherName(r,async title=>{await rpc({op:'set',id,title});await sync(true)});break
     case 'details':details();break
+    case 'freeze':terminal.freeze(true);break
     case 'settings':await settings();break
     case 'permissions':permissions();break
     case 'send':send();break
@@ -1182,6 +1192,7 @@ async function handle(act,element){
 function bind(){
   $('#veil').onclick=()=>setSide(false)
   bindTabOrder()
+  new ResizeObserver(fitThreadOptions).observe($('#threadBar'))
   // The tool buttons share this row and can change the width left for tabs.
   const tabsBar=$('#tabs')
   new ResizeObserver(()=>{

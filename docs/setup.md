@@ -98,7 +98,7 @@ An active session opens live. Click the **Read earlier messages** icon to browse
 
 Paste a screenshot during a live session. Click the thumbnail to enlarge it or the cross to remove it before sending. If the tool supports images, you can attach up to four PNG, JPEG or WebP files, up to 16 MiB combined. After you send an image in a live terminal, its preview stays in this tab until you dismiss it, add another image, leave the conversation or reload.
 
-On desktop, conversation controls sit to the right of the tabs. Use your keyboard to control the terminal. On touchscreens, special keys stay at the bottom.
+On desktop, conversation controls sit to the right of the tabs. Controls that don’t fit move into the **…** menu. Use your keyboard to control the terminal. On touchscreens, special keys stay at the bottom.
 
 The terminal shows the text the tool sends. When Relais matches a line to a saved reply, it uses the chat font and restores bold text. Code, links and uncertain matches keep their fixed spacing.
 
@@ -108,7 +108,7 @@ The terminal shows the text the tool sends. When Relais matches a line to a save
 - Relais removes the common left margin when copying terminal text. Extra indentation inside a code block stays in place
 - Click or tap an underlined link to open a web page, PDF, image or video in a new tab. ZIP archives download directly. Local HTML previews show static content only
 - Right-click a link to copy the web address or full path on the PC. A text selection takes priority. Relative paths start in the working folder used to launch the terminal. The [same folder limits](#images-and-videos) apply to local files
-- If the output is scrolling, click **Select text**. The program keeps running. You can copy text still in the active terminal buffer. **Back to live** or `Esc` clears the temporary view from the browser
+- If the output is scrolling, choose **… > Freeze text** or tap **Select text** on a phone. The program keeps running. Select a passage to reveal **Copy**. **Back to live** or `Esc` clears the temporary view from the browser
 - Use **-** and **+** to adjust the text size. Click the number to reset it. This preference stays in this browser
 - DSH expands its activity view as soon as it has output. You can still type and respond to permission requests
 

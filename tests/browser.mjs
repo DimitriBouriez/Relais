@@ -1,5 +1,5 @@
 import {chromium} from 'playwright'
-import {demo,ticket,showChat,display,preference} from './fixture.mjs'
+import {demo,ticket,showChat,display,preference,terminalReady} from './fixture.mjs'
 import {strict as assert} from 'node:assert'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -109,7 +109,7 @@ async function test(){
     await page.locator('#scroll').evaluate(el=>{el.scrollTop=el.scrollHeight})
     await page.waitForFunction(()=>document.querySelector('.toEnd').hidden)
     await action('raw')
-    await page.locator('#termSelect:enabled').waitFor()
+    await terminalReady(page)
     await page.keyboard.press('Shift+ArrowLeft')
     await page.waitForFunction(()=>document.querySelector('#plainScreen').textContent.includes('Quelle variante'))
     await shot('05-terminal')
@@ -272,8 +272,9 @@ async function terminalCopy(){
   }
   async function checkBar(frozen=false){
     const bar=page.locator('#threadBar')
-    assert(await bar.locator(frozen?'#termBack':'#termSelect').isVisible())
     const wide=page.viewportSize().width>880
+    assert.equal(await bar.locator('#termSelect').isVisible(),!wide&&!frozen)
+    assert.equal(await bar.locator('#termBack').isVisible(),frozen)
     assert.equal(await bar.locator('#termStatus').isVisible(),!frozen&&!wide)
     assert(await page.locator('#termKeys').isHidden())
     assert.equal(await page.locator('.top .bell,.top [data-act=refresh],.top [data-act=theme],.top [data-act=switcher],.top #linkLabel').count(),0)
@@ -297,7 +298,7 @@ async function terminalCopy(){
     for(const [i,protocol] of ['','1000','1002','1003'].entries()){
       const id=demoApp.ids[i],t=demoApp.workspace.term(id)
       await page.goto(demoApp.origin+'/#'+id)
-      await page.locator('#termSelect:enabled').waitFor()
+      await terminalReady(page)
       assert(await page.locator('#chat').isHidden())
       await checkBar()
       assert(t.owner)
@@ -360,8 +361,25 @@ async function terminalCopy(){
     await page.locator('#termLarger').click()
     assert.equal(await page.locator('#termReset').textContent(),'16')
     await page.reload()
-    await page.locator('#termSelect:enabled').waitFor()
+    await terminalReady(page)
     assert.equal(await page.locator('#termReset').textContent(),'16')
+    const options=()=>page.locator('#threadActions [data-act=details]').click()
+    const menu=page.locator('#dialog [data-detail]:visible')
+    const commands=()=>menu.evaluateAll(nodes=>nodes.map(el=>el.dataset.detail))
+    await options()
+    assert.deepEqual(await commands(),['freeze','copyLink','metrics','settings','stop'])
+    // Resizing an open menu must not lose actions or duplicate visible shortcuts.
+    await page.setViewportSize({width:360,height:720})
+    await page.locator('[data-detail=handoff]').waitFor()
+    assert.deepEqual(await commands(),['rename','star','copyLink','metrics','settings','handoff','stop'])
+    await page.setViewportSize({width:1250,height:800})
+    await page.getByRole('button',{name:'Figer le texte'}).click()
+    assert(await page.locator('#copyText').isVisible())
+    assert(await page.locator('#termCopy').isHidden())
+    await options()
+    assert.deepEqual(await commands(),['copyLink','metrics','settings','stop'])
+    await page.keyboard.press('Escape')
+    await page.locator('#termBack').click()
     await page.setViewportSize({width:360,height:365})
     // The merged bar now leaves enough room for eight rows at full size.
     await page.waitForFunction(()=>document.querySelector('.xterm-screen').clientWidth<360)
@@ -418,7 +436,7 @@ async function terminalScroll(){
   page.on('pageerror',err=>errors.push(err.message))
   const id=app.ids[1],screen=page.locator('.xterm-screen'),rows=screen.locator('.xterm-rows')
   const keys=()=>fs.readFileSync(path.join(app.cfg.home,'keys'),'latin1')
-  const ready=()=>page.locator('#termSelect:enabled').waitFor()
+  const ready=()=>terminalReady(page)
   const visible=text=>rows.filter({hasText:text}).waitFor()
   const wheel=async direction=>{
     const b=await screen.boundingBox()
@@ -526,7 +544,7 @@ async function terminalLinks(){
     await page.goto(app.origin+'/#ouvrir='+await ticket(app))
     await page.locator('.record').first().waitFor()
     await page.goto(app.origin+'/#'+id)
-    await page.locator('#termSelect:enabled').waitFor()
+    await terminalReady(page)
     const rows=page.locator('.xterm-rows'),links=page.locator('#term .terminalLink')
     await rows.filter({hasText:'Terminal de test'}).waitFor()
     const text='    Début\n    Corps\n      Détail'
@@ -541,7 +559,8 @@ async function terminalLinks(){
     assert.equal(await clip(),clean)
     await page.locator('#termCopy').click()
     assert.equal(await clip(),clean)
-    await page.locator('#termSelect').click()
+    await act('details')
+    await page.locator('[data-detail=freeze]').click()
     await page.locator('#copyText').evaluate((box,n)=>box.setSelectionRange(4,n),text.length)
     await page.keyboard.press('Control+c')
     assert.equal(await clip(),clean)
@@ -605,7 +624,7 @@ async function terminalLinks(){
     await field.fill(app.directory)
     assert.equal(await page.locator('#folderNote').textContent(),'')
     await page.locator('#dialog [type=submit]').click()
-    await page.locator('#termSelect:enabled').waitFor()
+    await terminalReady(page)
     await act('home')
     await page.locator('#home').waitFor()
     await act('new')

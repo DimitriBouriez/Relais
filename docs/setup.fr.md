@@ -98,7 +98,7 @@ Un fil actif s’ouvre en direct. L’icône **Relire les messages** affiche les
 
 Vous pouvez coller une capture en direct. Cliquez sur sa miniature pour l’agrandir ou sur la croix pour la retirer avant envoi. Si l’outil accepte les images, vous pouvez joindre jusqu’à quatre fichiers PNG, JPEG ou WebP dans la limite de 16 Mio au total. Après l’envoi en direct, l’aperçu reste visible dans cet onglet jusqu’à ce que vous le masquiez, ajoutiez une autre image, quittiez le fil ou rechargiez la page.
 
-Sur le PC, les commandes du fil sont à droite des onglets. Utilisez le clavier pour piloter le terminal. Sur écran tactile, les touches spéciales restent en bas de l’écran.
+Sur le PC, les commandes du fil sont à droite des onglets. Si la place manque, le menu **…** reprend les commandes masquées. Utilisez le clavier pour piloter le terminal. Sur écran tactile, les touches spéciales restent en bas de l’écran.
 
 Le terminal affiche le texte envoyé par l’outil. Quand Relais reconnaît une phrase dans les réponses enregistrées, il reprend la police et le gras du fil. Le code, les liens et les lignes incertaines gardent leur alignement.
 
@@ -108,7 +108,7 @@ Le terminal affiche le texte envoyé par l’outil. Quand Relais reconnaît une 
 - Relais retire la marge commune du texte copié dans le terminal et conserve les retraits supplémentaires du code
 - Cliquez ou appuyez sur un lien souligné pour ouvrir une page web, un PDF, une image ou une vidéo dans un nouvel onglet. Les archives ZIP se téléchargent directement. Les pages HTML locales s’ouvrent en aperçu statique
 - Un clic droit sur un lien copie l’adresse web ou le chemin complet sur le PC. Une sélection de texte reste prioritaire. Les chemins relatifs partent du dossier de lancement du terminal. Les fichiers restent soumis aux [limites de la visionneuse](#images-et-vidéos)
-- Si le texte défile, cliquez sur **Sélectionner**. Le programme continue de tourner. Vous pouvez copier le texte encore présent dans le tampon actif. **Retour au direct** ou `Échap` efface cette copie temporaire du navigateur
+- Si le texte défile, choisissez **… > Figer le texte** ou touchez **Sélectionner** sur téléphone. Le programme continue de tourner. Sélectionnez un passage pour afficher **Copier**. **Retour au direct** ou `Échap` efface cette copie temporaire du navigateur
 - Ajustez la taille du texte avec **-** et **+**. Cliquez sur le nombre pour revenir à la taille par défaut. Ce réglage reste dans ce navigateur
 - DSH affiche son activité en grand dès la première sortie. La saisie et les demandes d’autorisation restent disponibles
 

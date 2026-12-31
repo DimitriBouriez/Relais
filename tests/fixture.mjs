@@ -121,8 +121,11 @@ export async function display(term,text){
   for(const client of term.clients)if(client.raw)term.send(client,{event:'data',value})
   term.inspect()
 }
+export function terminalReady(page){
+  return page.locator('#termStatus[data-state]:not([hidden],[data-state=connecting])').waitFor({state:'attached'})
+}
 export async function showChat(page){
-  await page.locator('#termSelect:enabled').waitFor()
+  await terminalReady(page)
   await page.locator('#threadBar [data-act=raw]').click()
   await page.locator('#chat').waitFor()
 }

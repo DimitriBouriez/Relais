@@ -1,6 +1,6 @@
 import {strict as assert} from 'node:assert'
 import {chromium} from 'playwright'
-import {fixture,withDsh,ticket} from './fixture.mjs'
+import {fixture,withDsh,ticket,terminalReady} from './fixture.mjs'
 import {serve} from '../app/server.mjs'
 
 const f=withDsh(fixture())
@@ -341,7 +341,7 @@ try{
   await act('new')
   await choose('cc')
   await submit()
-  await page.locator('#termSelect:enabled').waitFor()
+  await terminalReady(page)
   const launched=app.workspace.term(page.url().split('#')[1]).info()
   assert.equal(launched.tool,'cc')
   assert.equal(launched.effort,'xhigh')

@@ -93,7 +93,7 @@ Your default browser opens and pairs locally. **Keep the server running.** Stopp
 
 ## On the desktop
 
-- **Live sessions.** Follow the work as it happens and preview pasted screenshots before sending. If the output is scrolling, use **Select text** to hold it still while you copy
+- **Live sessions.** Follow the work as it happens and preview pasted screenshots before sending. If the output scrolls too fast, choose **… > Freeze text** to hold it still while you copy
 - **Read earlier messages.** Browse saved exchanges, copy a code block and click **Back to live** to return to the running session
 - **[Hand off](docs/setup.md#hand-off).** Continue in another tool with recent messages or the whole conversation if it fits in the draft
 - **Tabs.** Click the close button or middle-click a tab. Keep the terminal running or stop it too. Relais can remember your choice

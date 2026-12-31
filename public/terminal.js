@@ -485,7 +485,7 @@ function updateCopy(){
   const box=$('#copyText'),button=$('#termCopy')
   const selected=box.hidden?terminal?.hasSelection():box.selectionEnd>box.selectionStart
   $('#xterm').classList.toggle('selecting',!!selected)
-  button.hidden=box.hidden&&!selected
+  button.hidden=!selected
   button.disabled=!selected
   const key=$('#termKeys [data-key=interrupt]')
   if(key){
@@ -493,7 +493,7 @@ function updateCopy(){
     key.setAttribute('aria-label',key.title)
   }
 }
-function freeze(on){
+export function freeze(on){
   const box=$('#copyText')
   if(on&&(!ready||!terminal))return
   $('#xterm').inert=on
@@ -522,7 +522,6 @@ function freeze(on){
 $('#termSmaller').onclick=()=>zoom(-1)
 $('#termReset').onclick=()=>zoom(0)
 $('#termLarger').onclick=()=>zoom(1)
-$('#termSelect').onclick=()=>freeze(true)
 $('#termBack').onclick=()=>freeze(false)
 $('#termAll').onclick=()=>{$('#copyText').select();updateCopy()}
 $('#termCopy').onmousedown=$('#copyPanel').onmousedown=e=>e.preventDefault()

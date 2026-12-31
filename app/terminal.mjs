@@ -123,7 +123,7 @@ export class Term extends EventEmitter {
   info(){
     return {key:this.key,id:this.ref||this.id,initial:this.id,...this.options,title:this.title,started:this.started,
       access:this.options.full?'full':this.options.dshMode==='read-only'?'read':this.options.access||'normal',
-      direct:!!this.owner,question:this.question??null,
+      direct:!!this.owner,hasInput:!!this.hasInput,question:this.question??null,
       at:this.changed,state:this.state,attention:this.attention,trust:this.trust,source:this.source,linked:!!this.ref,
       work:this.work??null,since:this.since??null,...this.dsh?.info()}
   }
@@ -225,7 +225,9 @@ export class Term extends EventEmitter {
     this.owner=client
     this.resize(client,cols,rows)
     client.raw=true
-    this.send(client,{event:'replay',value:this.serializer.serialize({scrollback:500})+this.mouseMode,cols:this.buffer.cols,rows:this.buffer.rows})
+    // Only the current viewer gets this ID. Never put it in shared terminal state.
+    client.viewId=randomUUID()
+    this.send(client,{event:'replay',viewId:client.viewId,value:this.serializer.serialize({scrollback:500})+this.mouseMode,cols:this.buffer.cols,rows:this.buffer.rows})
     this.status()
   }
   resize(client,cols,rows){
@@ -240,7 +242,10 @@ export class Term extends EventEmitter {
     if(!this.dead&&!this.closing&&typeof data==='string'&&data.length<=150000){
       // L'ancien protocole de souris code chaque coordonnée sur un seul octet.
       if(mouse&&!/^\x1b\[M[\x20-\xff][\x21-\xff]{2}$/.test(data))return
-      this.lastInput=Date.now()
+      // Remember possible unsent text after the idle timer expires, without storing it.
+      if(data==='\r'||data==='\x03'||data==='\x15')this.hasInput=false
+      else if(!mouse&&(data.startsWith('\x1b[200~')||/^[^\x00-\x1f\x7f]/.test(data)))this.hasInput=true
+      if(data!=='\x1b[I'&&data!=='\x1b[O')this.lastInput=Date.now()
       this.proc.write(mouse?Buffer.from(data,'latin1'):data)
     }
   }

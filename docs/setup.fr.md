@@ -88,9 +88,11 @@ Si CC vous redemande de faire confiance à votre dossier personnel à chaque lan
 
 Faites glisser un onglet de conversation vers la gauche ou la droite. Au clavier, rejoignez l’onglet avec `Tab` puis appuyez sur `Alt+Maj+←` ou `Alt+Maj+→`. **Historique** reste en tête. Le navigateur mémorise cet ordre. Le volet et **Terminaux actifs** le reprennent, avec les terminaux sans onglet en fin de liste.
 
-Cliquez sur la croix d’un onglet Relais ou appuyez sur la molette. Si un terminal est ouvert, choisissez **Fermer l’onglet seul** pour le garder dans **Terminaux actifs** ou **Fermer les deux** pour l’arrêter aussi. Échap annule. Cochez **Ne plus me demander** avant de choisir pour mémoriser la réponse sur ce navigateur. Pour rétablir la question, ouvrez **Terminaux actifs** et cliquez sur **Me redemander**.
+La croix ou le clic molette sur un onglet Relais ferme aussi le terminal associé. Au repos, un fil enregistré se ferme en un clic. Les messages enregistrés restent dans l’historique. Fermer un onglet du navigateur ou quitter le navigateur laisse les terminaux ouverts.
 
-L’arrêt automatique exige un fil enregistré et un terminal au repos. Relais demande confirmation si le terminal semble travailler ou attendre une réponse. Cette détection reste une estimation. Fermer la fenêtre du navigateur laisse les terminaux ouverts. Les brouillons non envoyés peuvent être perdus à la fermeture de la page, au verrouillage ou au rechargement. Un fil enregistré peut être repris si l’outil le permet. Fermez tout autre terminal qui l’utilise avant de le reprendre.
+Relais demande confirmation si le fil n’est pas encore enregistré ou si le terminal semble occupé, attend une réponse, contient un brouillon ou s’affiche en direct ailleurs. Échap annule la fermeture. La détection reste approximative. Pensez à sauvegarder vos brouillons avant de recharger ou de verrouiller la page.
+
+Vous pouvez reprendre un fil enregistré si l’outil le permet. Fermez tout autre terminal qui l’utilise avant de le reprendre.
 
 ### Terminal et copie
 

@@ -96,7 +96,7 @@ Votre navigateur s’ouvre et s’appaire localement. **Laissez le serveur tourn
 - **En direct.** Suivez le travail en cours et collez une capture pour la vérifier avant l’envoi. Si le texte défile trop vite, choisissez **… > Figer le texte** pour le copier à votre rythme
 - **Relire les messages.** Retrouvez les échanges enregistrés, copiez un bloc de code puis cliquez sur **Retour au direct** pour reprendre la main
 - **[Passer le relais](docs/setup.fr.md#passer-le-relais).** Continuez dans un autre outil à partir des derniers échanges ou de l’historique complet s’il tient dans le brouillon
-- **Onglets.** Cliquez sur la croix ou appuyez sur la molette. Gardez le terminal ouvert ou fermez les deux. Relais peut mémoriser votre choix
+- **Onglets.** La croix et le clic molette ferment l’onglet et son terminal. Les messages enregistrés restent dans l’historique
 - **Usages.** Consultez les quotas et le nombre de jetons utilisés. Le [guide des usages](docs/setup.fr.md#usages-et-coûts) détaille les estimations, le solde DeepSeek et les coûts Baseten
 
 ## Captures

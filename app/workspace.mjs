@@ -439,7 +439,10 @@ export class Workspace {
         const t=this.terms.get(b.key)
         if(!t||b.confirm!==true)throw Error('Arrêt non confirmé.')
         // The terminal can start another turn between the browser's last poll and this request.
-        if(b.onlyIfIdle&&(t.dead||t.closing||t.owner||t.changingRights||!t.ref||!idle(t)))return false
+        if(b.onlyIfIdle){
+          if(t.owner&&(!t.owner.viewId||b.viewId!==t.owner.viewId))return false
+          if(t.dead||t.closing||t.changingRights||!t.ref||t.hasInput||!idle(t))return false
+        }
         t.stop()
         return true
       }

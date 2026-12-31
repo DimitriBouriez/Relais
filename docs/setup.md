@@ -88,9 +88,11 @@ If CC asks you to trust your home folder on every launch, choose a project folde
 
 Drag a conversation tab left or right, or focus it and press `Alt+Shift+←` or `Alt+Shift+→`. **History** stays first. This browser remembers the order. The sidebar and **Active terminals** follow it, with terminals that have no tab listed last.
 
-Click the **×** on a Relais tab or middle-click it. If a terminal is attached, select **Close tab only** to keep it in **Active terminals** or **Close both** to stop it too. Escape cancels. Check **Don’t ask me again** before choosing to save that choice in this browser. To reset it, open **Active terminals** and click **Ask me again**.
+Click the **×** on a Relais tab or middle-click it to close the tab and stop its terminal. A saved conversation with an idle terminal closes in one click. Saved messages stay in your history. Closing a browser tab or quitting the browser leaves terminals running.
 
-Automatic stops require a saved thread and an idle terminal. Relais asks before stopping a terminal it detects as busy or waiting for a reply. This detection is an estimate. Closing a browser window leaves terminals running. Unsaved drafts can be lost when closing, locking or reloading the page. A saved thread can be resumed later if the CLI supports it. Close any other terminal using the same thread before resuming here.
+Relais asks for confirmation if the conversation hasn’t been saved or if it detects ongoing work, a pending question, an unsent draft or a live view on another screen. Press Escape to cancel. Detection is approximate. Save your drafts before reloading or locking the page.
+
+You can resume a saved conversation if the CLI supports it. Close any other terminal using the same conversation first.
 
 ### Terminal and copying
 

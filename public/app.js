@@ -24,7 +24,7 @@ const readingCache=new Map()
 const resolve=id=>aliases[id]||id
 const thread=()=>byId.get(activeID)
 const live=id=>lives.find(r=>r.id===id||r.initial===id)
-const tabChoice=()=>store.get('tabClose',null)
+const closingTabs=new Set()
 const go=id=>{if(location.hash==='#'+id)route();else location.hash=id}
 const destination=id=>'data-id="'+h(id)+'" href="#'+h(id)+'"'+(activeID===id?' aria-current="page"':'')
 const visibleRow=r=>!r.archived&&!r.background
@@ -159,12 +159,10 @@ function drawTabs(follow=activeID){
   alerts.update(lives,activeID,byId)
   if($('#tabs').classList.contains('reordering'))return
   const present=tabs.filter(id=>byId.has(id))
-  const choice=tabChoice()
   $('.homeTab').classList.toggle('selected',!activeID)
   $('#tabs').innerHTML=present.map(id=>{
       const r=byId.get(id),t=live(id)
-      const close=!t?tr('Fermer l’onglet'):choice==='keep'?tr('Fermer l’onglet sans arrêter le terminal'):
-        choice==='stop'?tr('Fermer l’onglet et arrêter le terminal'):tr('Fermer l’onglet')
+      const close=t?tr('Fermer l’onglet et arrêter le terminal'):tr('Fermer l’onglet')
       const draft=id!==activeID&&(drafts.get(id)?.trim()||pictures?.get(id).length||histories.has(id))
       const title=r.title+(draft?' '+tr('(brouillon)'):'')+'\n'+label(r)+' / '+pathLabel(r.folder,cfg.home)
       return '<div class="tab '+(id===activeID?'selected':'')+'"><a class="openTab" draggable="false" aria-keyshortcuts="'+tabShortcuts+'" title="'+h(title)+'" '+destination(id)+'>'+badge(r.tool,'tiny')+'<span>'+h(r.title)+'</span>'+(draft?icon('pencil',12):'')+(t?activityMark(t):'')+'</a>'+btn('closeTab','x',close,'data-target="'+h(id)+'"')+'</div>'
@@ -188,11 +186,6 @@ function drawHome(){
   $('#quick').innerHTML=state==='all'&&!q&&shortcuts.length?
     '<div class="sectionHead"><h2>'+tr('Accès rapide')+'</h2><button class="textBtn" data-nav="'+(cfg.desktop?'desk':'star')+'">'+(cfg.desktop?tr('Voir le Bureau'):tr('Voir les épingles'))+' '+icon('arrow-up-right',15)+'</button></div><div class="quickGrid">'+
     shortcuts.map(r=>'<a class="shortcut" '+destination(r.id)+' title="'+h(r.title)+'"><div>'+badge(r.tool,'tile')+'<span>'+label(r)+'</span>'+icon('arrow-up-right',17)+'</div><b>'+h(r.title)+'</b><small>'+(r.star?icon('pin',13)+' '+tr('Épinglée'):icon('monitor',13)+' '+tr('Bureau'))+'<time>'+h(stamp(r.at,'card'))+'</time></small></a>').join('')+'</div>':''
-  const choice=tabChoice()
-  if(state==='active'&&['keep','stop'].includes(choice)){
-    const hint=choice==='keep'?tr('Fermer un onglet laisse son terminal ouvert.'):tr('Les terminaux au repos se ferment avec leur onglet.')
-    $('#quick').innerHTML='<div class="tabChoice"><span>'+hint+'</span><button class="textBtn" data-act="askClose">'+tr('Me redemander')+'</button></div>'
-  }
   const source=q&&state==='all'?rows:listing(state)
   const terms=q.split(/\s+/)
   const shown=source.filter(r=>!q||terms.every(t=>r.search.includes(t)))
@@ -364,48 +357,41 @@ function terminalHeading(t,compact=false){
 }
 async function closeTab(id){
   if(!tabs.includes(id)||$('#dialog').open)return
-  const t=live(id),choice=tabChoice()
+  const t=live(id)
   if(!t)return removeTab(id)
-  const finish=(action,save)=>{
-    if(save)store.set('tabClose',action)
-    removeTab(resolve(id))
-    if(action==='keep')notify(tr('Onglet fermé. Le terminal continue en arrière-plan.'))
-    else {notify(tr('Arrêt demandé.'));setTimeout(()=>sync(),200)}
-    if(!activeID&&state==='active')drawHome()
-  }
-  if(choice==='keep')return finish('keep')
+  if(closingTabs.has(t.key))return
   const hasDraft=!!((id===activeID?$('#draft').value:drafts.get(id))?.trim()||pictures?.get(id).length||histories.has(id))
-  let busy=t.state!=='idle'||!!(t.trust||t.work||t.attention||t.direct||!t.linked)
-  const stopThis=()=>{
+  const stopThis=async onlyIfIdle=>{
     if(!tabs.includes(resolve(id))||live(resolve(id))?.key!==t.key)throw Error(tr('Le terminal a changé. Vérifie le fil avant de réessayer.'))
-    return rpc({op:'stop',key:t.key,confirm:true,onlyIfIdle:!busy})
+    closingTabs.add(t.key)
+    try{
+      const stopped=await rpc({op:'stop',key:t.key,confirm:true,onlyIfIdle,viewId:terminal.viewId(t.key)})
+      if(stopped){
+        removeTab(resolve(id))
+        setTimeout(()=>sync(),200)
+      }
+      return stopped
+    }finally{closingTabs.delete(t.key)}
   }
-  if(choice==='stop'&&!busy&&!hasDraft){
-    if(await stopThis())return finish('stop')
+  let idle=t.state==='idle'&&t.linked&&!t.trust&&!t.work&&!t.attention&&!t.hasInput
+  if(idle&&!hasDraft){
+    if(await stopThis(true))return
     if(!proof||!tabs.includes(resolve(id))||$('#dialog').open)return
-    busy=true
+    idle=false
   }
   const warning=tr('Fermer le terminal peut interrompre le travail.')
   const message=t.state==='waiting'?tr('Fermer le terminal annulera la demande en attente.'):
-    busy?warning:hasDraft?tr('Ce fil contient un brouillon non envoyé.'):''
-  const body=terminalHeading(t,true)+'<p class="explain" role="status">'+message+'</p>'+
-    '<label class="saveTabChoice"><input name="remember" type="checkbox">'+tr('Ne plus me demander')+'</label>'
-  const form=modal(tr('Fermer aussi le terminal ?'),body,tr('Fermer les deux'),async data=>{
-    if(!await stopThis()){
-      busy=true
+    t.work?warning:t.hasInput||hasDraft?tr('Ce fil contient un brouillon non envoyé.'):
+    t.direct&&!terminal.viewId(t.key)?tr('Terminal affiché dans un autre onglet.'):
+    !t.linked?tr('Ce fil n’est pas encore enregistré.'):warning
+  const body=terminalHeading(t,true)+'<p class="explain closeWarning" role="status">'+message+'</p>'
+  const form=modal(tr('Fermer l’onglet et le terminal ?'),body,tr('Fermer les deux'),async()=>{
+    if(!await stopThis(idle)){
+      idle=false
       form.querySelector('.explain').textContent=warning
       return false
     }
-    finish('stop',data.has('remember'))
   },true)
-  const keep=form.querySelector('footer [data-act=cancel]')
-  keep.removeAttribute('data-act')
-  keep.textContent=tr('Fermer l’onglet seul')
-  keep.onclick=()=>{
-    if(form.querySelector('[type=submit]').disabled)return
-    finish('keep',form.elements.remember.checked)
-    $('#dialog').close()
-  }
 }
 function threadLabels(title,info){
   const name=$('.threadTitle b'),folder=$('.threadTitle small')
@@ -1130,7 +1116,6 @@ async function handle(act,element){
     case 'latest':bottom();break
     case 'new':setSide(false);launch({defaultFolder:thread()?.folder});break
     case 'closeTab':await closeTab(id);break
-    case 'askClose':store.set('tabClose',null);drawTabs();drawHome();break
     case 'handoff':
     case 'fork':{
       const handoff=act==='handoff'
@@ -1198,7 +1183,7 @@ function bind(){
   new ResizeObserver(()=>{
     if(!tabsBar.classList.contains('reordering'))tabsBar.querySelector('.selected')?.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'})
   }).observe(tabsBar)
-  // La molette et la croix utilisent le même choix, y compris sur un onglet en arrière-plan.
+  // La molette et la croix ciblent le même fil, même en arrière-plan.
   for(const name of ['mousedown','auxclick'])$('#tabs').addEventListener(name,e=>{
     if(e.button!==1)return
     const link=e.target.closest('.tab')?.querySelector('.openTab')
@@ -1336,10 +1321,6 @@ async function boot(){
 }
 window.addEventListener('storage',e=>{
   if(e.key==='relais.proof'&&e.newValue!==e.oldValue)location.reload()
-  if(e.key==='relais.tabClose'&&proof&&!initial){
-    drawTabs()
-    if(!activeID&&state==='active')drawHome()
-  }
 })
 localizePage()
 boot().catch(e=>lockScreen(e.message||tr('Ouvre Relais depuis le lanceur du poste.')))

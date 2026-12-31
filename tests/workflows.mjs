@@ -1,6 +1,6 @@
 // Parcours de reprise sur les quatre formats, dans un profil vide et jetable.
 import {chromium} from 'playwright'
-import {demo,launchFile,showChat} from './fixture.mjs'
+import {demo,launchFile,showChat,display} from './fixture.mjs'
 import {pathToFileURL} from 'node:url'
 import {strict as assert} from 'node:assert'
 import {randomUUID} from 'node:crypto'
@@ -248,34 +248,25 @@ try{
     await page.setViewportSize({width:1366,height:840})
   }
   assert.equal(a.workspace.terms.size,4)
-  // La molette propose le même choix que la croix, sans ouvrir d'onglet Chrome.
+  // Annuler la fermeture ne doit toucher ni l'autre terminal ni le brouillon.
   const keys=[...a.workspace.terms.keys()]
   const tab=i=>page.locator('#tabs .openTab[data-id="'+a.ids[i]+'"]')
-  const reopen=i=>page.locator('#currentRuns .runLink[data-id="'+a.ids[i]+'"]').click()
+  await display(a.workspace.term(a.ids[1]),'Working... (esc to interrupt)')
   await page.locator('#draft').fill('Brouillon du catalogue')
   await tab(1).click({button:'middle'})
-  const alone=()=>page.getByRole('button',{name:'Fermer l’onglet seul'}).click()
   await page.locator('#dialog .contextLine b').filter({hasText:'Nouveau titre local'}).waitFor()
-  await page.locator('#dialog [name=remember]').check()
+  assert.equal(await page.locator('#dialog [name=remember]').count(),0)
   await page.keyboard.press('Escape')
-  assert.equal(await page.evaluate(()=>localStorage.getItem('relais.tabClose')),null)
   assert(await tab(1).isVisible())
-  await tab(1).click({button:'middle'})
-  await alone()
-  await tab(1).waitFor({state:'detached'})
   assert.equal(page.url(),a.origin+'/#'+a.ids[3])
   assert.equal(await page.locator('#draft').inputValue(),'Brouillon du catalogue')
   await act('raw')
   await page.locator('.xterm-screen').waitFor()
   await tab(3).locator('.badge').click({button:'middle'})
-  await page.locator('#dialog [name=remember]').check()
-  await alone()
-  await tab(3).waitFor({state:'detached'})
-  await reopen(3)
-  await tab(3).waitFor()
+  await page.locator('#dialog header [data-act=cancel]').click()
+  assert(await tab(3).isVisible())
+  assert(await page.locator('.xterm-screen').isVisible())
   assert.equal(await page.locator('#draft').inputValue(),'Brouillon du catalogue')
-  await reopen(1)
-  await tab(1).waitFor()
   assert.deepEqual([...a.workspace.terms.keys()],keys)
   assert.equal(context.pages().length,1)
   await act('home')
@@ -292,10 +283,11 @@ try{
   assert.equal(a.workspace.terms.size,4)
   await page.setViewportSize({width:360,height:720})
   await page.locator('[data-act=closeTab][data-target="'+a.ids[1]+'"]').evaluate(b=>b.click())
-  assert(!await page.locator('#dialog').isVisible())
-  await tab(1).waitFor({state:'detached'})
-  await act('askClose')
-  assert.equal(await page.evaluate(()=>localStorage.getItem('relais.tabClose')),null)
+  await page.locator('#dialog .closeWarning').waitFor()
+  await page.getByRole('button',{name:'Annuler'}).click()
+  assert.equal(await page.locator('[data-act=askClose]').count(),0)
+  // Mobile shows only the selected tab. The other tabs stay in the strip.
+  assert.equal(await tab(1).count(),1)
   assert.equal(a.workspace.terms.size,4)
   await page.screenshot({path:'.artifacts/20-terminaux-mobile.png',animations:'disabled',style:'#toast{display:none!important}'})
   assert(await page.locator('#history').evaluate(el=>el.scrollWidth<=el.clientWidth))

@@ -193,6 +193,7 @@ function attach(){
       listeners.onState(active)
     }
     if(m.event==='replay'&&terminal&&mode){
+      ws.viewId=m.viewId
       const current=terminal
       current.reset()
       current.write(m.value,()=>{
@@ -280,6 +281,7 @@ export const isPanel=()=>showPanel
 export const refreshScreen=drawScreen
 export const connected=()=>!!active&&open()
 export const terminalKey=()=>active?.key
+export const viewId=key=>mode&&open()&&active?.key===key?socket.viewId:undefined
 export async function setRaw(enable,automatic=false,anchor=null) {
   if(active?.dsh){if(enable)toggleScreen();return}
   autoView=automatic

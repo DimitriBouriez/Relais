@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import {join} from 'node:path'
 import {setTimeout as wait} from 'node:timers/promises'
 import {chromium} from 'playwright'
-import {demo,ticket,display,showChat} from './fixture.mjs'
+import {demo,ticket,display,showChat,terminalReady} from './fixture.mjs'
 
 const app=await demo(),browser=await chromium.launch()
 const page=await browser.newPage({locale:'fr-FR',viewport:{width:1250,height:800}})
@@ -20,7 +20,6 @@ const open=async id=>{
   await page.goto(app.origin+'/#'+id)
   await page.locator('#tabs .selected [data-id="'+id+'"]').waitFor()
 }
-const choice=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('relais.tabClose')))
 const ids=selector=>page.locator(selector).evaluateAll(links=>links.map(a=>a.dataset.id))
 const checkOrder=async (tabs,terminals=tabs)=>{
   assert.deepEqual(await ids('#tabs .openTab'),tabs)
@@ -40,7 +39,10 @@ try{
   await removed(history)
   assert(!await dialog.isVisible())
   await page.setViewportSize({width:1640,height:840})
-  for(const id of [first,second,third])await open(id)
+  await page.evaluate(()=>localStorage.setItem('relais.tabClose',JSON.stringify('keep')))
+  for(const id of [first,second])await open(id)
+  await checkOrder([first,second],[first,second,third])
+  await open(third)
   const keys=[...w.terms.keys()]
   await tab(first).dragTo(tab(third))
   await page.reload()
@@ -71,35 +73,45 @@ try{
   await tab(history).dragTo(tab(second))
   await checkOrder([third,history,second,first],[third,second,first])
   await close(history)
+  await removed(history)
   await tab(third).click({button:'middle'})
-  await dialog.getByRole('button',{name:'Fermer l’onglet seul'}).click()
-  await removed(third)
-  await checkOrder([second,first],[second,first,third])
-  await page.locator('[data-nav=active]').click()
-  await page.locator('#home').waitFor()
-  const active=()=>ids('#history .record')
-  assert.deepEqual(await active(),[second,first,third])
-  await page.locator('[data-act=sort]').click()
-  await tab(first).dragTo(tab(second))
-  assert.deepEqual(await active(),[first,second,third])
-  assert.equal(await page.locator('[data-act=sort]').innerText(),'Ordre des onglets')
-  await page.locator('#currentRuns .runLink[data-id="'+third+'"]').click()
-  await tab(third).waitFor()
-  await checkOrder([first,second,third])
-  assert.deepEqual([...w.terms.keys()],keys)
-  assert.equal(await page.locator('#draft').inputValue(),'Brouillon du fil actif')
-  await tab(second).dragTo(tab(first))
-  await close(first)
-  await dialog.getByRole('heading',{name:'Fermer aussi le terminal ?'}).waitFor()
-  assert.match(await dialog.locator('.contextLine b').innerText(),/Boutique/)
-  assert.equal(await dialog.locator('.explain:visible,.contextLine small,.note').count(),0)
+  await dialog.getByRole('heading',{name:'Fermer l’onglet et le terminal ?'}).waitFor()
+  await dialog.locator('.explain').filter({hasText:'brouillon'}).waitFor()
+  assert.equal(await dialog.locator('input, .contextLine small, .note').count(),0)
   await page.setViewportSize({width:700,height:215})
   assert(await dialog.locator('.formBody').evaluate(el=>el.scrollHeight<=el.clientHeight&&el.scrollWidth<=el.clientWidth))
   await page.setViewportSize({width:1250,height:800})
-  await dialog.locator('[name=remember]').check()
-  await both()
+  await dialog.getByRole('button',{name:'Annuler'}).click()
+  await checkOrder([third,second,first])
+  await page.locator('[data-nav=active]').click()
+  await page.locator('#home').waitFor()
+  const active=()=>ids('#history .record')
+  assert.deepEqual(await active(),[third,second,first])
+  await page.locator('[data-act=sort]').click()
+  await tab(first).dragTo(tab(third))
+  assert.deepEqual(await active(),[first,third,second])
+  assert.equal(await page.locator('[data-act=sort]').innerText(),'Ordre des onglets')
+  await page.locator('#currentRuns .runLink[data-id="'+third+'"]').click()
+  await tab(third).waitFor()
+  await checkOrder([first,third,second])
+  assert.deepEqual([...w.terms.keys()],keys)
+  assert.equal(await page.locator('#draft').inputValue(),'Brouillon du fil actif')
+  await tab(second).dragTo(tab(first))
+  // The old "keep" setting must never leave the terminal running.
+  assert.equal(await tab(first).locator('..').getByRole('button').getAttribute('aria-label'),'Fermer l’onglet et arrêter le terminal')
+  const call=w.rpc.bind(w)
+  w.rpc=async b=>{
+    if(b.op==='stop')throw Error('Arrêt refusé pour le test.')
+    return call(b)
+  }
+  await close(first)
+  await page.locator('#toast.error').filter({hasText:'Arrêt refusé'}).waitFor()
+  await checkOrder([second,first,third])
+  assert.deepEqual([...w.terms.keys()],keys)
+  w.rpc=call
+  await close(first)
   await removed(first)
-  assert.equal(await choice(),'stop')
+  assert(!await dialog.isVisible())
   assert.equal(page.url(),app.origin+'/#'+third)
   assert.equal(await page.locator('#draft').inputValue(),'Brouillon du fil actif')
   await page.locator('#draft').fill('')
@@ -107,6 +119,10 @@ try{
   await tab(second).waitFor()
   await page.waitForFunction(()=>document.querySelectorAll('#currentRuns .runLink').length===2)
   await checkOrder([second,third])
+  await tab(second).click()
+  await page.locator('#tabs .selected [data-id="'+second+'"]').waitFor()
+  await terminalReady(page)
+  assert(w.term(second).owner)
   await tab(second).click({button:'middle'})
   await removed(second)
   assert(!await dialog.isVisible())
@@ -122,8 +138,7 @@ try{
   await page.keyboard.press('Escape')
   assert.equal(await page.locator('#draft').inputValue(),'Ne pas envoyer')
   await page.locator('#draft').fill('')
-  // The other browser starts work just as the saved preference requests a stop.
-  const call=w.rpc.bind(w)
+  // The other browser starts work just as the user requests a stop.
   let changed=false
   w.rpc=async b=>{
     if(!changed&&b.op==='stop'&&b.onlyIfIdle){
@@ -140,10 +155,9 @@ try{
   await page.locator('#home').waitFor()
   await page.waitForFunction(()=>!document.querySelector('#currentRuns .runLink'))
   assert.equal(w.terms.size,0)
-  assert.equal(await choice(),'stop')
   assert([first,second,third].every(id=>w.rows.has(id)))
   assert.deepEqual(errors,[])
-  console.log('Tab order, matching terminals, close choices, saved preferences, mobile drafts and busy guard verified')
+  console.log('Tab order, attached terminals, live and background stops, mobile drafts and busy guard verified')
 }finally{
   await browser.close()
   await app.close()

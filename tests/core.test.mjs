@@ -952,6 +952,38 @@ test('Un collage tient compte du dernier écran déjà visible, même avant le r
   assert.equal(term.state,'waiting')
   assert.equal(term.images,undefined)
 })
+test('Un arrêt en un clic exige le direct courant et aucune saisie en attente',async t=>{
+  const {workspace:w,cfg,ids}=await host(t)
+  fs.writeFileSync(path.join(cfg.home,'idle'),'')
+  const {key}=await w.start({id:ids[0],tool:'codex'})
+  const term=w.terms.get(key)
+  await waitFor(()=>term.state==='idle')
+  const view=()=>{
+    let replay
+    term.view({readyState:1,send(data){replay=JSON.parse(data)}},true)
+    assert.equal(replay.event,'replay')
+    assert(replay.viewId)
+    return replay.viewId
+  }
+  const stop=viewId=>w.rpc({op:'stop',key,confirm:true,onlyIfIdle:true,viewId})
+  const previous=view(),current=view()
+  assert.notEqual(previous,current)
+  assert.equal((await w.state()).live[0].viewId,undefined)
+  assert.equal(await stop(),false)
+  assert.equal(await stop(previous),false)
+  term.input('\x1b[200~Message en préparation\x1b[201~')
+  term.lastInput=0
+  assert.equal(await stop(current),false)
+  assert(!term.closing)
+  term.keypress('interrupt')
+  assert.equal(await stop(current),false)
+  term.lastInput=0
+  const ended=once(term,'end')
+  assert.equal(await stop(current),true)
+  await ended
+  assert.equal(w.terms.size,0)
+  assert.equal((await w.rpc({op:'messages',id:ids[0]})).messages.length,2)
+})
 test('Un terminal neuf conserve ses favoris et son lien après la première écriture native',async t=>{
   const {workspace:w,directory}=await host(t)
   const x=await w.start({tool:'codex',folder:directory,title:'Test du fil'})

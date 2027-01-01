@@ -101,6 +101,27 @@ export function terminalReading(term,messages,signal){
   if(!rows)return
   let match=answerStyle(messages),links=new Set(),drag=false,pending=false
   const cell=term.buffer.active.getNullCell()
+  // Keep the terminal's own glyphs and coordinates. Only paint the selected
+  // text, leaving indentation, column gaps and screen padding unpainted.
+  function trimHighlight(row){
+    const gap=/(^[ \u00a0]+|[ \u00a0]{2,}|[ \u00a0]+$)/
+    for(const run of row.querySelectorAll('.xterm-decoration-top')){
+      const color=run.style.backgroundColor
+      if(!color||!gap.test(run.textContent))continue
+      run.style.backgroundColor=''
+      for(const node of [...run.childNodes]){
+        if(node.nodeType!==3){node.style.backgroundColor=color;continue}
+        node.replaceWith(...node.data.split(gap).filter(Boolean).map(text=>{
+          if(!text.trim())return text
+          const ink=document.createElement('span')
+          ink.style.fontWeight='inherit'
+          ink.style.backgroundColor=color
+          ink.textContent=text
+          return ink
+        }))
+      }
+    }
+  }
   function draw(row,y){
     row.classList.remove('answerLine')
     const buffer=term.buffer.active,index=buffer.viewportY+y
@@ -135,6 +156,7 @@ export function terminalReading(term,messages,signal){
       row.classList.remove('answerLine')
       for(const run of row.children)run.textContent=run.textContent
     }
+    if(term.hasSelection())for(const row of dirty)trimHighlight(row)
   })
   observer.observe(rows,{childList:true,subtree:true})
   signal.addEventListener('abort',()=>observer.disconnect())

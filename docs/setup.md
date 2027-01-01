@@ -109,7 +109,7 @@ The terminal shows the text the tool sends. When Relais matches a line to a save
 - Scroll to the top of the terminal with the wheel or swipe down. Pause and scroll up again. If Relais recognizes a message on screen, it opens the saved conversation at that message
 - If the tool handles scrolling itself or there is no unique match, use **Read earlier messages**. If another screen has control, click **Back to live** to take over here
 - Drag to select text, right-click the selection and choose **Copy**. You can also use the **Copy** button or press `Ctrl+C` (`Cmd+C` on Mac). With no selection, `Ctrl+C` still interrupts the terminal
-- Relais removes the common left margin when copying terminal text. Extra indentation inside a code block stays in place
+- The highlight follows the text. Copies omit the shared left margin, trailing spaces and blank lines at either end. Table columns, paragraph breaks and relative indentation stay intact
 - Click or tap an underlined link to open a web page, PDF, image or video in a new tab. ZIP archives download directly. Local HTML previews show static content only
 - Right-click a link to copy the web address or full path on the PC. A text selection takes priority. Relative paths start in the working folder used to launch the terminal. The [same folder limits](#images-and-videos) apply to local files
 - If the output is scrolling, choose **… > Freeze text** or tap **Select text** on a phone. The program keeps running. Select a passage to reveal **Copy**. **Back to live** or `Esc` clears the temporary view from the browser

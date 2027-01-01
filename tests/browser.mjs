@@ -230,6 +230,33 @@ async function terminalCopy(){
   const typed=()=>fs.existsSync(file)?fs.readFileSync(file,'utf8'):''
   const clipboard=()=>page.evaluate(()=>navigator.clipboard.readText())
   const tools=['codex','cc','agy','opencode']
+  async function checkPadding(t,control){
+    const grid=['','  Nom      Valeur   ','     ','  Neige    18','      Suite         ','       ','› ']
+    const expected='Nom      Valeur\n\nNeige    18\n    Suite'
+    await display(t,control+grid.join('\n'))
+    await tty.filter({hasText:'Neige'}).waitFor()
+    const screen=page.locator('.xterm-screen'),r=await screen.boundingBox()
+    const move=(x,y)=>page.mouse.move(r.x+(x+.1)*r.width/t.buffer.cols,r.y+(y+.5)*r.height/t.buffer.rows,{steps:6})
+    for(const reverse of [false,true]){
+      await move(16,reverse?5:0)
+      await page.mouse.down()
+      await move(16,reverse?0:5)
+      await page.mouse.up()
+      await page.locator('#termCopy:enabled').waitFor()
+      await tty.locator('.xterm-decoration-top').filter({hasText:'Suite'}).waitFor()
+      assert(await screen.locator('.xterm-selection').isHidden())
+      const painted=await tty.evaluate(el=>[...el.children].slice(0,6).map(row=>
+        [...row.querySelectorAll('span')].filter(s=>s.style.backgroundColor).map(s=>s.textContent)))
+      assert.deepEqual(painted,[[],['Nom','Valeur'],[],['Neige','18'],['Suite'],[]])
+      assert.deepEqual(await tty.evaluate(el=>[...el.children].slice(0,6).map(row=>row.textContent)),grid.slice(0,6))
+      await page.keyboard.press('Control+c')
+      assert.equal(await clipboard(),expected)
+    }
+    await page.mouse.click(r.x+30,r.y+1.5*r.height/t.buffer.rows,{button:'right'})
+    assert.equal(await page.locator('.xterm-helper-textarea').inputValue(),expected)
+    await page.locator('#termCopy').click()
+    assert.equal(await clipboard(),expected)
+  }
   async function checkMixed(t,i,control){
     const [sentence,part]=[
       ['Tu peux sélectionner cette phrase ou copier le bloc de code.','sélectionner cette phrase ou'],
@@ -311,6 +338,7 @@ async function terminalCopy(){
         await demoApp.workspace.refresh(true)
       }
       await checkMixed(t,i,control)
+      if(i===2)await checkPadding(t,control)
       const text='Résumé '+tools[i]
       await display(t,control+'  \x1b[32m'+text+'\x1b[0m et la suite\n'+'W'.repeat(t.buffer.cols))
       await tty.filter({hasText:text}).waitFor()
@@ -397,8 +425,9 @@ async function terminalCopy(){
     await page.locator('#termStatus[data-state=waiting]').waitFor()
     await checkBar()
     assert(await page.locator('#termStatus').evaluate(el=>el.getBoundingClientRect().right<=document.querySelector('#termHead').getBoundingClientRect().left))
-    const value='Long chemin avec des espaces/'+'dossier/'.repeat(12)+'image.png\n  texte indenté'
-    await display(term,'\x1b[?1049h'+value)
+    // The space at a soft wrap separates words. Only trim at a real newline.
+    const value='Long chemin avec des espaces/'+'dossier/'.repeat(12)+'image.png\n  texte indenté\n'+'a'.repeat(term.buffer.cols-1)+' b'
+    await display(term,'\x1b[?1049h'+value.replace('\n','   \n'))
     await tty.filter({hasText:'indenté'}).waitFor()
     assert(await tty.evaluate(el=>[...el.children].every(row=>row.scrollWidth<=row.clientWidth+1)))
     const before=typed(),box=page.locator('#copyText')

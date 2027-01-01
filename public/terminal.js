@@ -1,6 +1,6 @@
 import {tr} from './locale.js'
 import { $, keys, notify, copy } from './ui.js'
-import {cleanCopy,linkLayer,linkedText} from './terminal-text.js'
+import {cleanCopy,unpaddedLines,linkLayer,linkedText} from './terminal-text.js'
 import {answerStyle,styleActivity,terminalReading} from './terminal-reading.js'
 
 let socket, active, terminal, fit, observer, reconnect, currentProof, listeners
@@ -67,10 +67,13 @@ function selectedText(panel=false){
     const start=box.selectionStart
     return cleanCopy(box.value.slice(start,box.selectionEnd),box.value.slice(0,start).split('\n').at(-1))
   }
-  const start=terminal?.getSelectionPosition()?.start
+  return terminal?liveCopy(terminal,terminal.getSelection()):''
+}
+function liveCopy(term,text){
+  const start=term.getSelectionPosition()?.start
   if(!start)return ''
-  const prefix=terminal.buffer.active.getLine(start.y)?.translateToString(false,0,start.x)
-  return cleanCopy(terminal.getSelection(),prefix)
+  const prefix=term.buffer.active.getLine(start.y)?.translateToString(false,0,start.x)
+  return cleanCopy(text,prefix)
 }
 const panelText=$('#plainScreen')
 function terminalLink({target,href}){
@@ -482,6 +485,19 @@ function selectOnDrag(term,signal){
   },{capture:true,signal})
   // xterm peut omettre l'événement si on resélectionne les mêmes cellules.
   document.addEventListener('mouseup',updateCopy,{signal})
+  // xterm also selects a textarea for the context menu and Linux middle-click.
+  // Only touch its full selection, never an input method's pending text.
+  function nativeCopy(){
+    const box=term.textarea
+    if(!box?.value||box.selectionStart||box.selectionEnd!==box.value.length||!term.hasSelection())return
+    if(box.value!==term.getSelection().replace(/\r\n/g,'\n'))return
+    const text=liveCopy(term,box.value)
+    if(text===box.value)return
+    box.value=text
+    box.setSelectionRange(0,text.length)
+  }
+  document.addEventListener('mouseup',nativeCopy,{signal})
+  term.element.addEventListener('contextmenu',nativeCopy,{signal})
   window.addEventListener('blur',()=>{press=null},{signal})
 }
 function updateCopy(){
@@ -511,7 +527,7 @@ export function freeze(on){
       if(i&&!line.isWrapped)lines.push('\n')
       lines.push(line.translateToString(!b.getLine(i+1)?.isWrapped))
     }
-    box.value=lines.join('').trimEnd()
+    box.value=unpaddedLines(lines.join('')).join('\n').trimEnd()
     box.style.fontSize=terminal.options.fontSize+'px'
     box.focus({preventScroll:true})
     box.setSelectionRange(0,0)

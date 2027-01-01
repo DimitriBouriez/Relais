@@ -547,6 +547,13 @@ test('Terminal copies drop the shared margin, keeping paragraphs and relative in
   assert.equal(cleanCopy('  texte  avec espaces'),'texte  avec espaces')
   assert.equal(cleanCopy('    '),'    ')
 })
+test('Terminal padding disappears without shifting columns or splitting paragraphs',()=>{
+  assert.equal(cleanCopy('A     B    \n12    34   \n     \n\nFooter    \n  '),'A     B\n12    34\n\n\nFooter')
+  assert.equal(cleanCopy('   \n  if ready:   \n      send("a  b")    \n   ','Previous line'),'if ready:\n    send("a  b")')
+  assert.equal(cleanCopy('\r\n  Été\u00a0\u00a0\r\n    漢字   \r\n'),'Été\r\n  漢字')
+  assert.equal(cleanCopy('café   \n    détail    ','  Un '),'café\n  détail')
+  assert.equal(cleanCopy('  un seul mot      '),'un seul mot')
+})
 test('Only a new CC project is remembered across restarts, without accepting trust',async t=>{
   const {cfg,ids,directory}=data(t)
   const other=path.join(cfg.home,'Other')

@@ -1,21 +1,34 @@
+// Trim padding on logical lines, after the terminal has joined soft wraps.
+export function unpaddedLines(value){
+  return value.split(/\r?\n/).map(line=>line.trimEnd())
+}
+
 // Terminal applications often indent a paragraph to align it with a prompt.
 // Include the missing prefix of a partial first line when measuring the margin.
 export function cleanCopy(value,prefix=''){
-  const lines=value.replace(/\r\n/g,'\n').split('\n')
+  // Keep the blank rows inside a passage and the gaps between table columns.
+  const rows=unpaddedLines(value)
+  const start=rows.findIndex(Boolean)
+  if(start<0)return value
+  const lines=rows.slice(start,rows.findLastIndex(Boolean)+1)
+  if(start)prefix=''
   const indent=s=>s.match(/^[ \u00a0]*/)[0].length
   const first=prefix+lines[0]
   let margin=Infinity
   for(let i=0;i<lines.length;i++){
     const line=i?lines[i]:first
-    if(!lines[i].trim())continue
+    if(!lines[i])continue
     // A prompt marker may occupy the first two cells of the gutter.
     const marker=line.match(/^ *[●\u2022❯›] +/)?.[0]
     const n=marker?marker.length:indent(line)
     margin=Math.min(margin,n)
     if(!margin)break
   }
-  if(!Number.isFinite(margin)||!margin)return value
-  return lines.map((s,i)=>s.slice(Math.min(indent(s),i?margin:Math.max(0,margin-prefix.length)))).join('\n')
+  if(margin)for(let i=0;i<lines.length;i++){
+    const n=i?margin:Math.max(0,margin-prefix.length)
+    lines[i]=lines[i].slice(Math.min(indent(lines[i]),n))
+  }
+  return lines.join(value.includes('\r\n')?'\r\n':'\n')
 }
 
 // Keep native selection and the PTY text intact. Only the clickable cells

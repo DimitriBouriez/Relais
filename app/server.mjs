@@ -9,7 +9,7 @@ import { WebSocketServer } from 'ws'
 import { Workspace } from './workspace.mjs'
 import { binaries,cleanEnv } from './tools.mjs'
 import { imageLimits,maxText,readImages } from './images.mjs'
-import { linkMedia,streamMedia } from './media.mjs'
+import { linkMedia,streamMedia,openTerminalHtml } from './media.mjs'
 import { terminalLinks } from './terminal-links.mjs'
 
 const root=path.dirname(path.dirname(fileURLToPath(import.meta.url)))
@@ -83,6 +83,7 @@ export function localCfg(settings=process.env){
     secondImages:absolute('RELAIS_AGY_SECOND_IMAGES'),
     tailscale:settings.RELAIS_TAILSCALE==='1',
     keepLocalSession:settings.RELAIS_KEEP_LOCAL_SESSION==='1',
+    openLocalHtml:settings.RELAIS_OPEN_LOCAL_HTML==='1',
     allowExtended:settings.RELAIS_ALLOW_EXTENDED==='1',
     preferExtended:settings.RELAIS_ALLOW_EXTENDED==='1'&&settings.RELAIS_PREFER_EXTENDED==='1',
     preferXhigh:settings.RELAIS_PREFER_XHIGH==='1',
@@ -330,6 +331,7 @@ export async function serve(cfg=localCfg()){
     const manage=b.op==='devices'&&!req.device&&devices
     const request=manage?devices.manage(b,sessionFor(req)):summary?summarize(req,res,b):
       b.op==='push'&&req.device?push.manage(req.device,b):
+      b.op==='openHtml'&&!req.device?openTerminalHtml(sessionFor(req),cfg,b.ref):
       req.device?remoteRequest(req,b):workspace.rpc(b)
     pendingRequests.add(request)
     try{
@@ -344,6 +346,7 @@ export async function serve(cfg=localCfg()){
       if(b.op==='messages')linkMedia(sessionFor(req),cfg,workspace.rows.get(workspace.resolve(b.id))?.folder,data.messages)
       if(b.op==='config'){
         if(devices&&!req.device)data.manageDevices=true
+        if(cfg.openLocalHtml===true&&!req.device)data.openLocalHtml=true
         if(req.device)data.remoteUntil=sessionFor(req).until
       }
       if(req.device&&['config','state','refresh'].includes(b.op))data.pushEnabled=!!devices.enrolled(req.device)?.push

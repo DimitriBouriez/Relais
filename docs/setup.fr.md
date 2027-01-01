@@ -110,7 +110,8 @@ Le terminal affiche le texte envoyé par l’outil. Quand Relais reconnaît une 
 - Si l’outil gère lui-même le défilement ou si le texte ne correspond à aucun message unique, utilisez **Relire les messages**. Si un autre écran a la main, cliquez sur **Retour au direct** pour la reprendre ici
 - Sélectionnez du texte à la souris puis faites un clic droit sur la sélection et choisissez **Copier**. Vous pouvez aussi utiliser le bouton **Copier** ou `Ctrl+C` (`Cmd+C` sur Mac). Sans sélection, `Ctrl+C` reste la commande d’interruption du terminal
 - Le surlignage suit le texte. La copie retire la marge commune, les espaces en fin de ligne et les lignes vides aux deux extrémités. Elle garde les colonnes, les paragraphes et les retraits du code
-- Cliquez ou appuyez sur un lien souligné pour ouvrir une page web, un PDF, une image ou une vidéo dans un nouvel onglet. Les archives ZIP se téléchargent directement. Les pages HTML locales s’ouvrent en aperçu statique
+- Cliquez ou appuyez sur un lien souligné pour ouvrir une page web, un PDF, une image ou une vidéo dans un nouvel onglet. Les archives ZIP se téléchargent directement
+- Par défaut, l’aperçu HTML bloque les scripts. Pour ouvrir une présentation interactive sur le PC, activez `RELAIS_OPEN_LOCAL_HTML=1` et cliquez sur son lien dans le terminal. Ouvrez uniquement des fichiers de confiance. Les appareils distants gardent l’aperçu statique
 - Un clic droit sur un lien copie l’adresse web ou le chemin complet sur le PC. Une sélection de texte reste prioritaire. Les chemins relatifs partent du dossier de lancement du terminal. Les fichiers restent soumis aux [limites de la visionneuse](#images-et-vidéos)
 - Si le texte défile, choisissez **… > Figer le texte** ou touchez **Sélectionner** sur téléphone. Le programme continue de tourner. Sélectionnez un passage pour afficher **Copier**. **Retour au direct** ou `Échap` efface cette copie temporaire du navigateur
 - Ajustez la taille du texte avec **-** et **+**. Cliquez sur le nombre pour revenir à la taille par défaut. Ce réglage reste dans ce navigateur
@@ -206,6 +207,7 @@ Définissez ces variables dans votre environnement ou un service utilisateur pri
 | `RELAIS_STATE_DIR` | Dossier privé des préférences et journaux, propriétaire du compte courant et mode `0700` |
 | `RELAIS_RUNTIME_DIR` | Dossier privé du socket et des fichiers temporaires, également en mode `0700` |
 | `RELAIS_PROJECTS_DIR` | Proposer les dossiers jusqu’à deux niveaux sous une racine de projets et limiter les aperçus et les liens de fichiers du terminal à cette arborescence |
+| `RELAIS_OPEN_LOCAL_HTML` | La valeur `1` ouvre les fichiers HTML du terminal dans le navigateur par défaut du PC. Les scripts du fichier peuvent alors s’exécuter et accéder au réseau. Désactivé par défaut |
 | `RELAIS_DESKTOP_DIR` | Lire les raccourcis reconnus d’un dossier de bureau. L’indexeur ne lance jamais leurs commandes |
 | `RELAIS_AGY_LABEL` | Libellé du profil Antigravity principal |
 | `RELAIS_AGY_SECOND_HOME` et `RELAIS_AGY_SECOND_BIN` | Répertoire personnel distinct et exécutable de confiance du second profil Antigravity. Les deux sont nécessaires |

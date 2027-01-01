@@ -106,6 +106,13 @@ export function fixture() {
     agyLabel:'studio@example.com',secondLabel:'personal@example.org',agyHome:path.join(home,'second')}
   return {cfg,ids,folders,directory,remove(){fs.rmSync(home,{force:true,recursive:true})}}
 }
+// Capture the desktop request without opening anything on the test machine.
+export function desktopOpens(cfg){
+  const bin=path.join(cfg.home,'bin'),log=path.join(cfg.home,'desktop-opens')
+  cfg.env.PATH=bin+':'+cfg.env.PATH
+  fs.writeFileSync(path.join(bin,'gio'),'#!/bin/sh\n[ "$1" = open ] && [ "$#" = 2 ] || exit 1\nprintf "%s\\n" "$2" >> "$HOME/desktop-opens"\n',{mode:0o700})
+  return ()=>fs.existsSync(log)?fs.readFileSync(log,'utf8').trimEnd().split('\n'):[]
+}
 export function withDsh(f){
   const target=path.join(f.cfg.home,'bin','dsh.mjs')
   fs.copyFileSync(fileURLToPath(new URL('./fake-dsh.mjs',import.meta.url)),target)

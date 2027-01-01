@@ -12,7 +12,7 @@ import http from 'node:http'
 import https from 'node:https'
 import {chromium} from 'playwright'
 import {serve} from '../app/server.mjs'
-import {ticket,privateFixture,display,showChat,preference} from './fixture.mjs'
+import {ticket,privateFixture,display,showChat,preference,desktopOpens} from './fixture.mjs'
 
 const f=privateFixture()
 const key=join(f.cfg.home,'test.key'),cert=join(f.cfg.home,'test.pem')
@@ -103,6 +103,8 @@ fs.appendFileSync(f.folders[f.ids[0]],JSON.stringify({type:'response_item',paylo
   type:'message',role:'assistant',content:[{type:'output_text',text:mediaText}]}})+'\n')
 f.cfg.preferExtended=true
 f.cfg.keepLocalSession=true
+f.cfg.openLocalHtml=true
+const openedFiles=desktopOpens(f.cfg)
 let app=await serve(f.cfg)
 async function openPC(){
   await desktop.goto(app.origin+'/#ouvrir='+await ticket(app))
@@ -289,6 +291,18 @@ try{
   await movie.waitForFunction(()=>document.querySelector('video')?.videoWidth>0,null,{timeout:7500})
   assert(movie.url().startsWith(origin+'/api/file/'))
   await movie.close()
+  fs.writeFileSync(join(f.directory,'page.htm'),'<!doctype html><title>Aperçu</title><script>document.title="Original"</script>')
+  await display(current,'Prêt\n./page.htm')
+  const htmlLink=phone.locator('#plainScreen .terminalLink').filter({hasText:'page.htm'})
+  const ref=(await htmlLink.getAttribute('href')).split('/').pop()
+  assert.equal(await check({op:'openHtml',ref}),400)
+  const htmlTab=phone.context().waitForEvent('page',{timeout:7500})
+  await htmlLink.tap()
+  const preview=await htmlTab
+  await preview.waitForLoadState()
+  assert.equal(await preview.title(),'Aperçu')
+  assert.deepEqual(openedFiles(),[])
+  await preview.close()
   await display(current,'Waiting for input')
   assert.deepEqual(await nextNotification(),{question:current.question})
   await display(current,'Prêt')

@@ -1,7 +1,12 @@
 import {constants as flags,promises as fs} from 'node:fs'
+import {execFile} from 'node:child_process'
 import {randomBytes} from 'node:crypto'
 import path from 'node:path'
 import {pipeline} from 'node:stream/promises'
+import {pathToFileURL} from 'node:url'
+import {promisify} from 'node:util'
+
+const run=promisify(execFile)
 
 const types={png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',webp:'image/webp',gif:'image/gif',
   avif:'image/avif',mp4:'video/mp4',m4v:'video/mp4',mov:'video/quicktime',webm:'video/webm'}
@@ -86,6 +91,50 @@ function rangeOf(value,size){
   if(Number.isSafeInteger(start)&&start<=end)return [start,end]
 }
 
+// Both the private launcher and an opted-in local HTML link open a file URI.
+export async function openInBrowser(cfg,file){
+  const uri=pathToFileURL(file).href
+  const opts={env:cfg.env,cwd:cfg.home,timeout:12000}
+  try{
+    await run('gio',['open',uri],opts)
+  }catch(e){
+    if(e.code!=='ENOENT')throw Error('Could not open the default browser')
+    await run('xdg-open',[uri],opts).catch(()=>{throw Error('Install gio or xdg-open to launch the browser')})
+  }
+}
+
+async function checkedFile({file,mime}){
+  if(await fs.realpath(file)!==file)return
+  const fd=await fs.open(file,flags.O_RDONLY|flags.O_NOFOLLOW|flags.O_NONBLOCK)
+  let valid=false
+  try{
+    const info=await fd.stat()
+    // Check the opened descriptor as well, including a parent directory swapped during open.
+    if(!info.isFile()||info.uid!==process.getuid()||info.nlink!==1||info.size<16||
+      await fs.readlink('/proc/self/fd/'+fd.fd)!==file)return
+    const head=Buffer.alloc(256)
+    const {bytesRead}=await fd.read(head,0,head.length,0)
+    if(!matches(mime,head.subarray(0,bytesRead)))return
+    valid=true
+    return {fd,size:info.size}
+  }finally{if(!valid)await fd.close()}
+}
+
+export async function openTerminalHtml(session,cfg,ref){
+  let opened
+  try{
+    if(!session||session.device||cfg.openLocalHtml!==true||typeof ref!=='string')throw Error()
+    const entry=[...session.terminalFiles.values()].find(x=>x.ref===ref)
+    if(entry?.mime!==html)throw Error()
+    opened=await checkedFile(entry)
+    if(!opened||session.closed||session.until<=Date.now())throw Error()
+    await openInBrowser(cfg,entry.file)
+    return true
+  }catch{
+    throw Error('Impossible d’ouvrir cette page HTML. Un clic droit copie son chemin.')
+  }finally{await opened?.fd.close().catch(()=>{})}
+}
+
 export async function streamMedia(req,res,session,ref,navigate=false){
   const fail=code=>{
     if(!navigate){res.writeHead(code);res.end();return}
@@ -105,21 +154,14 @@ export async function streamMedia(req,res,session,ref,navigate=false){
   const streams=session.streams??=new Set()
   if(streams.size>=12)return fail(429)
   streams.add(res)
-  let fd
+  let opened
   try{
     const {file,mime}=entry
-    if(await fs.realpath(file)!==file)return fail(404)
-    fd=await fs.open(file,flags.O_RDONLY|flags.O_NOFOLLOW|flags.O_NONBLOCK)
-    const info=await fd.stat()
-    // Check the opened descriptor as well, including a parent directory swapped during open.
-    if(!info.isFile()||info.uid!==process.getuid()||info.nlink!==1||info.size<16||
-      await fs.readlink('/proc/self/fd/'+fd.fd)!==file)return fail(404)
-    const head=Buffer.alloc(256)
-    const {bytesRead}=await fd.read(head,0,head.length,0)
-    if(!matches(mime,head.subarray(0,bytesRead)))return fail(404)
+    opened=await checkedFile(entry)
+    if(!opened)return fail(404)
     if(res.destroyed||session.closed||session.until<=Date.now())return fail(401)
     const partial=mime!==html&&req.headers.range
-    const {size}=info,range=rangeOf(partial,size)
+    const {fd,size}=opened,range=rangeOf(partial,size)
     res.setHeader('Accept-Ranges',mime===html?'none':'bytes')
     if(!range){
       res.setHeader('Content-Range','bytes */'+size)
@@ -142,6 +184,6 @@ export async function streamMedia(req,res,session,ref,navigate=false){
     else res.destroy()
   }finally{
     streams.delete(res)
-    await fd?.close().catch(()=>{})
+    await opened?.fd.close().catch(()=>{})
   }
 }

@@ -25,6 +25,9 @@ test('Only explicit desktop and CLI settings can reach an agent',t=>{
   assert.equal(cfg.preferExtended,false)
   assert.equal(cfg.preferXhigh,false)
   assert.equal(cfg.keepLocalSession,false)
+  assert.equal(cfg.openLocalHtml,false)
+  assert.equal(localCfg({HOME:f.cfg.home,RELAIS_OPEN_LOCAL_HTML:'true'}).openLocalHtml,false)
+  assert.equal(localCfg({HOME:f.cfg.home,RELAIS_OPEN_LOCAL_HTML:'1'}).openLocalHtml,true)
   assert.equal(localCfg({HOME:f.cfg.home,RELAIS_KEEP_LOCAL_SESSION:'true'}).keepLocalSession,false)
   const prefs={HOME:f.cfg.home,RELAIS_PREFER_EXTENDED:'1',RELAIS_PREFER_XHIGH:'1'}
   assert.equal(localCfg(prefs).preferExtended,false)

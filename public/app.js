@@ -746,6 +746,11 @@ function rememberDraft(){
   resizeDraft()
 }
 const callbacks={
+  openHtml(ref){
+    if(remote||!cfg?.openLocalHtml)return false
+    rpc({op:'openHtml',ref}).catch(showError)
+    return true
+  },
   onState(t){
     const target=lives.find(s=>s.key===t.key)
     const reply=t.dsh?.replyId&&t.dsh.replyId!==target?.dsh?.replyId

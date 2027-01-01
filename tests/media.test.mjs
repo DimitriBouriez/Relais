@@ -6,7 +6,7 @@ import {pathToFileURL} from 'node:url'
 import {get} from 'node:http'
 import {once} from 'node:events'
 import {WebSocket} from 'ws'
-import {fixture,ticket,display} from './fixture.mjs'
+import {fixture,ticket,display,desktopOpens} from './fixture.mjs'
 import {linkMedia} from '../app/media.mjs'
 import {serve} from '../app/server.mjs'
 import {hostname} from 'node:os'
@@ -69,6 +69,7 @@ test('Terminal files require a session, a navigation and a matching type',{timeo
   fs.writeFileSync(file('demo.html'),'<!doctype html><title>Local page</title>')
   fs.writeFileSync(file('wrong.pdf'),zip)
   fs.symlinkSync(file('été.pdf'),file('pointer.pdf'))
+  const opened=desktopOpens(f.cfg)
   const app=await serve(f.cfg)
   t.after(async()=>{await app.close();f.remove()})
   async function login(){
@@ -117,6 +118,32 @@ test('Terminal files require a session, a navigation and a matching type',{timeo
   assert.match(html.headers['content-security-policy'],/^sandbox; default-src 'none';/)
   assert.equal(html.headers['x-content-type-options'],'nosniff')
   for(const i of [3,4,5])assert.equal((await read(i)).status,404)
+
+  const ref=links[2].href.split('/').pop()
+  async function open(id,session=a){
+    const r=await fetch(app.origin+'/api/rpc',{method:'POST',headers:{Origin:app.origin,
+      'Content-Type':'application/json',Cookie:session.Cookie,'X-Relais':session.proof},
+      body:JSON.stringify({op:'openHtml',ref:id})})
+    await r.json()
+    return r.status
+  }
+  assert.equal(await open(ref),400)
+  f.cfg.openLocalHtml=true
+  assert.equal(await open(ref,b),400)
+  assert.equal(await open(ref,{...a,proof:b.proof}),401)
+  assert.equal(await open(file('demo.html')),400)
+  assert.equal(await open(links[0].href.split('/').pop()),400)
+  // The navigation endpoint stays sandboxed. Only the authenticated action opens the original.
+  assert.match((await read(2)).headers['content-security-policy'],/^sandbox;/)
+  assert.deepEqual(opened(),[])
+  assert.equal(await open(ref),200)
+  fs.writeFileSync(file('demo.html'),pdf)
+  assert.equal(await open(ref),400)
+  fs.unlinkSync(file('demo.html'))
+  fs.writeFileSync(file('outside.html'),'<!doctype html><title>Other file</title>')
+  fs.symlinkSync(file('outside.html'),file('demo.html'))
+  assert.equal(await open(ref),400)
+  assert.deepEqual(opened(),[pathToFileURL(file('demo.html')).href])
 })
 
 test('Only local media targets inside the selected project scope get session handles',()=>{

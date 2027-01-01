@@ -5,6 +5,7 @@ const labels={
   "Clic droit pour copier": "Right-click to copy",
   "Choisis un dossier de projet pour éviter de confirmer à chaque lancement.": "Choose a project folder to avoid confirming at every launch.",
   "Ce fichier est hors du dossier autorisé. Tu peux copier son chemin.": "This file is outside the allowed folder. You can copy its path.",
+  "Impossible d’ouvrir cette page HTML. Un clic droit copie son chemin.": "Could not open this HTML page. Right-click the link to copy its path.",
   "Détails de la conversation": "Conversation details",
   "Copier l’ID": "Copy ID",
   "L’ID apparaîtra dès que l’outil aura enregistré le fil.": "The ID will appear once the tool saves this conversation.",

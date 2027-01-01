@@ -1,5 +1,6 @@
 import {chromium} from 'playwright'
-import {demo,ticket,showChat,display,preference,terminalReady} from './fixture.mjs'
+import {demo,ticket,showChat,display,preference,terminalReady,desktopOpens} from './fixture.mjs'
+import {pathToFileURL} from 'node:url'
 import {strict as assert} from 'node:assert'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -553,6 +554,7 @@ async function terminalScroll(){
 }
 async function terminalLinks(){
   const app=await demo()
+  const openedFiles=desktopOpens(app.cfg)
   const ctx=await browser.newContext({locale:'fr-FR',hasTouch:true,viewport:{width:1250,height:800},
     permissions:['clipboard-read','clipboard-write']})
   ctx.setDefaultTimeout(5800)
@@ -625,13 +627,34 @@ async function terminalLinks(){
     await links.nth(2).click()
     assert.equal((await download).suggestedFilename(),'lot.zip')
     assert.equal(typed(),afterClick)
+    assert.deepEqual(openedFiles(),[])
+    app.cfg.openLocalHtml=true
     await page.reload()
     await links.nth(1).waitFor()
+    // The ZIP download can leave a blank tab. Check only new navigations.
+    const existing=new Set(ctx.pages()),previews=[]
+    ctx.on('request',r=>{if(r.url().startsWith(app.origin+'/api/file/'))previews.push(r.url())})
+    const openOriginal=async link=>{
+      const request=page.waitForResponse(r=>r.url().endsWith('/api/rpc')&&r.request().postDataJSON()?.op==='openHtml')
+      await link.click()
+      const response=await request
+      assert.equal(response.status(),200)
+      const payload=response.request().postDataJSON()
+      assert.deepEqual(Object.keys(payload).sort(),['op','ref'])
+      assert.match(payload.ref,/^[\w-]{32}$/)
+      assert(ctx.pages().every(p=>existing.has(p)))
+      assert.deepEqual(previews,[])
+    }
+    await openOriginal(links.nth(1))
+    assert.deepEqual(openedFiles(),[pathToFileURL(file).href])
     await showChat(page)
     await display(term,'Waiting for input\n    '+url+'\n    ./Revue de juin.html')
     const panel=page.locator('#plainScreen .terminalLink')
     await panel.nth(1).click({button:'right'})
     assert.equal(await clip(),file)
+    assert.equal(openedFiles().length,1)
+    await openOriginal(panel.nth(1))
+    assert.deepEqual(openedFiles(),[pathToFileURL(file).href,pathToFileURL(file).href])
     assert.equal(await panel.first().textContent(),url)
     const showLabel=target=>display(term,'Waiting for input\n\x1b]8;;'+target+'\x07Article\x1b]8;;\x07')
     await showLabel(url)

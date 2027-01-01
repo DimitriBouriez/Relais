@@ -2,13 +2,10 @@
 import fs from 'node:fs'
 import net from 'node:net'
 import path from 'node:path'
-import {execFile} from 'node:child_process'
-import {promisify} from 'node:util'
 import {setTimeout as delay} from 'node:timers/promises'
-import {pathToFileURL} from 'node:url'
 import {serve,localCfg,ensurePrivate} from '../app/server.mjs'
+import {openInBrowser} from '../app/media.mjs'
 
-const run=promisify(execFile)
 const cli=process.argv.slice(2)
 const mode=cli[0]
 if(cli.length>1||mode&&!['--open','--server-only','--help'].includes(mode))throw Error('Use npm start -- --help')
@@ -40,14 +37,7 @@ async function openBrowser(config){
   const stat=fs.lstatSync(file)
   if(!stat.isFile()||stat.uid!==process.getuid()||(stat.mode&0o077)!==0)throw Error('Private launcher file required')
   // Only the path to the temporary file goes to the desktop. Never print the ticket.
-  const uri=pathToFileURL(file).href
-  const opts={env:config.env,cwd:config.home,timeout:12000}
-  try{
-    await run('gio',['open',uri],opts)
-  }catch(e){
-    if(e.code!=='ENOENT')throw Error('Could not open the default browser')
-    await run('xdg-open',[uri],opts).catch(()=>{throw Error('Install gio or xdg-open to launch the browser')})
-  }
+  await openInBrowser(config,file)
 }
 
 async function start(){

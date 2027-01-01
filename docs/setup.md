@@ -110,7 +110,8 @@ The terminal shows the text the tool sends. When Relais matches a line to a save
 - If the tool handles scrolling itself or there is no unique match, use **Read earlier messages**. If another screen has control, click **Back to live** to take over here
 - Drag to select text, right-click the selection and choose **Copy**. You can also use the **Copy** button or press `Ctrl+C` (`Cmd+C` on Mac). With no selection, `Ctrl+C` still interrupts the terminal
 - The highlight follows the text. Copies omit the shared left margin, trailing spaces and blank lines at either end. Table columns, paragraph breaks and relative indentation stay intact
-- Click or tap an underlined link to open a web page, PDF, image or video in a new tab. ZIP archives download directly. Local HTML previews show static content only
+- Click or tap an underlined link to open a web page, PDF, image or video in a new tab. ZIP archives download directly
+- HTML previews block scripts by default. To open an interactive presentation on the host computer, set `RELAIS_OPEN_LOCAL_HTML=1` and click its terminal link. Only open files you trust. Remote devices keep the static preview
 - Right-click a link to copy the web address or full path on the PC. A text selection takes priority. Relative paths start in the working folder used to launch the terminal. The [same folder limits](#images-and-videos) apply to local files
 - If the output is scrolling, choose **… > Freeze text** or tap **Select text** on a phone. The program keeps running. Select a passage to reveal **Copy**. **Back to live** or `Esc` clears the temporary view from the browser
 - Use **-** and **+** to adjust the text size. Click the number to reset it. This preference stays in this browser
@@ -206,6 +207,7 @@ Set these in your own shell or a private user service, outside the checkout. Use
 | `RELAIS_STATE_DIR` | Private preferences and logs directory, owned by your account with mode `0700` |
 | `RELAIS_RUNTIME_DIR` | Private socket and temporary directory, also `0700` |
 | `RELAIS_PROJECTS_DIR` | Suggest folders up to two levels below a project root and limit media previews and terminal file links to that tree |
+| `RELAIS_OPEN_LOCAL_HTML` | Set to `1` to open linked HTML files in the host computer’s default browser. Scripts in the file can run and access the network. Off by default |
 | `RELAIS_DESKTOP_DIR` | Read recognized thread shortcuts from a desktop directory. The indexer never executes shortcut commands |
 | `RELAIS_AGY_LABEL` | Display name for the main Antigravity profile |
 | `RELAIS_AGY_SECOND_HOME` and `RELAIS_AGY_SECOND_BIN` | A separate home directory and a trusted executable that runs the second Antigravity profile. Configure both together |

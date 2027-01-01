@@ -82,13 +82,15 @@ function terminalLink({target,href}){
   link.draggable=false
   link.title=target+'\n'+tr('Clic droit pour copier')
   link.setAttribute('aria-label',target)
-  if(/^(?:https?:\/\/|\/api\/file\/[\w-]{32}$)/i.test(href)){
+  const file=/^\/api\/file\/([\w-]{32})$/.exec(href)
+  if(file||/^https?:\/\//i.test(href)){
     link.href=href
     link.target='_blank'
     link.rel='noopener noreferrer'
   }
   link.addEventListener('click',e=>{
     if(terminal?.hasSelection()||panelSelection())return e.preventDefault()
+    if(e.isTrusted&&file&&/\.html?$/i.test(target)&&listeners.openHtml(file[1]))return e.preventDefault()
     if(!link.href){
       e.preventDefault()
       notify(tr('Ce fichier est hors du dossier autorisé. Tu peux copier son chemin.'),true)
